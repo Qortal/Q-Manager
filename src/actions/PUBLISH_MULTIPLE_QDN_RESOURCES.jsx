@@ -9,13 +9,88 @@ import {
   styled,
 } from "@mui/material";
 import ShortUniqueId from "short-unique-id";
-import { fileToBase64, resolvePreferredName } from "../utils";
+import {
+  createImageThumbnailData64,
+  buildGroupQManagerIdentifier,
+  fileToBase64,
+  getGroupById,
+  normalizeGroupId,
+} from "../utils";
 import { openToast } from "../components/openToast";
 import Button from "../components/Button";
 import { privateServices, services } from "../constants";
 import { useDropzone } from "react-dropzone"; 
+import { requestQortal } from "../qapp/request";
+import { resolvePreferredName } from "../utils";
+import { upsertPrivateResourceIndexEntry } from "../storage";
 
 const uid = new ShortUniqueId({ length: 10 });
+
+const normalizeEncryptedSharingKeyResponse = (response) => {
+  if (response === null || response === undefined) {
+    return {
+      data64: "",
+      sharingKey: "",
+      publicKey: "",
+    };
+  }
+
+  if (typeof response === "string") {
+    const trimmed = response.trim();
+    if (!trimmed) {
+      return {
+        data64: "",
+        sharingKey: "",
+        publicKey: "",
+      };
+    }
+
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === "object") {
+        return {
+          data64:
+            parsed?.data64 ||
+            parsed?.data ||
+            parsed?.encryptedData ||
+            parsed?.payload ||
+            "",
+          sharingKey: parsed?.key || parsed?.sharingKey || "",
+          publicKey: parsed?.publicKey || "",
+          raw: parsed,
+        };
+      }
+    } catch (error) {}
+
+    return {
+      data64: trimmed,
+      sharingKey: "",
+      publicKey: "",
+      raw: response,
+    };
+  }
+
+  if (typeof response === "object") {
+    return {
+      data64:
+        response?.data64 ||
+        response?.data ||
+        response?.encryptedData ||
+        response?.payload ||
+        "",
+      sharingKey: response?.key || response?.sharingKey || "",
+      publicKey: response?.publicKey || "",
+      raw: response,
+    };
+  }
+
+  return {
+    data64: String(response),
+    sharingKey: "",
+    publicKey: "",
+    raw: response,
+  };
+};
 
 export const Label = styled("label")`
   font-family: 'IBM Plex Sans', sans-serif;
@@ -29,6 +104,8 @@ export const PUBLISH_MULTIPLE_QDN_RESOURCES = ({
   files: initialFiles = [],
   addNodeByPath,
   myName,
+  accountAddress,
+  accountPublicKey,
   mode,
   groups,
   selectedGroup,
@@ -40,6 +117,9 @@ export const PUBLISH_MULTIPLE_QDN_RESOURCES = ({
   const [isLoading, setIsLoading] = useState(false);
   const [response, setResponse] = useState("");
   const ownerName = typeof myName === "string" ? myName : "";
+  const isImageFile = (candidate) =>
+    typeof candidate?.type === "string" &&
+    candidate.type.toLowerCase().startsWith("image/");
 
   const { getRootProps, getInputProps } = useDropzone({
     multiple: true,
@@ -50,7 +130,7 @@ export const PUBLISH_MULTIPLE_QDN_RESOURCES = ({
   });
 
   // Utility: derive filename parts & identifier
-  const makeMeta = (file) => {
+  const makeMeta = (file, isPublicGroup = false, groupId = selectedGroup) => {
     const ext = file.name.includes(".")
       ? file.name.split(".").pop()
       : "";
@@ -61,124 +141,202 @@ export const PUBLISH_MULTIPLE_QDN_RESOURCES = ({
       .replace(/\s+/g, "_")
       .slice(0, 20) || "untitled";
     const filename = ext ? `${title}.${ext}` : title;
-    const base = title.toLowerCase();
-    const prefix =
+    const identifier =
       mode === "public"
-        ? "pub"
+        ? `pub-q-manager-${title.toLowerCase()}`
         : mode === "private"
-        ? "pvt"
-        : `grp-${selectedGroup}`;
-    const identifier = `${prefix}-q-manager-${base}`;
+          ? `pvt-q-manager-${uid.rnd()}`
+          : buildGroupQManagerIdentifier(groupId, !isPublicGroup, uid.rnd());
     return { filename, identifier };
   };
 
   const executeMulti = async () => {
     const promise = (async () => {
-      if (mode === "group" && !selectedGroup)
+      const selectedGroupId = normalizeGroupId(selectedGroup);
+      if (mode === "group" && !selectedGroupId)
         throw new Error("Please select a group");
       if (!requestData?.service) throw new Error("Please select a service");
       const resolvedOwnerName = await resolvePreferredName(ownerName);
       if (!resolvedOwnerName) throw new Error("Could not determine Qortal name");
+      const selectedGroupInfo =
+        mode === "group" ? getGroupById(groups, selectedGroupId) : null;
+      if (mode === "group" && !selectedGroupInfo) {
+        throw new Error("Cannot find group");
+      }
+      const isPublicGroup = selectedGroupInfo?.isOpen === true;
       setIsLoading(true);
 
       // 1) build resources array
       const resources = [];
-      const localMetaByIdentifier = new Map();
+      const publishedItems = [];
       for (const file of files) {
-        const { filename, identifier } = makeMeta(file);
-        const data64 = await fileToBase64(file);
-        localMetaByIdentifier.set(identifier, {
+        const { filename, identifier } = makeMeta(
+          file,
+          isPublicGroup,
+          selectedGroupId
+        );
+        const shouldEncodeBeforePublish =
+          mode === "private" || (mode === "group" && !isPublicGroup);
+        const [data64, thumbnail] =
+          shouldEncodeBeforePublish
+            ? await Promise.all([
+                fileToBase64(file),
+                isImageFile(file)
+                  ? createImageThumbnailData64(file, file?.type || "image/png")
+                  : Promise.resolve(null),
+              ])
+            : ["", null];
+        const mimeType = file?.type || "application/octet-stream";
+        const sizeInBytes = Number(file?.size) || 0;
+        const publishedItem = {
+          file,
           filename,
-          mimeType: file?.type || "application/octet-stream",
-          sizeInBytes: Number(file?.size) || 0,
-        });
+          identifier,
+          mimeType,
+          sizeInBytes,
+          ...(thumbnail?.data64
+            ? {
+                thumbnailData64: thumbnail.data64,
+                thumbnailMimeType: thumbnail.mimeType,
+              }
+            : {}),
+        };
+        publishedItems.push(publishedItem);
 
         if (mode === "group") {
-          // group‐encrypt
-          const encrypted = await qortalRequest({
-            action: "ENCRYPT_QORTAL_GROUP_DATA",
-            data64,
-            groupId: selectedGroup,
-          });
-          resources.push({
-            service: requestData.service,
-            identifier,
-            filename,
-            mimeType: file.type,
-            data64: encrypted,
-            externalEncrypt: true,
-          });
+          if (isPublicGroup) {
+            resources.push({
+              name: resolvedOwnerName,
+              service: requestData.service,
+              identifier,
+              filename,
+              mimeType,
+              file,
+            });
+          } else {
+            // group‐encrypt
+            const encrypted = await requestQortal({
+              action: "ENCRYPT_QORTAL_GROUP_DATA",
+              data64,
+              groupId: selectedGroupId,
+            });
+            resources.push({
+              name: resolvedOwnerName,
+              service: requestData.service,
+              identifier,
+              data64: encrypted,
+              externalEncrypt: true,
+            });
+          }
         } else if (mode === "private") {
+          if (!data64) {
+            throw new Error("Unable to read file data for private encryption");
+          }
           // private‐encrypt
-          const encrypted = await qortalRequest({
+          const encryptedResponse = await requestQortal({
             action: "ENCRYPT_DATA_WITH_SHARING_KEY",
             data64,
           });
+          const {
+            data64: encrypted,
+            sharingKey,
+            publicKey,
+          } = normalizeEncryptedSharingKeyResponse(encryptedResponse);
           resources.push({
+            name: myName,
             service: requestData.service,
             identifier,
-            filename,
-            mimeType: file.type,
             data64: encrypted,
+            externalEncrypt: true,
           });
+          publishedItem.sharingKey = sharingKey;
+          publishedItem.publicKey = accountPublicKey || publicKey;
         } else {
           // public
           resources.push({
+            name: myName,
             service: requestData.service,
             identifier,
             filename,
-            mimeType: file.type,
+            mimeType,
             file, // raw File object
           });
         }
       }
 
       // 2) send multi-publish request
-      const result = await qortalRequest({
+      const result = await requestQortal({
         action: "PUBLISH_MULTIPLE_QDN_RESOURCES",
         name: resolvedOwnerName,
         resources,
       });
 
+      if (!result || result?.error) {
+        throw new Error(result?.error || "Unable to publish the files");
+      }
+
       // 3) update tree exactly like single publish
-      for (const res of Array.isArray(result) ? result : [result]) {
-        const { identifier, service, filename, mimeType } = res;
-        const normalizedService =
-          (typeof service === "string" && service) ||
-          (typeof service?.name === "string" && service.name) ||
-          requestData.service;
-        const localMeta = localMetaByIdentifier.get(identifier) || {};
-        const resolvedFilename = filename || localMeta?.filename || identifier;
-        const resolvedMimeType =
-          mimeType || localMeta?.mimeType || "application/octet-stream";
-        const resolvedSizeValue =
-          res?.sizeInBytes ??
-          res?.size ??
-          res?.dataSize ??
-          res?.createdSize ??
-          res?.totalSize ??
-          localMeta?.sizeInBytes;
-        const parsedSize = Number(resolvedSizeValue);
-        const sizeInBytes =
-          Number.isFinite(parsedSize) && parsedSize >= 0 ? parsedSize : undefined;
+      const indexOwner = accountAddress || myName;
+      for (const item of publishedItems) {
         const groupEntry =
           mode === "group"
             ? {
-                group: selectedGroup,
-                groupName: groups?.find((g) => g.groupId === selectedGroup)?.groupName,
+                group: selectedGroupId,
+                groupId: selectedGroupId,
+                groupName:
+                  groups?.find((g) => Number(g.groupId) === selectedGroupId)
+                    ?.groupName,
+                ...(isPublicGroup ? {} : { encryptionType: "group" }),
               }
             : {};
 
         addNodeByPath(undefined, {
           type: "file",
-          name: resolvedFilename,
-          mimeType: resolvedMimeType,
-          ...(sizeInBytes !== undefined ? { sizeInBytes } : {}),
+          name: item.filename,
+          displayName: item.filename,
+          mimeType: item.mimeType,
+          ...(item.sizeInBytes !== undefined ? { sizeInBytes: item.sizeInBytes } : {}),
           qortalName: myName,
-          identifier,
-          service: normalizedService,
+          identifier: item.identifier,
+          service: requestData.service,
+          ...(item.sharingKey ? { sharingKey: item.sharingKey } : {}),
+          ...(item.publicKey ? { publicKey: item.publicKey } : {}),
           ...groupEntry,
         });
+
+        if (mode === "private" || (mode === "group" && !isPublicGroup)) {
+          await upsertPrivateResourceIndexEntry(indexOwner, {
+            resourceKey: [
+              accountAddress || myName || indexOwner || "",
+              requestData.service || "",
+              item.identifier || "",
+              selectedGroupId || 0,
+            ].join("|"),
+            qortalName: myName,
+            service: requestData.service,
+            identifier: item.identifier,
+            filename: item.filename,
+            displayName: item.filename,
+            mimeType: item.mimeType,
+            sizeInBytes: item.sizeInBytes,
+            encryptionType: mode === "group" ? "group" : "private",
+            ...(item.sharingKey ? { sharingKey: item.sharingKey } : {}),
+            ...(item.publicKey ? { publicKey: item.publicKey } : {}),
+            ...(item.thumbnailData64
+              ? {
+                  thumbnailData64: item.thumbnailData64,
+                  thumbnailMimeType: item.thumbnailMimeType || "image/jpeg",
+                }
+              : {}),
+            ...(mode === "group" && !isPublicGroup
+              ? {
+                  group: selectedGroupId,
+                  groupId: selectedGroupId,
+                  groupName: groups?.find((g) => Number(g.groupId) === selectedGroupId)?.groupName,
+                }
+              : {}),
+          });
+        }
       }
 
       setFiles([]); // clear selection
