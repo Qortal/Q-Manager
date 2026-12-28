@@ -1,0 +1,23 @@
+import { show, view } from '../state/view';
+
+let input: HTMLInputElement | null = null;
+
+/** The app's one file field, hidden in the frame. */
+export const setPickInput = (el: HTMLInputElement | null): void => {
+  input = el;
+};
+
+export function pickFiles(): void {
+  if (!input) return;
+  // The same file can be chosen again right after it was left out.
+  input.value = '';
+  input.click();
+}
+
+/** Files from the disk or dropped on the window go to the place that is open. */
+export function addFiles(files: readonly File[]): void {
+  if (!files.length) return;
+  const { place, dialog } = view.get();
+  if (place.at === 'otherApps' || place.at === 'groups') view.set({ place: { at: 'mine' }, folder: null });
+  show({ is: 'add', files: dialog?.is === 'add' ? [...dialog.files, ...files] : [...files] });
+}

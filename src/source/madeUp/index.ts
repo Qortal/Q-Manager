@@ -8,7 +8,7 @@ export interface MadeUpOptions {
   now?: number;
   /** how long an answer takes, 0 in tests */
   pause?: number;
-  /** what goes wrong: 'mine' and 'groups' can't be read, 'some' leaves two members out, 'nothing' has no files */
+  /** what goes wrong: 'names', 'mine' and 'group' can't be read, 'some' leaves two members out, 'nothing' has no files */
   broken?: string;
 }
 
@@ -66,6 +66,7 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
 
     async account() {
       await wait(180 * pause);
+      if (breaks('names')) throw new Problem('node');
       return { names: world.names, groups: world.groups, balance };
     },
 

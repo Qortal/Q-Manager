@@ -135,6 +135,8 @@ export const en = {
   costGroup: { one: '{n} file and your list for this group, 0.01 QORT each.', other: '{n} files and your list for this group, 0.01 QORT each.' },
   balance: 'You have {qort} QORT.',
   notEnough: 'You have {qort} QORT, that is not enough.',
+  notReadNames: 'Your names could not be read, so nothing can be published right now.',
+  noName: 'You need a name to publish. You can register one in Hub.',
   publishFiles: { one: 'Publish {n} file', other: 'Publish {n} files' },
 
   // the queue
