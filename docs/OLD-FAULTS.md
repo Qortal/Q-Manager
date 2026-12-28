@@ -4,7 +4,7 @@ What goes wrong in the version that is on QDN now, each with the steps that show
 
 **How it was found.** The published build was run in a browser against a stand-in node and a stand-in Hub that answer like Core 6.2 and Hub 3.0.3, and the source was read completely. Nothing was published. *Tried* means it was seen happening in the published build, *read* means it follows from the code and was not run. Places are in the branch of version 0.2.7: `M` is `src/Manager.tsx`, `multi` is `src/actions/PUBLISH_MULTIPLE_QDN_RESOURCES.jsx`, `single` is `src/actions/PUBLISH_QDN_RESOURCE.jsx`.
 
-**The worst first:** F1, F3, F7, F8 and F16 lose files or money without a word.
+**The worst first:** F1, F3, F7, F8, F16 and F49 lose files, folders or money without a word.
 
 **In the new version so far:** with made-up files, a test covers F1–F9, F13, F14, F16, F23, F24, F26, F29–F33, F36–F38, F40, F41, F43–F45 and F47. The others come with the stage that builds their part ([PLAN.md](PLAN.md)).
 
@@ -14,7 +14,7 @@ What goes wrong in the version that is on QDN now, each with the steps that show
 |---|---|---|---|
 | **F1** tried | Public: publish `Harvest plan for the garden 2027.txt` and `… 2028.txt`. Or `report.pdf` and `report.docx`. Or `notes.txt` today and another `notes.txt` next month. | The list shows two files, QDN holds one: the later one has replaced the earlier one. The id is made of the first 20 characters of the name in lower case, without the ending. On the network 1,772 of 2,528 such ids are cut there. | multi:133-151 |
 | **F2** tried | Publish `README`, `LICENSE` and `.profile`. | All three become `pub-q-manager-untitled`, only the last is left. | multi:133-151 |
-| **F3** tried | Private: publish three files, the second one fails. | "Publish failed". The two that worked are paid for and on QDN, but not in the list, and their keys are lost. "Publish all" again pays for all three: five files on QDN, three in the list. | multi:267-340 |
+| **F3** tried | Private: publish three files, the second one fails. | "Publish failed". The two that worked are paid for and on QDN, but not in the list, and nobody knows their names any more: QDN doesn't have them. "Publish all" again pays for all three: five files on QDN, three in the list. | multi:267-340 |
 | **F4** tried | Publish a file with a long name. | The name is cut to 20 characters and its spaces become `_`: `Harvest_plan_for_the.txt`. | multi:133-143, single:194-202 |
 | **F5** tried | Publish a file with a name of more than 16 Chinese or Japanese characters. | "Publish failed": the id is longer than the 64 bytes Core allows. | multi:133-151 |
 | **F6** tried | Private or in a private group: publish an empty file. | "Unable to read file data for private encryption", and the whole batch stops. | multi:232-234 |
@@ -24,7 +24,7 @@ What goes wrong in the version that is on QDN now, each with the steps that show
 
 | | Steps | What happens | Place |
 |---|---|---|---|
-| **F10** tried | Open a file, "Edit publish", choose a file with another name. | QDN has the new content, the list keeps the old name and size. For a private file it also keeps the old key, so it can't be opened any more (this part read). | single:249-259, 395-404; M:3342-3400 |
+| **F10** tried | Open a file, "Edit publish", choose a file with another name. | QDN has the new content, the list keeps the old name and size. For a private file it also keeps the old key. Its owner can still open it, but a link made with that key would open for nobody (this last part read). | single:249-259, 395-404; M:3342-3400 |
 | **F11** tried | The same with a private file, but choose no file. | "File published successfully!" Nothing was sent. | single:348 |
 | **F12** tried | An account with two names: publish with the first, choose the second at the top, then "Edit publish". | A second file under the second name. The old one stays as it was, the list still shows it. | single:232, 386, 510 |
 
@@ -44,6 +44,7 @@ What goes wrong in the version that is on QDN now, each with the steps that show
 | | Steps | What happens | Place |
 |---|---|---|---|
 | **F16** read, first half tried | Start while the node can't deliver the backup, publish the backup later. | A backup that could not be fetched counts as none, without a word. The new, emptier one then replaces it. | M:2823, 2792-2838 |
+| **F49** tried | Start with an empty storage (new computer, other node address, or Hub updated to 3.1.0) and a good backup on QDN. Answer "Load Published Filesystem Backup?" with "Not now", make a folder, publish the backup when the bell asks. | The almost empty list replaces the good backup, and all folders in it are gone. The window before it says "Removed: None", because it compares with the list on the device. | M:2814-2821, 3625-3661 |
 | **F18** tried | Settings, "Publish filesystem structure to QDN". | Nothing at all: `resolvedName` doesn't exist. | M:5308 |
 | **F19** tried | Settings, "Import filesystem structure from QDN". | Nothing at all: `currentName` doesn't exist. Behind it, the keys of the private files would not be brought back. | M:5347 |
 | **F20** tried | Settings, "Find previously published Q-Manager files". | "Import failed: currentName is not defined". So files that left the list can't be found again. | M:3129 |

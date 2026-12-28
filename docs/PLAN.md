@@ -6,7 +6,7 @@
 
 ## 1. New code, in this repo
 
-The old app is one file of 5,600 lines in which reading, publishing, folders and windows hang together, without a test. Most of its 48 faults ([OLD-FAULTS.md](OLD-FAULTS.md)) have three roots: an id made from the name, a list that is changed before QDN has answered, and one tree per kind that only knows what this device published. Repairing them means changing nearly every line, so new code is less work, and it can be tested. It stays in this repo with the history, because it is an update of the same app: same name on QDN, same old files.
+The old app is one file of 5,600 lines in which reading, publishing, folders and windows hang together, without a test. Most of its 49 faults ([OLD-FAULTS.md](OLD-FAULTS.md)) have three roots: an id made from the name, a list that is changed before QDN has answered, and one tree per kind that only knows what this device published. Repairing them means changing nearly every line, so new code is less work, and it can be tested. It stays in this repo with the history, because it is an update of the same app: same name on QDN, same old files.
 
 TypeScript, React, MUI. The windows only know one door to the files (`src/source/source.ts`). The first version has made-up files behind it, stage 2 puts QDN there.
 
@@ -21,7 +21,7 @@ TypeScript, React, MUI. The windows only know one door to the files (`src/source
 | A group's list, one per member | `DOCUMENT`, `grp-<group>-files-v1` | the same for what this member put into the group; sealed in private groups |
 
 - **Ids are random**, so a new file can never replace another (F1–F5), and they tell nobody the kind, the name or the group.
-- **One list per name**: a name keeps its files when names are added, chosen or sold. Before a list is saved, the newest one is read again and both are joined entry by entry, so two devices don't undo each other. A list that couldn't be read is never replaced (F16).
+- **One list per name**: a name keeps its files when names are added, chosen or sold. Before a list is saved, the newest one is read again and both are joined entry by entry, so two devices don't undo each other. A list that couldn't be read is never replaced (F16), and what only the list on QDN knows stays, unless somebody removed it (F49).
 - **A lost list can be made again.** Public files carry their name anyway, a private file carries it in its description, sealed with the file's own key.
 - **Members' lists** are found with one search for all members. Files of somebody who left stay visible and say so.
 
