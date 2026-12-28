@@ -1,6 +1,6 @@
 # Faults of Q-Manager 0.2.7
 
-What goes wrong in the version that is on QDN now, each with the steps that show it and the place in its code. The list is the checklist for the new version: every fault gets a test there, named by its number (`F1`, `F2`, …).
+What goes wrong in the version that is on QDN now, each with the steps that show it and the place in its code. The list is the checklist for the new version: every fault gets a test there, named by its number (`F1`, `F2`, …). The last part, `C1` to `C18`, holds the tests for everybody who comes from 0.2.7 with files and folders.
 
 **How it was found.** The published build was run in a browser against a stand-in node and a stand-in Hub that answer like Core 6.2 and Hub 3.0.3, and the source was read completely. Nothing was published. *Tried* means it was seen happening in the published build, *read* means it follows from the code and was not run. Places are in the branch of version 0.2.7: `M` is `src/Manager.tsx`, `multi` is `src/actions/PUBLISH_MULTIPLE_QDN_RESOURCES.jsx`, `single` is `src/actions/PUBLISH_QDN_RESOURCE.jsx`.
 
@@ -105,3 +105,30 @@ What goes wrong in the version that is on QDN now, each with the steps that show
 ## Worth keeping
 
 Folders with a path at the top that files can be dropped on, choosing with Shift and Ctrl, pinned files, names of private files that never leave the device in the clear, the list as an encrypted backup on QDN, and a choice of the name to publish with.
+
+## Coming from 0.2.7
+
+The new version goes out under the same name, so everybody who has the old one gets it in its place. Nobody may lose a folder, a file or a link by that. Each line gets a test, named by its number.
+
+*Tried* means: the published 0.2.7 made the data (or, for older shapes, they were made by hand), and a small page at the same address read it. The windows were built as Hub 3.0.3 builds them (a frame in Hub's own storage, Chromium 128) and as 3.1.0 does (a guest with a storage of its own, Chromium 152). The new app itself reads old data from stage 2 on.
+
+| | Somebody comes with | The new version |
+|---|---|---|
+| **C1** tried | Folders, pins, private files and a group's files that are only on the device, with no backup on QDN. Same Hub, same node. | Shows all of it at the first start, and offers to save it to QDN, once, with the price. |
+| **C2** tried | Only the second copy on the device (localStorage), no database. | As C1. |
+| **C3** tried | Database and second copy of different age, or one of them broken. | The newer one counts, the database when they are equally old, a broken one is skipped. |
+| **C4** tried | A list from before 0.2.0 (database version 1, no date), or one without its wrapper. | As C1. |
+| **C5** tried | Names of private files in the private index, kept under the address or, older, under a name. | The files show their names. |
+| **C6** | A backup on QDN, and an empty list on the device that is newer. 0.2.7 writes one at its first start in an empty storage (tried). | The folders of the backup are there. An empty or shorter list removes nothing. |
+| **C7** | A backup that is older or newer than the list on the device, and knows other files. Also the older `qmgr-db-backup`. | Both joined: what only one knows stays, for a file in both the newer list counts. |
+| **C8** | A backup that can't be read at the moment. | Says so, shows what the device has, and saves nothing over the backup. |
+| **C9** | Files that are in no list, because the device is new or F3 lost them. | Found on QDN by their ids. Private ones stand there as "Private file" with their date, open with one's own account and can be named. |
+| **C10** | Links copied before, to public and group files, and to private ones from versions before 0.2.6 (F26). Many stand in old chat messages. | They open, also after the file got a new name or folder: the file on QDN stays as it is. |
+| **C11** tried | Somebody goes back to 0.2.7. | The old stores are exactly as they were, 0.2.7 shows all its folders. Where there was no old database, looking for it made none. |
+| **C12** tried | Hub was updated from 3.0.3 to 3.1.0, no backup on QDN. The storage is empty, the old one still lies on the disk. | The files are there, without folders. The app says so, and where the folders still are. |
+| **C13** | The same with a backup on QDN. | The folders are there, without a question. |
+| **C14** tried | Another node address: `http` or `https`, one's own node or a public one. | As C12 or C13. |
+| **C15** | GO, which keeps one storage per node address like Hub 3.0.3. | As C1. |
+| **C16** | Several names on one account, or several accounts on one device. | Everybody sees only their own list, and each file under the name it belongs to. |
+| **C17** | The first start comes from a group's chat (`?groupId=`). | Takes over everything just the same, and stands in the group (F37). |
+| **C18** | A difficult list: 2,000 files, one file in two folders, two folders with one name, a folder called `a/b`, files deleted meanwhile, no "Root". | Nothing is lost, nothing stands there twice, and the start stays quick. |

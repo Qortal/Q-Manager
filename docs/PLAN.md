@@ -33,14 +33,18 @@ The format of files in the new encrypted chats is good, but no Hub opens it from
 
 ## 3. On the device
 
-IndexedDB `q-manager-2`: the last lists (the app opens at once, then looks for news), small pictures, changes not saved to QDN yet, and the running publish. The old app's stores are only read. All apps on a node share one storage, so every key begins with `q-manager-2`.
+IndexedDB `q-manager-2`: the last lists (the app opens at once, then looks for news), small pictures, changes not saved to QDN yet, and the running publish. The old app's stores are only read.
+
+**The device is no safe place.** An app's storage belongs to one node address. In GO and up to Hub 3.0.3 all apps share it, so every key begins with `q-manager-2`; from Hub 3.1.0 on each app has its own, which starts empty. So the app always shows what is only on the device, with a button to save it.
 
 ## 4. Old files and folders
 
-Coming from 0.2.7 is part of every stage, with tests on data in the old shapes.
+Coming from 0.2.7 is part of every stage; the tests are C1 to C18 in [OLD-FAULTS.md](OLD-FAULTS.md#coming-from-027). Tried with the published 0.2.7 in the Chromium of Hub 3.0.3 and of 3.1.0: under the same name and node address a new version finds everything the old one kept, and reads it without changing it.
 
 - **Files** are found on QDN by their old ids and the exact name, without a button (F20): `pub-`, `pvt-`, `p-`, `grp-`, `gpub-` and `q-manager-858-…`. Pictures from Hub's chat had the same ids; they are told apart by their kind and their ending, and left out (F39).
-- **Folders, names and pins** come from the old list on the device and its backup on QDN (`q-manager-filesystem-v1`, older `qmgr-db-backup`); the newer entry wins. The old trees for public and private become one, where each file shows a lock or a globe.
+- **Folders, names and pins** come from the old list on the device and from its backup on QDN (`q-manager-filesystem-v1`, older `qmgr-db-backup`). Both are joined: what only one of them knows stays, and for a file in both the newer list counts. An empty list removes nothing: 0.2.7 writes one whenever its storage is empty. The old trees for public and private become one, where each file shows a lock or a globe.
+- **Most people have no backup:** none for 58 of the 76 names that published with Q-Manager since March 2026, when backups came (several names can belong to one person). So at the first start the app offers to save folders that are only on the device, with one tap for 0.01 QORT.
+- **Hub 3.1.0 doesn't take along what apps kept in 3.0.3.** With a backup the folders come back, without one only the files do. The app then says so, and where the folders still are. Only Hub itself could bring them over.
 - **Private files** can always be opened with one's own account, also when their name was only in a lost list: "Private file" with its date, and it can be named.
 - **Nothing old is changed.** New names and folders for old files go into the new list, old links keep working.
 - **An older Q-Manager** goes on showing its own list. It doesn't show new files, folders or names. What was deleted in the new one stays in its list and doesn't open.
@@ -69,7 +73,7 @@ Hub's colours, changing with Hub at once. Three layouts by width: places at the 
 
 ## 8. Taken from Q-Drive
 
-From its published version 1.1.0 (`main`, d503e35), adapted: Hub's colours and font (`src/hub-theme`), the frame's height and the phone layout (`src/hub/frame.ts`), menus, sheets, windows and messages (`src/components/common`, `src/state/toasts.ts`), readable status colours (`src/theme/tone.ts`), the views for PDF, pictures, sound and video with zoom and gestures (`src/viewers`), loading parts again after an update (`src/lib`), the script that copies the PDF files, and the rule for tap sizes (`e2e/targets.mjs`). Ideas, not code: the card for files on their way, dropping files on the window, how a row is built, the picture check. Nothing from its unpublished work.
+From its published version 1.1.0 (`main`, d503e35), adapted: Hub's colours and font (`src/hub-theme`), the frame's height (`src/hub/frame.ts`), menus, windows and messages (`src/components/common`, `src/state/toasts.ts`), status colours (`src/theme/tone.ts`), the views for PDF, pictures, sound and video (`src/viewers`), loading parts again after an update (`src/lib`), the script for the PDF files, and the rule for tap sizes (`e2e/targets.mjs`). Ideas only: the card for files on their way, dropping files, how a row is built, the picture check. Nothing from its unpublished work.
 
 ## 9. Open questions
 
