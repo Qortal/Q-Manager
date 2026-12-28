@@ -1,0 +1,73 @@
+import { fireEvent, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { Problem } from './source/source';
+import { view } from './state/view';
+import { dialogGone, file, open } from './test/openApp';
+
+describe('opening', () => {
+  it('F36: one click shows the picture, and the arrows lead to the next file', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'Open Harbour at dusk.jpg' }));
+    const viewer = await screen.findByRole('dialog', { name: 'Harbour at dusk.jpg' });
+    expect(await within(viewer).findByAltText('Harbour at dusk.jpg')).toBeInTheDocument();
+    await user.keyboard('{ArrowRight}');
+    expect(await screen.findByRole('dialog', { name: 'Garden plan.pdf' })).toBeVisible();
+    await user.keyboard('{ArrowLeft}');
+    await user.click(within(await screen.findByRole('dialog', { name: 'Harbour at dusk.jpg' })).getByRole('button', { name: 'Close' }));
+    await dialogGone();
+  });
+
+  it('F29 F30: text in any script, and Markdown as a page', async () => {
+    const user = await open('', { content: async (f) => new Blob([f.name.endsWith('.md') ? '# Список\n\nПривет, море' : '{"a": [1, 2]}'], { type: f.type }) });
+    await user.click(screen.getByRole('button', { name: 'Open Reading list.md' }));
+    expect(await screen.findByRole('heading', { name: 'Список' })).toBeVisible();
+    expect(screen.getByText('Привет, море')).toBeVisible();
+  });
+
+  it('F31: a file that is not here yet says so and can be tried again', async () => {
+    let tries = 0;
+    const user = await open('', { content: async (f) => (tries++ ? new Blob(['# At last'], { type: f.type }) : Promise.reject(new Problem('node'))) });
+    await user.click(screen.getByRole('button', { name: 'Open Reading list.md' }));
+    expect(await screen.findByText('It is still on its way to your node. Try again in a moment.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'At last' })).toBeVisible();
+  });
+
+  it('F33: a zip is not shown, but can be saved', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'Open Old photos.zip' }));
+    expect(await screen.findByText('This kind of file doesn’t open here')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: 'Save' }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('finding', () => {
+  it('F47: search looks into the folders, kinds narrow it, and "Show all" brings everything back', async () => {
+    const user = await open();
+    expect(file('Fjord in the morning.jpg')).toBeNull();
+    await user.type(screen.getByRole('textbox', { name: 'Search in My files' }), 'fjord');
+    expect(file('Fjord in the morning.jpg')).toBeVisible();
+    expect(file('Garden plan.pdf')).toBeNull();
+    expect(screen.getByText(/Trips › Norway/)).toBeVisible();
+    await user.type(screen.getByRole('textbox', { name: 'Search in My files' }), 'xyz');
+    await user.click(await screen.findByRole('button', { name: 'Show all' }));
+    expect(file('Garden plan.pdf')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /^Sound/ }));
+    expect(file('Morning tune.wav')).toBeVisible();
+    expect(file('Garden plan.pdf')).toBeNull();
+  });
+
+  it('chooses from one file to another with Shift, all with Ctrl+A, and lets go with Escape', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Harbour at dusk.jpg' }));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('button', { name: 'Open Boat insurance.pdf' }));
+    await user.keyboard('{/Shift}');
+    expect(screen.getByText(/^4 selected/)).toBeVisible();
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    expect(screen.getByText(new RegExp(`^${view.get().selected.size} selected`))).toBeVisible();
+    expect(view.get().selected.size).toBeGreaterThan(7);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByText(/selected/)).toBeNull();
+  });
+});

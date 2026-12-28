@@ -1,0 +1,401 @@
+#!/usr/bin/env node
+/**
+ * Clicks through the built app in every size and in Hub's light and dark, and takes the pictures.
+ *
+ *   npm run build && node e2e/screens.mjs [--sizes tab,phone] [--modes dark] [--out folder]
+ *
+ * It serves dist/ the way Core does (a deep address, Core's rules for what a page may load) and
+ * lets nothing else through: a request to any other address fails the check. On every screen it
+ * looks for errors, sideways scrolling, targets that are too small to hit, tiny text and problems
+ * for screen readers (axe).
+ *
+ * Needs a Chromium: the one in CHROMIUM, or the newest headless shell Playwright has installed.
+ */
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+import { smallTargets } from './targets.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = process.argv.slice(2);
+const option = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
+const out = path.resolve(option('out', path.join(root, 'e2e', 'shots')));
+mkdirSync(out, { recursive: true });
+if (!existsSync(path.join(root, 'dist', 'index.html'))) throw new Error('No dist/: run "npm run build" first');
+
+// ---- a server that answers like Core --------------------------------------------------------------
+const PAGE_RULES = "default-src 'self' 'unsafe-inline' 'unsafe-eval'; font-src 'self' data:; media-src 'self' data: blob:; img-src 'self' data: blob:; connect-src 'self' wss: blob:;";
+const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2', wasm: 'application/wasm' };
+const BASE = '/render/APP/Q-Manager/';
+const server = createServer((req, res) => {
+  const { pathname } = new URL(req.url, 'http://x');
+  const name = pathname.startsWith(BASE) ? decodeURIComponent(pathname.slice(BASE.length)) || 'index.html' : '';
+  const file = path.join(root, 'dist', name);
+  if (!name || !file.startsWith(path.join(root, 'dist')) || !existsSync(file)) return res.writeHead(404).end();
+  res.writeHead(200, { 'content-type': TYPES[file.split('.').pop()] ?? 'application/octet-stream', 'content-security-policy': name === 'index.html' ? PAGE_RULES : "default-src 'self'" });
+  return res.end(readFileSync(file));
+});
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const origin = `http://127.0.0.1:${server.address().port}`;
+
+// ---- the browser ----------------------------------------------------------------------------------
+function findChromium() {
+  if (process.env.CHROMIUM) return process.env.CHROMIUM;
+  const cache = path.join(homedir(), '.cache', 'ms-playwright');
+  for (const dir of readdirSync(cache).filter((d) => d.startsWith('chromium_headless_shell')).sort().reverse()) {
+    for (const sub of readdirSync(path.join(cache, dir))) {
+      for (const name of ['chrome-headless-shell', 'headless_shell']) if (existsSync(path.join(cache, dir, sub, name))) return path.join(cache, dir, sub, name);
+    }
+  }
+  throw new Error('No Chromium found: set CHROMIUM');
+}
+const browser = await chromium.launch({ executablePath: findChromium(), args: ['--no-sandbox'] });
+const axe = readFileSync(path.join(root, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
+
+// Real JPEGs to add: the app's own drawings, photographed.
+const { draw } = await import('../src/source/madeUp/pictures.ts');
+const studio = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+const photo = async (scene) => {
+  await studio.setContent(`<body style="margin:0">${draw(scene)}`);
+  return studio.screenshot({ type: 'jpeg', quality: 80 });
+};
+const FILES = [
+  { name: 'Harbour at dusk.jpg', mimeType: 'image/jpeg', buffer: await photo('dusk') },
+  { name: 'Morning at the pier.jpg', mimeType: 'image/jpeg', buffer: await photo('fog') },
+  { name: 'Shells.jpg', mimeType: 'image/jpeg', buffer: await photo('beach') },
+  { name: 'What we want to see.txt', mimeType: 'text/plain', buffer: Buffer.from('The old pier\nThe boat house\nThe lighthouse\n') },
+];
+await studio.close();
+
+const SIZES = {
+  tab: { width: 1280, height: 800, search: '' },
+  window: { width: 600, height: 680, search: 'groupId=812' },
+  small: { width: 540, height: 520, search: 'groupId=812' },
+  narrow: { width: 320, height: 520, search: 'groupId=812', touch: true },
+  phone: { width: 390, height: 844, search: '', touch: true, scale: 2 },
+  phone360: { width: 360, height: 640, search: '', touch: true, scale: 2 },
+};
+const sizes = option('sizes', Object.keys(SIZES).join()).split(',');
+const modes = option('modes', 'dark,light').split(',');
+
+const problems = [];
+let pictures = 0;
+
+/** One window: opens the app, and `shot` checks and photographs whatever is on it. */
+async function openApp(size, mode, search = SIZES[size].search) {
+  const { width, height, touch = false, scale = 1 } = SIZES[size];
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, locale: 'en-GB', acceptDownloads: true });
+  context.setDefaultTimeout(5000);
+  const where = `${size} ${mode}`;
+  const fail = (text) => problems.push(`${where}: ${text}`);
+  await context.route((url) => url.origin !== origin && !['blob:', 'data:'].includes(url.protocol), (route) => {
+    fail(`asks for ${route.request().url()}`);
+    return route.abort();
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => fail(`error: ${e.message}`));
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && fail(`console: ${m.text().slice(0, 240)}`));
+  await page.goto(`${origin}${BASE}?theme=${mode}${search ? `&${search}` : ''}`);
+
+  const check = async (name) => {
+    const found = await page.evaluate(() => {
+      const wide = document.documentElement.scrollWidth - window.innerWidth;
+      const tiny = new Set();
+      for (const el of document.querySelectorAll('body *')) {
+        const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        if (own && parseFloat(getComputedStyle(el).fontSize) < 12 && !el.closest('.sr-only, [aria-hidden=true]')) tiny.add(el.textContent.trim().slice(0, 30));
+      }
+      // Whatever sticks out of the window at a side can't be reached (rows that scroll sideways may).
+      const cut = [...document.querySelectorAll('button, h1, h2, h3, input')].filter((el) => {
+        if (getComputedStyle(el).opacity === '0') return false;
+        const r = el.getBoundingClientRect();
+        return r.width > 2 && (r.right > window.innerWidth + 1 || r.left < -1) && !el.closest('[role=group], [aria-hidden=true]');
+      });
+      return { wide, tiny: [...tiny], cut: cut.map((el) => (el.getAttribute('aria-label') || el.textContent).slice(0, 40)) };
+    });
+    if (found.wide > 0) fail(`${name}: ${found.wide} px wider than the window`);
+    if (found.tiny.length) fail(`${name}: tiny text: ${found.tiny.join(' | ')}`);
+    if (found.cut.length) fail(`${name}: outside the window: ${found.cut.join(' | ')}`);
+    const little = await page.evaluate(smallTargets, touch ? 44 : 40);
+    if (little.length) fail(`${name}: too small to hit: ${little.join(' | ')}`);
+  };
+  const readers = async (name) => {
+    await page.evaluate(axe);
+    const { violations } = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }));
+    for (const v of violations) fail(`${name}: axe ${v.id} (${v.impact}): ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ')}`);
+  };
+  /** Waits until nothing moves any more, checks the screen and takes its picture. */
+  const shot = async (name, { still = true, deep = true } = {}) => {
+    if (still) await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+    await check(name);
+    await page.screenshot({ path: path.join(out, `${size}-${mode}-${name}.png`) });
+    pictures += 1;
+    if (deep) await readers(name);
+  };
+  const button = (name, exact = true) => page.getByRole('button', { name, exact });
+  const press = (name, exact) => button(name, exact).first().click();
+  return { page, context, shot, button, press, fail, size, mode, phone: width < 600, narrow: width < 900 };
+}
+
+/** Adds the four files; the third one doesn't get through the first time. */
+async function addFiles(a, prefix) {
+  const { page, shot, press, fail } = a;
+  await page.getByTestId('pick').setInputFiles(FILES);
+  await page.getByRole('dialog').waitFor();
+  await page.waitForTimeout(150);
+  await shot(`${prefix}1-ask`);
+  await press('Publish 4 files');
+  await page.getByText(/^Publishing \d of 4$/).waitFor();
+  await page.waitForTimeout(700);
+  await shot(`${prefix}2-on-the-way`, { still: false, deep: false });
+  await page.getByText('3 of 4 published, 1 is missing').waitFor({ timeout: 9000 });
+  await press('Show the files');
+  await shot(`${prefix}3-one-missing`);
+  await press('Go on');
+  await page.getByText('4 files are published').waitFor({ timeout: 9000 });
+  const names = await page.getByRole('button', { name: /^Open / }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+  for (const f of FILES) if (names.filter((n) => n === `Open ${f.name}`).length !== 1) fail(`"${f.name}" is ${names.filter((n) => n === `Open ${f.name}`).length} times in the list`);
+  if (!names.includes('Open Harbour at dusk (2).jpg')) fail('the second "Harbour at dusk.jpg" got no name of its own');
+  if (await page.getByText('only on this device').count()) fail('the list was paid for with the files, but still counts as not saved');
+  await shot(`${prefix}4-published`, { deep: false });
+  await page.getByRole('region', { name: 'Files on their way' }).getByRole('button', { name: 'Close' }).click();
+}
+
+async function openPictureAndPdf(a, picture, pdf) {
+  const { page, shot, press, fail } = a;
+  await press(`Open ${picture}`);
+  await page.waitForFunction(() => document.querySelector('[role=dialog] main img')?.naturalWidth > 0);
+  await page.waitForTimeout(100);
+  await shot('5-picture');
+  await press('Zoom in');
+  await press('Close');
+  await press(`Open ${pdf}`);
+  // F32: this browser has no PDF window of its own, the app draws the pages itself.
+  // The page is on its canvas once some of it has a colour (looked at in a small copy, so the page's own canvas stays as it is).
+  await page.waitForFunction(() => [...document.querySelectorAll('canvas')].some((c) => {
+    if (c.width < 50) return false;
+    const copy = new OffscreenCanvas(8, 8).getContext('2d', { willReadFrequently: true });
+    copy.drawImage(c, 0, 0, 8, 8);
+    return copy.getImageData(4, 1, 1, 1).data[3] === 255;
+  }), undefined, { timeout: 15_000, polling: 200 });
+  await page.waitForTimeout(200);
+  if (!(await page.getByText('1 / ').count())) fail('the PDF says no page number');
+  await shot('6-pdf');
+  await press('Close');
+}
+
+/** Chooses files and deletes them. `others` are from somebody else: they are chosen too, and stay. */
+async function deleteSome(a, names, { prefix = '', others = [] } = {}) {
+  const { page, shot, press, phone, fail } = a;
+  const chosen = [...names, ...others];
+  for (const [i, name] of chosen.entries()) {
+    const row = page.getByRole('button', { name: `Open ${name}`, exact: true });
+    if (phone && !i) {
+      // A finger that stays on a row chooses it, the next ones only need a tap.
+      const box = await row.boundingBox();
+      await row.dispatchEvent('pointerdown', { pointerType: 'touch', clientX: box.x + 40, clientY: box.y + 20 });
+      await page.waitForTimeout(480);
+      await row.dispatchEvent('pointerup', { pointerType: 'touch' });
+    } else await row.click(i ? {} : { modifiers: ['Control'] });
+  }
+  await page.getByText(new RegExp(`^${chosen.length} selected`)).first().waitFor();
+  await shot(`${prefix}7-chosen`);
+  await press('Delete');
+  await page.getByRole('dialog').waitFor();
+  if (others.length) await page.getByText(/from somebody else and stays/).waitFor();
+  await shot(`${prefix}8-delete`);
+  await press(`Delete ${names.length} files`);
+  await page.getByText(`${names.length} files are deleted`).waitFor();
+  for (const name of names) if (await page.getByRole('button', { name: `Open ${name}`, exact: true }).count()) fail(`"${name}" is still in the list`);
+  for (const name of others) if (!(await page.getByRole('button', { name: `Open ${name}`, exact: true }).count())) fail(`"${name}" is from somebody else and is gone`);
+  await shot(`${prefix}9-deleted`, { deep: false });
+  // As long as a person needs to read it: the next tap then takes the message away.
+  await page.waitForTimeout(1000);
+}
+
+/** From the own files: folders, tiles, search, a new name, details. */
+async function mine(size, mode) {
+  const a = await openApp(size, mode);
+  const { page, shot, press, phone, narrow, fail } = a;
+  await page.getByRole('button', { name: 'Open Harbour at dusk.jpg' }).waitFor();
+  await shot('1-my-files');
+  await press('Open the folder Trips');
+  await press('Open the folder Norway');
+  if (phone) {
+    await press('Order and filter');
+    await page.waitForTimeout(300);
+    await shot('2-order');
+    await press('Tiles');
+  } else await press('Show as tiles');
+  await page.waitForTimeout(300);
+  await shot('2-folder-tiles');
+  if (phone) {
+    await press('Back');
+    await press('Order and filter');
+    await press('List');
+    await press('Back');
+  } else {
+    await press('Show as a list');
+    await press('My files');
+  }
+  if (narrow) await press('Search');
+  await page.getByRole('textbox', { name: 'Search in My files' }).fill('harbour');
+  await shot('2-search', { deep: false });
+  await press('Clear the search');
+  await page.waitForTimeout(300);
+  await openPictureAndPdf(a, 'Harbour at dusk.jpg', 'Garden plan.pdf');
+  await deleteSome(a, ['Reading list.md', 'Boat insurance.pdf']);
+  await press('More about Garden plan.pdf');
+  await page.waitForTimeout(300);
+  await shot('3-menu');
+  await page.getByRole(phone ? 'button' : 'menuitem', { name: 'Rename' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Garden plan for next year.pdf');
+  await shot('3-rename', { deep: false });
+  await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await press('More about Garden plan for next year.pdf');
+  await page.getByRole(phone ? 'button' : 'menuitem', { name: 'Details' }).click();
+  await page.getByText('On QDN').waitFor();
+  await page.waitForTimeout(300);
+  await shot('3-details');
+  await press(phone ? 'Back' : 'Close');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await shot('3-renamed', { deep: false });
+  // A new folder, and the file into it.
+  await press(phone ? 'Add files' : 'New folder');
+  if (phone) await page.getByRole('button', { name: 'New folder' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill('Garden');
+  await page.waitForTimeout(300);
+  await shot('4-new-folder');
+  await press('Create');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await press('More about Garden plan for next year.pdf');
+  await page.getByRole(phone ? 'button' : 'menuitem', { name: 'Move to…' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Garden', exact: true }).click();
+  await page.waitForTimeout(300);
+  await shot('4-move');
+  await press('Move here');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  if (await page.getByRole('button', { name: 'Open Garden plan for next year.pdf' }).count()) fail('a moved file is still in its old place');
+  await shot('4-moved', { deep: false });
+  if (!phone) {
+    const held = await page.evaluateHandle(() => {
+      const data = new DataTransfer();
+      data.items.add(new File(['x'], 'Dropped.txt', { type: 'text/plain' }));
+      return data;
+    });
+    await page.dispatchEvent('main', 'dragenter', { dataTransfer: held });
+    await shot('4-drop');
+    await page.dispatchEvent('main', 'drop', { dataTransfer: held });
+    await page.getByRole('dialog', { name: 'Add 1 file' }).waitFor();
+    await press('Close');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+  }
+  await addFiles(a, 'a');
+  // Somewhere else and back: what was added is still there, what was deleted isn't.
+  if (narrow) await page.getByRole('button', { name: /^My files ?, / }).click();
+  await page.getByRole('button', { name: 'From other apps' }).click();
+  await page.getByRole('button', { name: /^Open / }).first().waitFor();
+  await shot('b1-other-apps');
+  if (narrow) await page.getByRole('button', { name: /^From other apps ?, / }).click();
+  await page.getByRole('button', { name: 'My files', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Open Shells.jpg' }).waitFor();
+  if (await page.getByRole('button', { name: 'Open Boat insurance.pdf' }).count()) fail('a deleted file is back');
+  await press('Open the folder Garden');
+  if (!(await page.getByRole('button', { name: 'Open Garden plan for next year.pdf' }).count())) fail('a new name or folder is forgotten');
+  await a.context.close();
+}
+
+/** From a group's chat: straight to the files of all its members. */
+async function group(size, mode) {
+  const a = await openApp(size, mode, 'groupId=812');
+  const { page, shot, press, phone, narrow, fail } = a;
+  await page.getByRole('button', { name: 'Open Everyone at the pier.jpg' }).waitFor();
+  await shot('g1-group');
+  if (narrow && !phone) {
+    await page.getByRole('button', { name: /^Harbour walk/ }).click();
+    await page.waitForTimeout(300);
+    await shot('g2-places');
+    await page.keyboard.press('Escape');
+  }
+  if (phone) {
+    await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Groups' }).click();
+    await page.getByRole('button', { name: /Garden club/ }).waitFor();
+    await shot('g2-groups');
+    await page.getByRole('button', { name: /Harbour walk/ }).click();
+  }
+  if (size !== 'tab') await openPictureAndPdf(a, 'Everyone at the pier.jpg', 'Route to the lighthouse.pdf');
+  await press('Open Who brings which cake.md');
+  await page.getByRole('table').waitFor();
+  await shot('g3-text');
+  await press('Close');
+  if (a.size.startsWith('phone')) {
+    // F45: a finger on a row scrolls the list.
+    const box = await page.getByRole('button', { name: 'Open Tide times.txt' }).boundingBox();
+    const cdp = await a.context.newCDPSession(page);
+    const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: box.x + 60, y }] });
+    await touch('touchStart', box.y + 20);
+    for (let y = 0; y <= 260; y += 20) await touch('touchMove', box.y + 20 - y);
+    await touch('touchEnd');
+    await page.waitForTimeout(200);
+    if ((await page.evaluate(() => window.scrollY)) < 100) fail('F45: a finger on a row does not scroll the list');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(100);
+  }
+  await addFiles(a, 'g4');
+  await deleteSome(a, ['Harbour at dusk (2).jpg', 'Shells.jpg'], { prefix: 'g', others: ['Tide times.txt'] });
+  // From the group to one's own files.
+  if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'My files' }).click();
+  else {
+    if (narrow) await page.getByRole('button', { name: /^Harbour walk/ }).click();
+    await page.getByRole('button', { name: 'My files', exact: true }).last().click();
+  }
+  await page.getByRole('button', { name: 'Open Garden plan.pdf', exact: true }).waitFor();
+  await shot('g10-my-files');
+  // Hub's own switch, while the app is open.
+  const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.evaluate((theme) => window.postMessage({ action: 'THEME_CHANGED', theme }, '*'), mode === 'dark' ? 'light' : 'dark');
+  await page.waitForTimeout(300);
+  if ((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === before) fail('the colours do not follow Hub');
+  await a.context.close();
+}
+
+/** When something is missing or empty. */
+async function states(size, mode) {
+  for (const [name, search, text] of [['s1-not-read', 'made-up=mine', 'Your files could not be read'], ['s2-nothing-yet', 'made-up=nothing', 'No files yet'], ['s3-some-missing', 'made-up=some&groupId=812', /could not be read just now/]]) {
+    const a = await openApp(size, mode, search);
+    await a.page.getByText(text).waitFor();
+    await a.shot(name);
+    await a.context.close();
+  }
+  // The names can't be read: the window for adding opens all the same, says why it has to wait and tries again.
+  const a = await openApp(size, mode, 'made-up=names');
+  await a.page.getByTestId('pick').setInputFiles({ name: 'Tent.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  await a.page.getByText(/Your names could not be read/).waitFor();
+  await a.shot('s4-no-names');
+  await a.press('Try again');
+  await a.page.getByRole('button', { name: 'Publish 1 file' }).waitFor();
+  await a.context.close();
+}
+
+const jobs = sizes.flatMap((size) => modes.flatMap((mode) => [...(SIZES[size].search ? [] : [mine]), group, ...(['tab', 'narrow', 'phone'].includes(size) ? [states] : [])].map((run) => ({ name: `${size} ${mode} ${run.name}`, run: () => run(size, mode) }))));
+const started = Date.now();
+await Promise.all(
+  Array.from({ length: Number(option('at-once', '4')) }, async () => {
+    for (let job = jobs.shift(); job; job = jobs.shift()) {
+      try {
+        await job.run();
+      } catch (e) {
+        problems.push(`${job.name}: STOPPED: ${String(e.message ?? e).split('\n').slice(0, 4).join(' ')}`);
+      }
+    }
+  }),
+);
+await browser.close();
+server.close();
+console.log(`${pictures} pictures in ${out}, ${Math.round((Date.now() - started) / 1000)} s`);
+console.log(problems.length ? `${problems.length} problems:\n${[...new Set(problems)].join('\n')}` : 'No problems.');
+process.exit(problems.length ? 1 : 0);

@@ -1,0 +1,105 @@
+import { act, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { dialogGone, file, open } from './test/openApp';
+import { setWidth } from './test/setup';
+
+describe('F37 F38: opened from a group’s chat', () => {
+  it('starts in that group and shows the files of all members', async () => {
+    await open('?groupId=812');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Harbour walk');
+    expect(file('Everyone at the pier.jpg')).toBeVisible();
+    expect(file('Route to the lighthouse.pdf')).toBeVisible();
+    expect(screen.getAllByText('Oskar Winter').length).toBeGreaterThan(0);
+    expect(screen.getByText('Rune Dahl, left the group')).toBeVisible();
+  });
+
+  it('without a group it starts with my files, of all my names', async () => {
+    await open('?groupId=nonsense');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('My files');
+    expect(screen.getAllByText('Mara Fotos').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Mara Lind').length).toBeGreaterThan(0);
+  });
+
+  it('says whose files are missing when a member’s list can’t be read', async () => {
+    const user = await open('?groupId=812', {}, 'some');
+    expect(screen.getByText('The files of 2 members could not be read just now.')).toBeVisible();
+    expect(file('Everyone at the pier.jpg')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Open Everyone at the pier.jpg' })).toBeVisible();
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+  });
+});
+
+describe('F16 F40 F41: a node that does not answer', () => {
+  it('says so and offers to try again, never "no files"', async () => {
+    const user = await open('', {}, 'mine');
+    expect(screen.getByText('Your files could not be read')).toBeVisible();
+    expect(screen.queryByText('No files yet')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: 'Open Garden plan.pdf' })).toBeVisible();
+  });
+});
+
+describe('folders', () => {
+  it('F23: a folder needs a name of its own, and is saved with the list for one payment', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'New folder' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New folder' });
+    const field = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(field, '   ');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(within(dialog).getByText('Give it a name.')).toBeVisible();
+    await user.type(field, 'trips');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(within(dialog).getByText('There is already something with this name here.')).toBeVisible();
+    await user.type(field, ' 2027');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    await dialogGone();
+    expect(screen.getByRole('button', { name: 'Open the folder trips 2027' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save for 0.01 QORT' }));
+    expect(await screen.findByText('Your list is saved to QDN')).toBeVisible();
+    expect(screen.queryByText(/only on this device/)).toBeNull();
+  });
+
+  it('moves files, but never a folder into itself', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'More about Trips' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Move 1 item' });
+    expect(within(dialog).getByRole('button', { name: 'Norway' })).toHaveAttribute('aria-disabled', 'true');
+    await user.click(within(dialog).getByRole('button', { name: 'Papers' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Move here' }));
+    await dialogGone();
+    await user.click(screen.getByRole('button', { name: 'Open the folder Papers' }));
+    expect(screen.getByRole('button', { name: 'Open the folder Trips' })).toBeVisible();
+  });
+});
+
+describe('F44: small windows', () => {
+  it('a phone has the places at the bottom and everything new behind one button', async () => {
+    setWidth(360);
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: 'Groups' }));
+    await user.click(await screen.findByRole('button', { name: /Harbour walk/ }));
+    expect(await screen.findByRole('button', { name: 'Open Tide times.txt' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Add files' }));
+    expect(await screen.findByRole('button', { name: 'New folder' })).toBeVisible();
+  });
+
+  it('Hub’s small window leads to every place from the title', async () => {
+    setWidth(600);
+    const user = await open('?groupId=812');
+    await user.click(screen.getByRole('button', { name: /Harbour walk/ }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Places' })).getByRole('button', { name: 'My files' }));
+    expect(await screen.findByRole('button', { name: 'Open Garden plan.pdf' })).toBeVisible();
+  });
+});
+
+describe('F43: Hub’s colours', () => {
+  it('change at once when Hub changes them', async () => {
+    await open();
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { action: 'THEME_CHANGED', theme: 'light' } })));
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+});
