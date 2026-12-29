@@ -94,6 +94,8 @@ export async function openBrowser(electron, args = []) {
   const profile = mkdtempSync(path.join(tmpdir(), 'q-manager-'));
   const app = await _electron.launch({ executablePath: path.resolve(electron), args: ['--no-sandbox', ...(process.env.DISPLAY ? [] : ['--ozone-platform=wayland']), ...args, path.join(root, 'e2e', 'electron.cjs')], env: { ...process.env, CHECK_PROFILE: profile, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' } });
   console.log(`Chromium ${await app.evaluate(() => process.versions.chrome)}`);
+  // All its windows are one context to Playwright, and what openHub() needs in each comes with the first call. A window that opens at that moment would go without.
+  await app.context().exposeFunction('__first', () => undefined);
   let turn = Promise.resolve();
   let contexts = 0;
   const newContext = async ({ viewport }) => {
@@ -102,7 +104,7 @@ export async function openBrowser(electron, args = []) {
     const rules = [];
     let patience = 30_000;
     const open = async () => {
-      const [page] = await Promise.all([app.waitForEvent('window'), app.evaluate(({ BrowserWindow }, o) => void new BrowserWindow(o).loadURL('about:blank'), options)]);
+      const [page] = await Promise.all([app.waitForEvent('window'), app.evaluate(({ BrowserWindow }, o) => new BrowserWindow(o).loadURL('about:blank'), options)]);
       page.setDefaultTimeout(patience);
       await page.waitForLoadState();
       for (const rule of rules) await page.route(...rule);
