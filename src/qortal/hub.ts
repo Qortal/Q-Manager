@@ -125,11 +125,18 @@ export async function publishAll(parcels: readonly Parcel[]): Promise<Sent> {
   return { failed: new Map(), unsure: new Set(taken.length === parcels.length ? [] : parcels.filter((p) => !taken.some(isFor(p)))), stopped: false };
 }
 
+/**
+ * Whether a message comes from Hub. From 3.1.0 on the app stands right below Hub, so it is the parent or the app's own
+ * window. In 3.0.3 and in GO a frame of Hub's lies between them, and it speaks from the window at the top.
+ */
+export const fromHub = (source: MessageEventSource | null, here: Pick<Window, 'parent' | 'top'> = window): boolean =>
+  !source || source === here || source === here.parent || source === here.top;
+
 /** Tells how far each thing is while Hub publishes. Gives back what ends it. */
 export function whilePublishing(tell: (isIt: (parcel: Parcel) => boolean, part: number, done: boolean) => void): () => void {
   const hear = (e: MessageEvent): void => {
     const says = e.data as { action?: unknown; publishLocation?: Named; chunks?: unknown; totalChunks?: unknown; processed?: unknown } | null;
-    if (says?.action !== 'PUBLISH_STATUS' || (e.source && e.source !== window.parent && e.source !== window)) return;
+    if (says?.action !== 'PUBLISH_STATUS' || !fromHub(e.source)) return;
     const all = Number(says.totalChunks) || 0;
     const place = says.publishLocation ?? null;
     tell((parcel) => isFor(parcel)(place), all ? Math.min(1, (Number(says.chunks) || 0) / all) : 0, says.processed === true);
