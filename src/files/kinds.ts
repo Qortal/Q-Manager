@@ -23,11 +23,28 @@ export function typeOf(name: string, said = ''): string {
   return said && said !== 'application/octet-stream' ? said : (TYPES[endingOf(name)] ?? said);
 }
 
+const ENDINGS = new Map(Object.entries(TYPES).reverse().map(([ending, type]) => [type, ending]));
+
+/** `Private file` → `Private file.jpg`: a file without a name still opens with the right program. */
+export function withEnding(name: string, type: string): string {
+  const ending = typeOf(name) ? '' : ENDINGS.get(type.split(';')[0]);
+  return ending ? `${name}.${ending}` : name;
+}
+
 const DOCUMENT = /^text\/|pdf|msword|officedocument|opendocument|ms-excel|ms-powerpoint|rtf|epub|json/;
 
-export function kindOf(file: Pick<FileEntry, 'name' | 'type' | 'service'>): Kind {
-  if (/^(WEBSITE|APP|GAME)$/.test(file.service)) return 'page';
+/** What a file most likely is when only its place on QDN is known. DOCUMENT says nothing: 0.2.7 put everything there. */
+function kindOfService(service: string): Kind {
+  if (/^(IMAGE|THUMBNAIL|QCHAT_IMAGE|GIF_REPOSITORY)/.test(service)) return 'picture';
+  if (service.startsWith('VIDEO')) return 'video';
+  return /^(AUDIO|VOICE|PODCAST|QCHAT_AUDIO|QCHAT_VOICE)/.test(service) ? 'sound' : 'other';
+}
+
+export function kindOf(file: Pick<FileEntry, 'name' | 'type' | 'service' | 'from'>): Kind {
+  // An earlier Q-Manager also put plain files there.
+  if (/^(WEBSITE|APP|GAME)$/.test(file.service) && file.from !== 'old') return 'page';
   const type = typeOf(file.name, file.type);
+  if (!type) return kindOfService(file.service);
   if (type.startsWith('image/')) return 'picture';
   if (type.startsWith('video/')) return 'video';
   if (type.startsWith('audio/')) return 'sound';

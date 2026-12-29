@@ -5,12 +5,12 @@ import { keyOf, type FileEntry } from '../../files/types';
 import { costOf, reasonOf, type Reason } from '../../source/source';
 import { isMine } from '../../state/actions';
 import { deleteFiles } from '../../state/library';
+import { REASON_TEXT } from '../../state/reasons';
 import { toast } from '../../state/toasts';
 import { clearSelection, closeDialog, view } from '../../state/view';
 import { t } from '../../text';
 import { statusText } from '../../theme/tone';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
-import { REASON_TEXT } from '../QueueCard';
 import { Thumb } from '../Thumb';
 
 const SHOWN = 4;

@@ -6,7 +6,9 @@ import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import type { Group } from '../files/types';
 import { theSource } from '../source/current';
-import { library, samePlace, type Place } from '../state/library';
+import { canWrite } from '../state/actions';
+import { library, loadAccount, samePlace, type Place } from '../state/library';
+import { REASON_TEXT } from '../state/reasons';
 import { go, view } from '../state/view';
 import { t } from '../text';
 import { Initials } from './Badge';
@@ -58,7 +60,14 @@ export function PlaceRow({ place, icon, label, note, end, onPick, big = false }:
 
 export const groupNote = (group: Group): string => [t(group.open ? 'openGroup' : 'privateGroup'), t('members', { n: group.members })].join(' · ');
 
-export function PlaceList({ groups, notes = false, onPick }: { groups: readonly Group[]; notes?: boolean; onPick?: () => void }) {
+const NO_GROUPS: Group[] = [];
+
+export function PlaceList({ notes = false, onPick }: { notes?: boolean; onPick?: () => void }) {
+  const account = library.use((s) => s.account);
+  const failed = library.use((s) => s.accountFailed);
+  const groups = account?.groups ?? NO_GROUPS;
+  // No groups and unknown groups look the same, so the second is said.
+  const missing = account ? (account.groups ? '' : t('notReadGroups')) : failed ? t(failed === 'signIn' ? REASON_TEXT[failed] : 'notReadGroups') : '';
   return (
     <>
       <PlaceRow place={{ at: 'mine' }} icon={<FolderSharedOutlinedIcon />} label={t('myFiles')} onPick={onPick} />
@@ -79,14 +88,26 @@ export function PlaceList({ groups, notes = false, onPick }: { groups: readonly 
           onPick={onPick}
         />
       ))}
+      {missing ? (
+        <Box role="status" sx={{ px: 1.25, pt: 2 }}>
+          <Typography sx={{ fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>{missing}</Typography>
+          <Button size="small" onClick={() => void loadAccount()} sx={{ minHeight: 44, mx: -1 }}>
+            {t('tryAgain')}
+          </Button>
+        </Box>
+      ) : null}
     </>
   );
 }
 
-const NO_GROUPS: Group[] = [];
+/** What kind of version this is, as long as it isn't the whole app. null: there is nothing to say. */
+export function sourceNote(): { title: string; body: string; short: string } | null {
+  if (theSource().madeUp) return { title: t('madeUp'), body: t('madeUpBody'), short: t('madeUpShort') };
+  return canWrite() ? null : { title: t('onlyLooks'), body: t('onlyLooksBody'), short: t('onlyLooksBody') };
+}
 
 export function Rail() {
-  const groups = library.use((s) => s.account?.groups ?? NO_GROUPS);
+  const note = sourceNote();
   return (
     <Box
       component="nav"
@@ -96,18 +117,20 @@ export function Rail() {
       <Typography component="p" sx={{ px: 2.25, pt: 2, pb: 1.5, fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em' }}>
         {t('appName')}
       </Typography>
-      <Box sx={{ px: 1.5, pb: 1.5 }}>
-        <Button variant="contained" fullWidth startIcon={<AddIcon />} onClick={pickFiles} sx={{ minHeight: 44 }}>
-          {t('addFiles')}
-        </Button>
-      </Box>
+      {canWrite() ? (
+        <Box sx={{ px: 1.5, pb: 1.5 }}>
+          <Button variant="contained" fullWidth startIcon={<AddIcon />} onClick={pickFiles} sx={{ minHeight: 44 }}>
+            {t('addFiles')}
+          </Button>
+        </Box>
+      ) : null}
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1, pb: 1 }}>
-        <PlaceList groups={groups} />
+        <PlaceList />
       </Box>
-      {theSource().madeUp ? (
+      {note ? (
         <Box sx={{ m: 1.5, p: 1.5, borderRadius: 1.5, bgcolor: 'action.hover' }}>
-          <Typography sx={{ fontSize: 13, fontWeight: 650 }}>{t('madeUp')}</Typography>
-          <Typography sx={{ fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>{t('madeUpBody')}</Typography>
+          <Typography sx={{ fontSize: 13, fontWeight: 650 }}>{note.title}</Typography>
+          <Typography sx={{ fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>{note.body}</Typography>
         </Box>
       ) : null}
     </Box>

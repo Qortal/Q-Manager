@@ -1,0 +1,63 @@
+/** The list 0.2.7 saves to QDN, and the one before it: DOCUMENT_PRIVATE, sealed for one's own account. */
+export const OLD_BACKUPS: readonly string[] = ['q-manager-filesystem-v1', 'qmgr-db-backup'];
+
+/** What an id says about the thing behind it. */
+export type IdSays =
+  /** one's own file, from an earlier Q-Manager; `title` is what the id still holds of its name */
+  | { is: 'mine'; sealed: boolean; title: string }
+  /** a file for a group; the oldest ids don't say which */
+  | { is: 'group'; group?: number; sealed: boolean; title: string }
+  /** a list, or a picture out of a chat in Hub */
+  | { is: 'nothing' }
+  /** another app's */
+  | { is: 'other' };
+
+const RANDOM = /^[A-Za-z0-9]{10}$/;
+/** Ids made from names are in lower case, so ten letters with a capital among them are the random part. */
+const RANDOM_END = /(^|-)(?=[a-z0-9]*[A-Z])[A-Za-z0-9]{10}$/;
+
+/** `harvest_plan_for_the` → `harvest plan for the`; '' when nothing of a name is in it. */
+function titleIn(rest: string): string {
+  if (rest.startsWith('858-')) return '';
+  const title = rest.replace(RANDOM_END, '').replace(/_+/g, ' ').trim();
+  return title === 'untitled' ? '' : title;
+}
+
+/** Reads the ids of every earlier Q-Manager. Core finds more than was asked for, so every hit goes through here. */
+export function readId(service: string, id: string): IdSays {
+  const privateService = service.endsWith('_PRIVATE');
+  if (OLD_BACKUPS.includes(id)) return { is: 'nothing' };
+
+  const own = /^(pub|pvt|p)-q-manager-(.*)$/.exec(id);
+  if (own) return own[1] === 'pub' ? { is: 'mine', sealed: privateService, title: titleIn(own[2]) } : { is: 'mine', sealed: true, title: titleIn(own[2]) };
+  if (id.startsWith('q-manager-858-')) return { is: 'mine', sealed: privateService, title: '' };
+
+  const group = /^grp-q-manager_([01])_group_(\d+)_(.*)$/.exec(id);
+  if (group) {
+    if (RANDOM.test(group[3])) return { is: 'group', group: Number(group[2]), sealed: group[1] === '0', title: '' };
+    // Hub's chat gives its pictures the same ids with twelve letters at the end (F39).
+    return { is: group[3].length === 12 ? 'nothing' : 'other' };
+  }
+  const older = /^(grp|gpub)-(\d+)-q-manager-?(.*)$/.exec(id);
+  if (older) return { is: 'group', group: Number(older[2]), sealed: older[1] === 'grp', title: titleIn(older[3]) };
+  if (id.startsWith('grp-q-manager-858-')) return { is: 'group', sealed: true, title: '' };
+  return { is: 'other' };
+}
+
+/** The oldest files were sealed in places for public ones, and neither their id nor their place tells. */
+export const maybeSealed = (id: string): boolean => id.startsWith('q-manager-858-');
+
+/** Apps that name their files so that one can tell where they come from. */
+const APPS: readonly [RegExp, string][] = [
+  [/^qtube_/, 'Q-Tube'],
+  [/^qshare_/, 'Q-Share'],
+  [/^(qmusic_|earbump_|enjoymusic_)/, 'Q-Music'],
+  [/^qpodcasts?[-_]/, 'Q-Podcasts'],
+  [/^nodefm-/, 'Node FM'],
+  [/^qdrive_/, 'Q-Drive'],
+  [/^qblog/, 'Q-Blog'],
+  [/^q-store|^qshop/, 'Q-Shop'],
+];
+
+/** The app a file was published with, '' when the id doesn't tell. */
+export const appOf = (id: string): string => APPS.find(([begins]) => begins.test(id))?.[1] ?? '';

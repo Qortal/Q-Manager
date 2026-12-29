@@ -1,0 +1,186 @@
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import App from './App';
+import { setSource } from './source/current';
+import { qdnSource } from './source/qdn';
+import { load, loadAccount } from './state/library';
+import { startPlace, view } from './state/view';
+import { folder, oldFile, oldList, oldPrivate } from './test/oldList';
+import { dialogGone, file, type User } from './test/openApp';
+import { HARBOUR, keyNo, ME, seal, standIn, type StandIn, type Thing, type World } from './test/qdn';
+import { setWidth } from './test/setup';
+
+const thing = (service: string, id: string, data: Thing['data'], more: Partial<Thing> = {}): Thing => ({ service, owner: 'Mara Lind', id, data, ...more });
+const LONG = 'a text that is longer than anything that was deleted';
+
+/** The app on a stand-in QDN, as Hub opens it. */
+async function open(world: Partial<World>, search = ''): Promise<StandIn & { user: User }> {
+  const qdn = standIn(world);
+  setSource(qdnSource());
+  const place = startPlace(search);
+  view.set({ place });
+  const user = userEvent.setup({ pointerEventsCheck: 0 });
+  render(<App />);
+  await act(async () => {
+    await Promise.all([loadAccount(), load(place)]);
+  });
+  return { ...qdn, user };
+}
+
+const PLAN = thing('DOCUMENT_PRIVATE', 'pvt-q-manager-iFEaPTBMo4', seal.withKey('# The plan', keyNo(3)));
+const things = [
+  thing('DOCUMENT', 'pub-q-manager-fjord', 'Below the glacier', { files: ['fjord.txt'], type: 'text/plain' }),
+  PLAN,
+  thing('DOCUMENT', 'grp-q-manager_0_group_812_aB3dE5gH7j', seal.forGroup('Along the pier', 812), { owner: 'Lea Brandt', files: ['route.txt'] }),
+  thing('WEBSITE', '', LONG, { title: 'My garden' }),
+];
+const world: Partial<World> = { things, groups: [HARBOUR], members: { 812: [{ member: 'QLea', primaryName: 'Lea Brandt' }] } };
+const list = oldList({
+  public: [folder('Root', folder('Trips', oldFile('fjord.txt', { pinned: true })))],
+  private: [folder('Root', folder('Papers', oldPrivate('plan.md', PLAN.id, { sharingKey: keyNo(3), mimeType: 'text/markdown' })))],
+});
+const known = () => localStorage.setItem(`q-manager-filesystem-v1:${ME}`, JSON.stringify(list));
+
+describe('the app on QDN', () => {
+  it('C1: shows the folders of 0.2.7 at once and opens what lies in them', async () => {
+    known();
+    const { user } = await open(world);
+    expect(screen.getByRole('button', { name: 'Open the folder Trips' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Open the folder Papers' }));
+    await user.click(screen.getByRole('button', { name: 'Open plan.md' }));
+    expect(await screen.findByRole('heading', { name: 'The plan' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await dialogGone();
+  });
+
+  it('only offers what this version can do: no adding, moving, deleting', async () => {
+    known();
+    const { user, hub } = await open(world);
+    expect(screen.queryByRole('button', { name: 'Add files' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New folder' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More about Trips' })).toBeNull();
+    expect(screen.getByText('Only for looking so far')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Open the folder Trips' }));
+    await user.click(screen.getByRole('button', { name: 'More about fjord.txt' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Details', 'Copy link', 'Save']);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('checkbox', { name: 'Select fjord.txt' }));
+    expect(within(screen.getByRole('toolbar')).queryByRole('button', { name: 'Delete' })).toBeNull();
+    await user.keyboard('{Delete}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(hub.map((r) => r.action)).toEqual(['GET_USER_ACCOUNT']);
+  });
+
+  it('F33: saving lets Hub fetch a public file, and hands over a sealed one opened', async () => {
+    known();
+    const { user, hub } = await open(world);
+    const save = async (folderName: string, name: string) => {
+      await user.click(screen.getByRole('button', { name: `Open the folder ${folderName}` }));
+      await user.click(screen.getByRole('button', { name: `More about ${name}` }));
+      await user.click(screen.getByRole('menuitem', { name: 'Save' }));
+      await user.click(screen.getByRole('button', { name: 'My files', current: false }));
+    };
+    await save('Trips', 'fjord.txt');
+    await waitFor(() => expect(hub).toHaveLength(2));
+    expect(hub[1]).toEqual({ action: 'SAVE_FILE', filename: 'fjord.txt', mimeType: 'text/plain', location: { service: 'DOCUMENT', name: 'Mara Lind', identifier: 'pub-q-manager-fjord' } });
+    await save('Papers', 'plan.md');
+    await waitFor(() => expect(hub).toHaveLength(3));
+    expect(hub[2]).toMatchObject({ action: 'SAVE_FILE', filename: 'plan.md', mimeType: 'text/markdown' });
+    expect(await (hub[2].blob as Blob).text()).toBe('# The plan');
+  });
+
+  it('C9: a private file in no list says so, and its kind shows once it was opened', async () => {
+    const { user } = await open(world);
+    expect(screen.getByText(/folders of your earlier Q-Manager were not found here/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'More about Private file' }));
+    expect(screen.queryByRole('menuitem', { name: 'Copy link' })).toBeNull();
+    await user.click(screen.getByRole('menuitem', { name: 'Details' }));
+    expect(within(await screen.findByRole('dialog')).getByText(/Not known here/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await dialogGone();
+    expect(screen.getByRole('button', { name: /^Documents/ })).toHaveTextContent('1');
+    await user.click(screen.getByRole('button', { name: 'Open Private file' }));
+    expect(await screen.findByText('# The plan')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await dialogGone();
+    expect(screen.getByRole('button', { name: /^Documents/ })).toHaveTextContent('2');
+  });
+
+  it('the word about missing folders is said once', async () => {
+    const { user } = await open(world);
+    await user.click(within(screen.getByText(/were not found here/).closest('[role=alert]') as HTMLElement).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByText(/were not found here/)).toBeNull();
+    expect(JSON.parse(localStorage.getItem('q-manager-seen') ?? '')).toEqual(['noFolders']);
+  });
+
+  it('C17 F37: from a group’s chat it starts in that group, with everybody’s files', async () => {
+    known();
+    const { user } = await open(world, '?groupId=812');
+    expect(screen.getByRole('heading', { level: 1, name: 'Harbour walk' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Open route.txt' }));
+    expect(await screen.findByText('Along the pier')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await dialogGone();
+    await user.click(screen.getByRole('button', { name: 'My files' }));
+    expect(await screen.findByRole('button', { name: 'Open the folder Trips' })).toBeVisible();
+  });
+
+  it('F41: a declined sign-in has its own page, and a button that asks again', async () => {
+    const { user, world: qdn } = await open({ ...world, declines: true });
+    expect(screen.getByRole('heading', { name: 'Which files are yours?' })).toBeVisible();
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+    qdn.declines = false;
+    await user.click(screen.getByRole('button', { name: 'Ask again' }));
+    expect(await screen.findByRole('button', { name: 'Open fjord.txt' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: /^Harbour walk/ })).toBeVisible();
+  });
+
+  it('F41: an account without a name says that, and not that something failed', async () => {
+    await open({ names: [] });
+    expect(screen.getByRole('heading', { name: 'You have no name yet' })).toBeVisible();
+  });
+
+  it('F40: groups that can’t be read are said at the side, and can be read again', async () => {
+    let down = true;
+    const { user } = await open({ ...world, fails: (url) => (down && url.startsWith('/groups/member') ? 500 : null) });
+    expect(screen.getByText('Your groups could not be read')).toBeVisible();
+    down = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: /^Harbour walk/ })).toBeVisible();
+  });
+
+  it('a website opens in Hub, in a tab of its own', async () => {
+    const { user, hub } = await open(world);
+    await user.click(screen.getByRole('button', { name: 'From other apps' }));
+    await user.click(await screen.findByRole('button', { name: 'Open My garden' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(hub.at(-1)).toEqual({ action: 'OPEN_NEW_TAB', qortalLink: 'qortal://WEBSITE/Mara Lind' }));
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('a sealed file that no key opens says so, and nothing is tried again and again', async () => {
+    const other = thing('DOCUMENT_PRIVATE', 'pvt-q-manager-Aaaaaaaaa1', seal.withKey(LONG.repeat(20), keyNo(1), 'QOther'));
+    const { user } = await open({ things: [other] });
+    await user.click(screen.getByRole('button', { name: 'Open Private file' }));
+    expect(await screen.findByText('It is sealed, and your account has no key that opens it.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('on a phone: two places and no round button while nothing can be added', async () => {
+    setWidth(360);
+    known();
+    await open(world);
+    expect(within(screen.getAllByRole('navigation', { name: 'Places' }).at(-1) as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['My files', 'Groups']);
+    expect(screen.getByText(/You can open and save your files here/)).toBeVisible();
+  });
+
+  it('small pictures are made one after another, and only for public pictures', async () => {
+    const drawn = vi.fn(() => Promise.reject(new Error('jsdom draws nothing')));
+    vi.stubGlobal('createImageBitmap', drawn);
+    const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(60).fill(0)]);
+    await open({ things: [thing('IMAGE', 'q-manager-858-aB3dE5gH7j', jpg, { files: ['boat.jpg'], type: 'image/jpeg' }), thing('IMAGE_PRIVATE', 'p-q-manager-858-aB3dE5gH7j', seal.withKey(new Uint8Array(900), keyNo(1)))] });
+    await waitFor(() => expect(drawn).toHaveBeenCalledTimes(1));
+    expect(file('boat.jpg')).toBeVisible();
+  });
+});

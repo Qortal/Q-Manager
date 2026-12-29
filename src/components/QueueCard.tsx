@@ -9,13 +9,12 @@ import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import UpgradeIcon from '@mui/icons-material/Upgrade';
 import { usePhoneLayout } from '../hub/frame';
-import type { Reason } from '../source/source';
 import { goOn, isOpen, leaveRest, queue, type ItemState, type QueueItem } from '../state/queue';
+import { REASON_TEXT } from '../state/reasons';
 import { t, type TextKey } from '../text';
 import { GRAPHIC_CONTRAST, statusText } from '../theme/tone';
 import { ProgressLine } from './common/ProgressLine';
 
-export const REASON_TEXT: Record<Reason, TextKey> = { node: 'reasonNode', declined: 'reasonDeclined', unknown: 'reasonUnknown' };
 const STATE_TEXT: Record<ItemState, TextKey> = { waiting: 'stateWaiting', sending: 'stateSending', done: 'stateDone', failed: 'stateFailed', unsure: 'stateUnsure' };
 const STATE_ICON = { waiting: ScheduleOutlinedIcon, sending: UpgradeIcon, done: CheckCircleIcon, failed: ErrorOutlineOutlinedIcon, unsure: HelpOutlineOutlinedIcon } as const;
 

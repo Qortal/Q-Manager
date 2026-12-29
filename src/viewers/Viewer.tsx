@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState, type TouchEvent } from 'react';
-import { Box, Dialog, IconButton, Typography } from '@mui/material';
+import { Box, Button, Dialog, IconButton, Typography } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import CloseIcon from '@mui/icons-material/Close';
@@ -19,15 +19,18 @@ import { fileMenu } from '../components/fileMenu';
 import { Thumb } from '../components/Thumb';
 import { formatSize } from '../files/format';
 import { kindOf, typeOf } from '../files/kinds';
-import { keyOf, type FileEntry } from '../files/types';
+import { keyOf, type FileEntry, type Kind } from '../files/types';
 import { usePhoneLayout } from '../hub/frame';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
-import { contentOf } from '../source/current';
-import { copyLink, isMine, saveToDisk } from '../state/actions';
-import { library, shelfOf } from '../state/library';
+import { contentOf, theSource } from '../source/current';
+import { reasonOf, type Reason } from '../source/source';
+import { canChange, canLink, canSave, copyLink, isMine, saveToDisk, visit } from '../state/actions';
+import { learnType, library, shelfOf } from '../state/library';
+import { REASON_TEXT } from '../state/reasons';
 import { useShown } from '../state/shown';
 import { openFile, show, view } from '../state/view';
 import { t } from '../text';
+import { GUESS_MAX_BYTES } from './limits';
 import { useTask } from './useTask';
 import { MediaView } from './views/MediaView';
 import { PictureView } from './views/PictureView';
@@ -36,7 +39,18 @@ import { ViewMessage } from './ViewMessage';
 
 const PdfView = lazyWithRetry(() => import('./views/PdfView'));
 
-const TEXT = /^text\/|json|xml/;
+/** What a file is shown with. 'unknown': only its content can tell. */
+type Look = 'picture' | 'film' | 'sound' | 'pdf' | 'text' | 'none' | 'unknown';
+
+function lookOf(said: string, kind: Kind = 'other'): Look {
+  const type = said.split(';')[0].trim();
+  if (!type) return kind === 'video' ? 'film' : kind === 'sound' ? 'sound' : 'unknown';
+  if (type === 'application/pdf') return 'pdf';
+  if (type.startsWith('image/')) return 'picture';
+  if (type.startsWith('video/')) return 'film';
+  if (type.startsWith('audio/')) return 'sound';
+  return /^(text\/.*|application\/(json|xml|[\w.-]+\+(json|xml)))$/.test(type) ? 'text' : 'none';
+}
 
 function Opening({ part }: { part: number }) {
   return (
@@ -47,22 +61,36 @@ function Opening({ part }: { part: number }) {
   );
 }
 
-function Content({ file }: { file: FileEntry }) {
+const NoViewer = ({ onSave }: { onSave: () => void }) => <ViewMessage error={false} icon={<InsertDriveFileOutlinedIcon />} title={t('noViewer')} body={t('noViewerBody')} onSave={onSave} />;
+
+/** These can change by themselves, so trying again may help. */
+const MAY_PASS: readonly Reason[] = ['node', 'waiting', 'unknown'];
+
+function Loaded({ file, look, onSave }: { file: FileEntry; look: Look; onSave: () => void }) {
   const [part, setPart] = useState(0);
-  const [state, retry] = useTask(keyOf(file), () => contentOf(file, setPart));
-  const kind = kindOf(file);
-  const type = typeOf(file.name, file.type);
-  const onSave = () => void saveToDisk([file]);
+  const [state, retry] = useTask(keyOf(file), async (signal): Promise<Blob | string> => {
+    const address = look === 'film' || look === 'sound' ? await theSource().stream?.(file, signal, setPart) : null;
+    return address ?? contentOf(file, setPart, signal);
+  });
 
-  if (kind === 'page') return <ViewMessage error={false} icon={<LanguageOutlinedIcon />} title={t('pageElsewhere')} body={t('pageElsewhereBody')} />;
-  const readable = kind !== 'other' && (kind !== 'document' || type === 'application/pdf' || TEXT.test(type));
-  if (!readable) return <ViewMessage error={false} icon={<InsertDriveFileOutlinedIcon />} title={t('noViewer')} body={t('noViewerBody')} onSave={onSave} />;
+  // A private file nobody knew anything about turned out to be a picture: the list may say so, too.
+  const found = look === 'unknown' && state.status === 'ready' && state.value instanceof Blob ? state.value.type : '';
+  const latest = useRef(file);
+  useEffect(() => {
+    latest.current = file;
+  });
+  useEffect(() => {
+    if (found) learnType(latest.current, found);
+  }, [found]);
+
   if (state.status === 'loading') return <Opening part={part} />;
-  if (state.status === 'error') return <ViewMessage title={t('notOpened')} body={t('notHere')} onRetry={retry} />;
-
-  const props = { blob: state.value, name: file.name, onSave };
-  if (kind === 'picture') return <PictureView {...props} />;
-  if (kind === 'video' && !state.value.type.startsWith('video/')) {
+  if (state.status === 'error') {
+    const reason = reasonOf(state.error);
+    return <ViewMessage title={t('notOpened')} body={t(REASON_TEXT[reason])} onRetry={MAY_PASS.includes(reason) ? retry : undefined} />;
+  }
+  const from = state.value;
+  const shown = look === 'unknown' && from instanceof Blob ? lookOf(from.type) : look;
+  if (theSource().madeUp && shown === 'film' && from instanceof Blob && !from.type.startsWith('video/')) {
     return (
       <ViewMessage
         error={false}
@@ -75,9 +103,41 @@ function Content({ file }: { file: FileEntry }) {
       />
     );
   }
-  if (kind === 'video' || kind === 'sound') return <MediaView {...props} sound={kind === 'sound'} />;
-  if (type === 'application/pdf') return <PdfView {...props} fromSomeoneElse={!isMine(file)} />;
-  return <TextView {...props} />;
+  if (shown === 'film' || shown === 'sound') return <MediaView from={from} size={file.size} name={file.name} onSave={onSave} sound={shown === 'sound'} />;
+  if (typeof from === 'string') return <NoViewer onSave={onSave} />;
+  const props = { blob: from, name: file.name, onSave };
+  if (shown === 'picture') return <PictureView {...props} />;
+  if (shown === 'pdf') return <PdfView {...props} fromSomeoneElse={!isMine(file)} />;
+  if (shown === 'text') return <TextView {...props} />;
+  return <NoViewer onSave={onSave} />;
+}
+
+function Content({ file }: { file: FileEntry }) {
+  const kind = kindOf(file);
+  // Decided once: what comes to light on the way must not start it anew.
+  const [look] = useState(() => lookOf(typeOf(file.name, file.type), kind));
+  const onSave = () => void saveToDisk([file]);
+
+  if (kind === 'page') {
+    const real = !theSource().madeUp;
+    return (
+      <ViewMessage
+        error={false}
+        icon={<LanguageOutlinedIcon />}
+        title={t('pageElsewhere')}
+        body={real ? undefined : t('pageMadeUp')}
+        action={
+          real ? (
+            <Button variant="contained" onClick={() => void visit(file)}>
+              {t('open')}
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
+  if (look === 'none' || (look === 'unknown' && file.size > GUESS_MAX_BYTES)) return <NoViewer onSave={onSave} />;
+  return <Loaded file={file} look={look} onSave={onSave} />;
 }
 
 /** One file over the whole window, and the way to the one before and after it. */
@@ -127,10 +187,10 @@ export function Viewer() {
 
   const button = { width: 44, height: 44 } as const;
   const actions = [
-    { key: 'save', label: t('save'), icon: <DownloadOutlinedIcon />, run: () => void saveToDisk([file]) },
-    { key: 'link', label: t('copyLink'), icon: <LinkOutlinedIcon />, run: () => void copyLink(file) },
+    ...(canSave(file) ? [{ key: 'save', label: t('save'), icon: <DownloadOutlinedIcon />, run: () => void saveToDisk([file]) }] : []),
+    ...(canLink(file) ? [{ key: 'link', label: t('copyLink'), icon: <LinkOutlinedIcon />, run: () => void copyLink(file) }] : []),
     { key: 'details', label: t('details'), icon: <InfoOutlinedIcon />, run: () => show({ is: 'details', file }) },
-    ...(isMine(file) ? [{ key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, run: () => show({ is: 'delete', files: [file] }) }] : []),
+    ...(canChange(file) ? [{ key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, run: () => show({ is: 'delete', files: [file] }) }] : []),
   ];
 
   return (

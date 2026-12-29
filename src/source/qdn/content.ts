@@ -1,0 +1,201 @@
+import { typeOf } from '../../files/kinds';
+import type { FileEntry, Seal } from '../../files/types';
+import { askHub } from '../../qortal/hub';
+import { Problem, type Reason } from '../source';
+import { from64, startOf, typeByContent, type Bytes } from './bytes';
+import { maybeSealed } from './ids';
+import { address, fromNode, NodeAnswer } from './node';
+
+/** Where something lies on QDN. */
+export type Where = Pick<FileEntry, 'service' | 'owner' | 'id'>;
+type OnPart = (part: number) => void;
+
+/** How long nothing may move before one is told that nobody has the file right now. */
+const PATIENCE_MS = 45_000;
+/** The node puts a file together before it answers, and a long film takes a while. */
+const BUILD_MS = 5 * 60_000;
+/** Opening it takes Hub a while, too. */
+const HUB_MS = 10 * 60_000;
+const SILENCE_MS = 30_000;
+
+const pause = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((go, stop) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', end);
+      if (signal.aborted) stop(new DOMException('Aborted', 'AbortError'));
+      else go();
+    };
+    const timer = setTimeout(end, ms);
+    signal.addEventListener('abort', end);
+  });
+
+export const fileAddress = ({ service, owner, id }: Where): string => address(['arbitrary', service, owner, ...(id ? [id] : [])]);
+
+/** With these there is nothing to wait for. */
+const ENDS: Record<string, Reason> = { NOT_PUBLISHED: 'gone', BLOCKED: 'blocked', BUILD_FAILED: 'unknown', UNSUPPORTED: 'unknown' };
+
+/** Has the node fetch every part of a file, and waits until all are there. */
+export async function arrive({ service, owner, id }: Where, signal: AbortSignal, onPart?: OnPart, patience = PATIENCE_MS): Promise<void> {
+  const url = address(['arbitrary', 'resource', 'status', service, owner, id || 'default'], { build: true });
+  let moved = Date.now();
+  let before = '';
+  for (let tries = 1; ; tries += 1) {
+    const { status = '', localChunkCount: have = 0, totalChunkCount: all = 0 } = await fromNode(url, (answer) => answer.json() as Promise<{ status?: string; localChunkCount?: number; totalChunkCount?: number }>, { signal, ms: BUILD_MS });
+    if (status === 'READY') return;
+    if (ENDS[status]) throw new Problem(ENDS[status]);
+    if (all && have) onPart?.(Math.min(0.95, have / all));
+    const now = `${status} ${have}`;
+    if (now !== before) moved = Date.now();
+    else if (Date.now() - moved >= patience) throw new Problem('waiting');
+    before = now;
+    await pause(Math.min(1500, 300 * tries), signal);
+  }
+}
+
+/** Reads an answer piece by piece. When nothing comes for a while, the connection is gone. */
+async function readAll(answer: Response, size: number, signal: AbortSignal, onPart?: OnPart): Promise<Blob> {
+  const type = answer.headers.get('content-type') ?? '';
+  const reader = answer.body?.getReader();
+  if (!reader) return answer.blob();
+  const all = Number(answer.headers.get('content-length')) || size;
+  const parts: Bytes[] = [];
+  let have = 0;
+  let silent = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => void reader.cancel().catch(() => undefined);
+  const listen = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      silent = true;
+      stop();
+    }, SILENCE_MS);
+  };
+  signal.addEventListener('abort', stop);
+  try {
+    for (;;) {
+      listen();
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (silent) throw new Problem('node');
+      if (done) return new Blob(parts, { type });
+      parts.push(value);
+      have += value.length;
+      if (all) onPart?.(Math.min(1, have / all));
+    }
+  } catch (e) {
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    throw e instanceof Problem ? e : new Problem('node');
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  }
+}
+
+/** The bytes on QDN, sealed or not. */
+async function load(file: Where & { size: number }, signal: AbortSignal, onPart?: OnPart): Promise<Blob> {
+  try {
+    return await readAll(await fromNode(fileAddress(file), (answer) => answer, { signal, ms: BUILD_MS }), file.size, signal, onPart);
+  } catch (e) {
+    // 400: the node wants to know which of the files. Else it lost a part of it since a moment ago.
+    if (e instanceof NodeAnswer) throw new Problem(e.status === 400 ? 'several' : 'waiting');
+    throw e;
+  }
+}
+
+/** Who may help to open sealed files: one's own public key, and the private groups one is in. */
+export interface Opener {
+  publicKey: string;
+  groups: readonly number[];
+}
+
+/**
+ * 0.2.7 put a file into `{"data": …, "key": …}` before sealing it, older versions sealed the file
+ * itself. A file that is JSON must not be taken for that wrapper (F29).
+ */
+function unwrap(plain: Bytes): { bytes: Bytes; key?: string } {
+  if (!/^\{\s*"(data|key)"\s*:\s*"/.test(startOf(plain, 24))) return { bytes: plain };
+  try {
+    const inside = JSON.parse(new TextDecoder().decode(plain)) as { data?: unknown; key?: unknown };
+    if (typeof inside.data !== 'string' || typeof inside.key !== 'string' || Object.keys(inside).length > 3 || from64(inside.key).length !== 32) return { bytes: plain };
+    return { bytes: from64(inside.data), key: inside.key };
+  } catch {
+    return { bytes: plain };
+  }
+}
+
+const plainOf = async (request: Parameters<typeof askHub>[0]): Promise<Bytes> => {
+  const answer = await askHub(request, HUB_MS);
+  if (typeof answer !== 'string') throw new Problem('locked');
+  return from64(answer);
+};
+
+/** The first of these that works. None does: the file stays locked. */
+async function firstOf<T>(ways: readonly (() => Promise<T>)[]): Promise<T> {
+  for (const way of ways) {
+    try {
+      return await way();
+    } catch {
+      // The next key may fit.
+    }
+  }
+  throw new Problem('locked');
+}
+
+const looksSealed = (start: string): boolean => start.startsWith('qortalGroupEncryptedData') || start.startsWith('qortalEncryptedData');
+
+/** Opens sealed bytes with Hub, whatever they were sealed with. The first letters tell how, not the id (F35). */
+export async function unseal(data64: string, seal: Seal | undefined, who: Opener): Promise<{ bytes: Bytes; key?: string }> {
+  const start = startOf(from64(data64.slice(0, 48)), 30);
+  const known = seal?.for === 'me' ? seal : undefined;
+  if (start.startsWith('qortalGroupEncryptedData')) {
+    const key = known?.key;
+    return firstOf([
+      ...(key ? [async () => ({ bytes: await plainOf({ action: 'DECRYPT_DATA_WITH_SHARING_KEY', encryptedData: data64, key }), key })] : []),
+      async () => unwrap(await plainOf({ action: 'DECRYPT_DATA', encryptedData: data64 })),
+    ]);
+  }
+  if (start.startsWith('qortalEncryptedData')) {
+    const from = [...new Set([known?.by, who.publicKey])].filter((k): k is string => !!k);
+    return firstOf(from.map((publicKey) => async () => unwrap(await plainOf({ action: 'DECRYPT_DATA', encryptedData: data64, publicKey }))));
+  }
+  if (seal?.for === 'group' && /^\d{10}/.test(start)) {
+    const groups = seal.group === undefined ? who.groups : [seal.group];
+    return firstOf(groups.map((groupId) => async () => ({ bytes: await plainOf({ action: 'DECRYPT_QORTAL_GROUP_DATA', data64, groupId }) })));
+  }
+  // Not sealed after all.
+  return { bytes: from64(data64) };
+}
+
+/** Hub takes sealed bytes as base64. */
+const as64 = (blob: Blob): Promise<string> =>
+  new Promise((done, stop) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result);
+      done(url.slice(url.indexOf(',') + 1));
+    };
+    reader.onerror = () => stop(new Problem('unknown'));
+    reader.readAsDataURL(blob);
+  });
+
+export interface Opened {
+  blob: Blob;
+  /** the file's own key, when it came to light */
+  key?: string;
+}
+
+/** Fetches a file and opens it. The blob knows what kind of file it is, also when nobody knew before. */
+export async function openFile(file: Where & Pick<FileEntry, 'size' | 'seal'> & { name?: string; type?: string }, who: () => Promise<Opener>, signal: AbortSignal, onPart?: OnPart, patience?: number): Promise<Opened> {
+  await arrive(file, signal, onPart, patience);
+  const said = typeOf(file.name ?? '', file.type);
+  const raw = await load(file, signal, onPart);
+  const start = new Uint8Array(await raw.slice(0, 1100).arrayBuffer());
+  if (!file.seal && !(maybeSealed(file.id) && looksSealed(startOf(start, 30)))) {
+    const type = said || (raw.type && raw.type !== 'application/octet-stream' ? raw.type : typeByContent(start));
+    return { blob: raw.type === type ? raw : raw.slice(0, raw.size, type) };
+  }
+  const { bytes, key } = await unseal(await as64(raw), file.seal, await who());
+  signal.throwIfAborted();
+  return { blob: new Blob([bytes], { type: said || typeByContent(bytes) }), key };
+}

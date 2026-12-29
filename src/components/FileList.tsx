@@ -5,7 +5,7 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { formatDay, formatSize } from '../files/format';
 import { pathTo } from '../files/order';
 import { keyOf, type FileEntry, type Folder } from '../files/types';
-import { isMine } from '../state/actions';
+import { canWrite, isMine } from '../state/actions';
 import type { Shown } from '../state/shown';
 import { choose, enter, openFile, view } from '../state/view';
 import { t } from '../text';
@@ -167,7 +167,7 @@ function FolderRow({ folder, count }: { folder: Folder; count: number }) {
           </Typography>
         </Box>
       </ButtonBase>
-      <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ mr: 0.5 }} />
+      {canWrite() ? <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ mr: 0.5 }} /> : null}
     </Box>
   );
 }
@@ -218,7 +218,7 @@ function FolderTile({ folder, count }: { folder: Folder; count: number }) {
           </Typography>
         </Box>
       </ButtonBase>
-      <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ position: 'absolute', right: 0, top: 8 }} />
+      {canWrite() ? <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ position: 'absolute', right: 0, top: 8 }} /> : null}
     </Box>
   );
 }

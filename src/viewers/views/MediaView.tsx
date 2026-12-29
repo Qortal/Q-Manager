@@ -10,18 +10,26 @@ import { t } from '../../text';
 import type { ViewProps } from '../types';
 import { ViewMessage } from '../ViewMessage';
 
-/** Sound and video with the browser's own controls. */
-export function MediaView({ blob, name, onSave, sound }: ViewProps & { sound: boolean }) {
+/** Sound and video with the browser's own controls. With an address, only as much is loaded as is played. */
+export function MediaView({ from, size, name, onSave, sound }: Omit<ViewProps, 'blob'> & { from: Blob | string; size: number; sound: boolean }) {
   const [failed, setFailed] = useState(false);
   // The address lives exactly as long as the player.
   const attach = useCallback(
     (el: HTMLMediaElement | null) => {
       if (!el) return;
-      const url = URL.createObjectURL(blob.type ? blob : blob.slice(0, blob.size, typeOf(name)));
+      if (typeof from === 'string') {
+        el.src = from;
+        // Taken away, or it goes on loading in the background.
+        return () => {
+          el.removeAttribute('src');
+          el.load();
+        };
+      }
+      const url = URL.createObjectURL(from.type ? from : from.slice(0, from.size, typeOf(name)));
       el.src = url;
       return () => URL.revokeObjectURL(url);
     },
-    [blob, name],
+    [from, name],
   );
   const Icon = sound ? AudiotrackOutlinedIcon : MovieOutlinedIcon;
   if (failed) return <ViewMessage icon={<Icon />} title={t('notPlayed')} body={t('notPlayedBody')} onSave={onSave} />;
@@ -40,7 +48,7 @@ export function MediaView({ blob, name, onSave, sound }: ViewProps & { sound: bo
       <Typography component="h2" sx={{ mt: 1.5, fontSize: 18, fontWeight: 700, overflowWrap: 'anywhere', maxWidth: '100%' }}>
         {name}
       </Typography>
-      <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{formatSize(blob.size)}</Typography>
+      <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{formatSize(size)}</Typography>
       <Box component="audio" ref={attach} controls preload="metadata" aria-label={name} onError={onError} sx={{ mt: 2, width: '100%', minHeight: 54, colorScheme: scheme }} />
     </Box>
   );

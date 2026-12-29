@@ -60,9 +60,9 @@ describe('a node that does not answer', () => {
     const before = list().files.length;
     made({ mine: () => Promise.reject(new Problem('node')), account: () => Promise.reject(new Problem('node')) });
     await Promise.all([loadMine(), loadAccount()]);
-    expect(library.get().mine.failed).toBe(true);
+    expect(library.get().mine.failed).toBe('node');
     expect(list().files).toHaveLength(before);
-    expect(library.get().accountFailed).toBe(true);
+    expect(library.get().accountFailed).toBe('node');
     expect(library.get().account?.names).toEqual(['Mara Lind', 'Mara Fotos']);
   });
 
@@ -70,8 +70,8 @@ describe('a node that does not answer', () => {
     library.reset();
     made({ account: () => Promise.reject(new Problem('node')), group: () => Promise.reject(new Problem('node')) });
     await Promise.all([loadAccount(), loadGroup(812)]);
-    expect(library.get()).toMatchObject({ account: null, accountFailed: true });
-    expect(library.get().groups[812]).toEqual({ list: null, failed: true });
+    expect(library.get()).toMatchObject({ account: null, accountFailed: 'node' });
+    expect(library.get().groups[812]).toMatchObject({ list: null, failed: 'node', reading: false });
   });
 });
 

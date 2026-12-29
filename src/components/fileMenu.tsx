@@ -7,20 +7,20 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { keyOf, type FileEntry, type Folder } from '../files/types';
-import { copyLink, isMine, saveToDisk } from '../state/actions';
+import { canChange, canLink, canSave, canWrite, copyLink, saveToDisk } from '../state/actions';
 import { enter, openFile, show } from '../state/view';
 import { t } from '../text';
 import type { ActionMenuItem } from './common/ActionMenu';
 
 /** What can be done with one file. Files of others can be looked at, saved and shared, not changed. */
 export function fileMenu(file: FileEntry): ActionMenuItem[] {
-  const mine = isMine(file);
+  const mine = canChange(file);
   const movable = mine && typeof file.from !== 'object';
   return [
     { key: 'open', label: t('open'), icon: <VisibilityOutlinedIcon />, onClick: () => openFile(keyOf(file)) },
     { key: 'details', label: t('details'), icon: <InfoOutlinedIcon />, onClick: () => show({ is: 'details', file }) },
-    { key: 'link', label: t('copyLink'), icon: <LinkOutlinedIcon />, onClick: () => void copyLink(file) },
-    { key: 'save', label: t('save'), icon: <DownloadOutlinedIcon />, onClick: () => void saveToDisk([file]) },
+    ...(canLink(file) ? [{ key: 'link', label: t('copyLink'), icon: <LinkOutlinedIcon />, onClick: () => void copyLink(file) }] : []),
+    ...(canSave(file) ? [{ key: 'save', label: t('save'), icon: <DownloadOutlinedIcon />, onClick: () => void saveToDisk([file]) }] : []),
     ...(movable
       ? [
           { key: 'rename', label: t('rename'), icon: <DriveFileRenameOutlineOutlinedIcon />, onClick: () => show({ is: 'renameFile', file }) },
@@ -31,7 +31,9 @@ export function fileMenu(file: FileEntry): ActionMenuItem[] {
   ];
 }
 
+/** Nothing at all while folders can't be changed: a tap on the folder opens it. */
 export function folderMenu(folder: Folder): ActionMenuItem[] {
+  if (!canWrite()) return [];
   return [
     { key: 'open', label: t('open'), icon: <FolderOpenOutlinedIcon />, onClick: () => enter(folder.id) },
     { key: 'rename', label: t('rename'), icon: <DriveFileRenameOutlineOutlinedIcon />, onClick: () => show({ is: 'renameFolder', folder }) },

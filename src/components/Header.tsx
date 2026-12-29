@@ -13,8 +13,9 @@ import TuneIcon from '@mui/icons-material/Tune';
 import ViewListOutlinedIcon from '@mui/icons-material/ViewListOutlined';
 import { formatSize } from '../files/format';
 import { pathTo, totalSize, type Sort } from '../files/order';
-import type { Folder, Group } from '../files/types';
+import type { Folder } from '../files/types';
 import { useHeightVar, useNarrowLayout, usePhoneLayout } from '../hub/frame';
+import { canWrite } from '../state/actions';
 import { groupOf, library, type Place } from '../state/library';
 import type { Shown } from '../state/shown';
 import { enter, setFilter, show, view } from '../state/view';
@@ -28,11 +29,9 @@ import { SelectionBar } from './SelectionBar';
 
 const TITLE = { fontSize: { xs: 19, md: 21 }, fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.3 } as const;
 
-const NO_GROUPS: Group[] = [];
-
 function usePlaceName(place: Place): string {
   const group = library.use((s) => (place.at === 'group' ? groupOf(s, place.id) : undefined));
-  if (place.at === 'group') return group?.name ?? t('groupFiles');
+  if (place.at === 'group') return group?.name ?? t('groupNumber', { id: place.id });
   return t(place.at === 'mine' ? 'myFiles' : place.at === 'otherApps' ? 'otherApps' : 'groups');
 }
 
@@ -40,9 +39,8 @@ function usePlaceName(place: Place): string {
 function PlaceSwitcher({ name }: { name: string }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const phone = usePhoneLayout();
-  const groups = library.use((s) => s.account?.groups ?? NO_GROUPS);
   const close = () => setAnchor(null);
-  const list = <PlaceList groups={groups} notes onPick={close} />;
+  const list = <PlaceList notes onPick={close} />;
   return (
     <>
       <ButtonBase aria-haspopup="dialog" aria-expanded={!!anchor} onClick={(e) => setAnchor(e.currentTarget)} sx={{ minHeight: 44, minWidth: 0, maxWidth: '100%', px: 1, mx: -1, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}>
@@ -190,7 +188,7 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
   const path = pathTo(folders, folder);
   const groups = useChoiceGroups(shown);
   const list = place.at !== 'groups';
-  const canFile = place.at === 'mine' || place.at === 'group';
+  const canFile = canWrite() && (place.at === 'mine' || place.at === 'group');
   const parent = path[path.length - 2] ?? null;
   const smallSearch = narrow && (searching || !!filter.text);
   const about = [group && !path.length ? groupNote(group) : '', shown.all.length ? t('filesAndSize', { n: shown.all.length, size: formatSize(totalSize(shown.all)) }) : ''].filter(Boolean).join(' · ');
@@ -254,7 +252,7 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
                 </IconButton>
               </>
             )}
-            {narrow && !phone ? (
+            {narrow && !phone && canWrite() ? (
               <Button variant="contained" startIcon={<AddIcon />} onClick={pickFiles} sx={{ minHeight: 44, ml: 0.5, flexShrink: 0 }}>
                 {t('addFiles')}
               </Button>

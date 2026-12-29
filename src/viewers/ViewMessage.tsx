@@ -12,6 +12,7 @@ export function ViewMessage({
   body,
   onRetry,
   onSave,
+  action,
   icon,
   error = true,
 }: {
@@ -19,6 +20,8 @@ export function ViewMessage({
   body?: string;
   onRetry?: () => void;
   onSave?: () => void;
+  /** another button */
+  action?: ReactNode;
   icon?: ReactNode;
   /** role=alert (a failure) or role=status (a notice) */
   error?: boolean;
@@ -37,7 +40,7 @@ export function ViewMessage({
           {body}
         </Typography>
       ) : null}
-      {onRetry || onSave ? (
+      {onRetry || onSave || action ? (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'center', mt: 1, '& .MuiButton-root': { minHeight: 44 } }}>
           {onRetry ? (
             <Button variant="contained" onClick={onRetry}>
@@ -49,6 +52,7 @@ export function ViewMessage({
               {t('save')}
             </Button>
           ) : null}
+          {action}
         </Box>
       ) : null}
     </Box>

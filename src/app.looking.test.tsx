@@ -24,11 +24,11 @@ describe('opening', () => {
     expect(screen.getByText('Привет, море')).toBeVisible();
   });
 
-  it('F31: a file that is not here yet says so and can be tried again', async () => {
+  it('F31: a file that can’t be had right now says why and can be tried again', async () => {
     let tries = 0;
-    const user = await open('', { content: async (f) => (tries++ ? new Blob(['# At last'], { type: f.type }) : Promise.reject(new Problem('node'))) });
+    const user = await open('', { content: async (f) => (tries++ ? new Blob(['# At last'], { type: f.type }) : Promise.reject(new Problem('waiting'))) });
     await user.click(screen.getByRole('button', { name: 'Open Reading list.md' }));
-    expect(await screen.findByText('It is still on its way to your node. Try again in a moment.')).toBeVisible();
+    expect(await screen.findByText('Nobody who has it could be reached. Try again later.')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'At last' })).toBeVisible();
   });

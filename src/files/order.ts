@@ -1,7 +1,7 @@
 import { formatMonth } from './format';
 import { kindOf, KINDS } from './kinds';
 import { sameName } from './names';
-import { locale } from '../text';
+import { locale, t } from '../text';
 import type { Access, FileEntry, Folder, Kind } from './types';
 
 export type Sort = 'date' | 'name' | 'size' | 'kind';
@@ -45,7 +45,8 @@ export function sortFiles(files: readonly FileEntry[], by: Sort): FileEntry[] {
     size: (a, b) => b.size - a.size || byName(a, b),
     kind: (a, b) => KINDS.indexOf(kindOf(a)) - KINDS.indexOf(kindOf(b)) || byName(a, b),
   };
-  return [...files].sort(order[by]);
+  // Pinned files stay on top, whatever the order.
+  return [...files].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || order[by](a, b));
 }
 
 export function sortFolders(folders: readonly Folder[]): Folder[] {
@@ -60,9 +61,11 @@ export interface Section {
 
 /** Newest first gets a heading for each month, every other order is one block. */
 export function sections(files: readonly FileEntry[], by: Sort, now: number = Date.now()): Section[] {
-  if (by !== 'date') return files.length ? [{ title: '', files: [...files] }] : [];
-  const out: Section[] = [];
-  for (const f of files) {
+  const pinned = files.filter((f) => f.pinned);
+  const rest = files.filter((f) => !f.pinned);
+  const out: Section[] = pinned.length ? [{ title: t('pinned'), files: pinned }] : [];
+  if (by !== 'date') return rest.length ? [...out, { title: pinned.length ? t('moreFiles') : '', files: rest }] : out;
+  for (const f of rest) {
     const title = formatMonth(f.at, now);
     const last = out[out.length - 1];
     if (last && last.title === title) last.files.push(f);

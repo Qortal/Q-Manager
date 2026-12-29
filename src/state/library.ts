@@ -2,7 +2,7 @@ import { newFolderId } from '../files/ids';
 import { freeName } from '../files/names';
 import { keyOf, type FileEntry, type Folder, type Group, type Listing, type ListId } from '../files/types';
 import { forgetContent, theSource } from '../source/current';
-import type { Account, ToSave } from '../source/source';
+import { reasonOf, type Account, type Reason, type ToSave } from '../source/source';
 import { createStore } from './store';
 
 /** Where one is: the own files, what other apps published, the list of groups, or one group. */
@@ -12,8 +12,12 @@ export const samePlace = (a: Place, b: Place): boolean => a.at === b.at && (a.at
 
 export interface Shelf {
   list: Listing | null;
-  /** the last reading failed; a list from before stays */
-  failed: boolean;
+  /** why the last reading failed; a list from before stays */
+  failed: Reason | null;
+  /** more may still come */
+  reading: boolean;
+  /** when it was last read to the end, in ms */
+  at: number;
 }
 
 /** What is only on this device in one list. */
@@ -26,7 +30,7 @@ export type Changes = Record<string, Pending>;
 
 interface Library {
   account: Account | null;
-  accountFailed: boolean;
+  accountFailed: Reason | null;
   mine: Shelf;
   groups: Record<number, Shelf>;
   /** names and folders that are not saved to QDN yet */
@@ -34,57 +38,70 @@ interface Library {
   saving: boolean;
 }
 
-const UNREAD: Shelf = { list: null, failed: false };
+const UNREAD: Shelf = { list: null, failed: null, reading: false, at: 0 };
 
-export const library = createStore<Library>({ account: null, accountFailed: false, mine: UNREAD, groups: {}, changes: {}, saving: false });
+export const library = createStore<Library>({ account: null, accountFailed: null, mine: UNREAD, groups: {}, changes: {}, saving: false });
 
 export async function loadAccount(): Promise<void> {
-  library.set({ accountFailed: false });
+  library.set({ accountFailed: null });
   try {
     const account = await theSource().account();
     library.set({ account });
-  } catch {
+  } catch (e) {
     // A list that could not be read is not an empty one: say so, and keep what is there.
-    library.set({ accountFailed: true });
-  }
-}
-
-/** What was read, unless names and folders in the list from before still wait to be saved. */
-const fresh = (s: Library, group: number | undefined, before: Shelf | undefined, list: Listing): Shelf => ({
-  list: before?.list && Object.values(s.changes).some((p) => p.group === group) ? before.list : list,
-  failed: false,
-});
-
-export async function loadMine(): Promise<void> {
-  library.set((s) => ({ mine: { ...s.mine, failed: false } }));
-  try {
-    const list = await theSource().mine();
-    library.set((s) => ({ mine: fresh(s, undefined, s.mine, list) }));
-  } catch {
-    library.set((s) => ({ mine: { ...s.mine, failed: true } }));
+    library.set({ accountFailed: reasonOf(e) });
   }
 }
 
 const setGroup = (id: number, change: (shelf: Shelf) => Shelf) => library.set((s) => ({ groups: { ...s.groups, [id]: change(s.groups[id] ?? UNREAD) } }));
 
-export async function loadGroup(id: number): Promise<void> {
-  setGroup(id, (shelf) => ({ ...shelf, failed: false }));
+const put = (place: Place, change: (shelf: Shelf) => Shelf): void => {
+  if (place.at === 'group') setGroup(place.id, change);
+  else library.set((s) => ({ mine: change(s.mine) }));
+};
+
+/** Names and folders in this list that still wait to be saved. */
+const waits = (place: Place): boolean => Object.values(library.get().changes).some((p) => p.group === (place.at === 'group' ? place.id : undefined));
+
+/** What opened files turned out to be, by key: a list that is read again doesn't know it. */
+const learned = new Map<string, string>();
+const withLearned = (list: Listing): Listing => (learned.size ? { ...list, files: list.files.map((f) => (f.type ? f : { ...f, type: learned.get(keyOf(f)) ?? '' })) } : list);
+
+/** The reading that counts, by place: what an older one still brings is dropped. */
+const readings = new Map<string, symbol>();
+
+async function read(place: Place, ask: (onPart: (list: Listing) => void) => Promise<Listing>): Promise<void> {
+  const key = place.at === 'group' ? String(place.id) : 'mine';
+  const run = Symbol(key);
+  readings.set(key, run);
+  const newest = () => readings.get(key) === run;
+  put(place, (shelf) => ({ ...shelf, failed: null, reading: true }));
+  // What was read takes the place of the list, unless changes in the list from before would get lost.
+  const show = (list: Listing) => {
+    if (newest()) put(place, (shelf) => ({ ...shelf, list: shelf.list && waits(place) ? shelf.list : withLearned(list) }));
+  };
   try {
-    const list = await theSource().group(id);
-    library.set((s) => ({ groups: { ...s.groups, [id]: fresh(s, id, s.groups[id], list) } }));
-  } catch {
-    setGroup(id, (shelf) => ({ ...shelf, failed: true }));
+    show(await ask(show));
+    if (newest()) put(place, (shelf) => ({ ...shelf, reading: false, at: Date.now() }));
+  } catch (e) {
+    if (newest()) put(place, (shelf) => ({ ...shelf, reading: false, failed: reasonOf(e) }));
   }
 }
 
-export function load(place: Place): Promise<void> {
-  if (place.at === 'group') return loadGroup(place.id);
-  return place.at === 'groups' ? loadAccount() : loadMine();
+export const loadMine = (): Promise<void> => read({ at: 'mine' }, (onPart) => theSource().mine(onPart));
+export const loadGroup = (id: number): Promise<void> => read({ at: 'group', id }, (onPart) => theSource().group(id, onPart));
+
+/** Reads a place again, unless that happened less than `fresh` ms ago. */
+export async function load(place: Place, fresh = 0): Promise<void> {
+  if (place.at === 'groups') return loadAccount();
+  const { list, failed, reading, at } = shelfOf(library.get(), place);
+  if (fresh && !failed && (reading || (list && Date.now() - at < fresh))) return;
+  return place.at === 'group' ? loadGroup(place.id) : loadMine();
 }
 
 export const shelfOf = (s: Library, place: Place): Shelf => (place.at === 'group' ? (s.groups[place.id] ?? UNREAD) : s.mine);
 
-export const groupOf = (s: Library, id: number | undefined): Group | undefined => s.account?.groups.find((g) => g.id === id);
+export const groupOf = (s: Library, id: number | undefined): Group | undefined => (id === undefined ? undefined : (s.account?.groups?.find((g) => g.id === id) ?? s.groups[id]?.list?.about));
 
 const placeOfFile = (file: FileEntry): Place => (file.group === undefined ? { at: 'mine' } : { at: 'group', id: file.group });
 
@@ -107,10 +124,15 @@ export function count(lists: readonly ListId[]): void {
 
 /** Changes one shelf; `touched` are the lists in which it still has to be saved to QDN, one for each change. */
 function change(place: Place, fn: (list: Listing) => Listing, touched: readonly ListId[] = []): void {
-  const next = (shelf: Shelf): Shelf => (shelf.list ? { ...shelf, list: fn(shelf.list) } : shelf);
-  if (place.at === 'group') setGroup(place.id, next);
-  else library.set((s) => ({ mine: next(s.mine) }));
+  put(place, (shelf) => (shelf.list ? { ...shelf, list: fn(shelf.list) } : shelf));
   if (touched.length) count(touched);
+}
+
+/** What came to light when a file was opened: a private file without a name is a picture, a text … */
+export function learnType(file: FileEntry, type: string): void {
+  if (!type || file.type) return;
+  learned.set(keyOf(file), type);
+  change(placeOfFile(file), withLearned);
 }
 
 /** A file that is on QDN now. */

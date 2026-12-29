@@ -1,19 +1,22 @@
-import { useEffect } from 'react';
-import { Alert, Box, Button, Skeleton, Typography } from '@mui/material';
+import { useEffect, useState } from 'react';
+import { Alert, Box, Button, IconButton, Skeleton, Typography } from '@mui/material';
+import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
+import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
+import CloseIcon from '@mui/icons-material/Close';
 import CloudOffOutlinedIcon from '@mui/icons-material/CloudOffOutlined';
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
 import { isFiltered } from '../files/order';
-import type { Folder } from '../files/types';
-import { keyOf } from '../files/types';
+import { keyOf, type Folder, type Note } from '../files/types';
 import { useNarrowLayout } from '../hub/frame';
-import { theSource } from '../source/current';
-import { library, load, loadAccount, shelfOf } from '../state/library';
+import { canWrite } from '../state/actions';
+import { library, load, loadAccount, shelfOf, type Shelf } from '../state/library';
+import { remember, wasSeen } from '../state/seen';
 import { useShown, type Shown } from '../state/shown';
 import { chooseAll, clearFilter, clearSelection, enter, show, view } from '../state/view';
-import { t } from '../text';
+import { t, type TextKey } from '../text';
 import { EmptyState } from './common/EmptyState';
 import { BottomBars } from './BottomBars';
 import { DropZone } from './DropZone';
@@ -21,7 +24,7 @@ import { FileList } from './FileList';
 import { Header } from './Header';
 import { Initials } from './Badge';
 import { addFiles, pickFiles, setPickInput } from './pick';
-import { groupNote, PlaceRow, Rail } from './Rail';
+import { groupNote, PlaceRow, Rail, sourceNote } from './Rail';
 
 const NO_FOLDERS: Folder[] = [];
 
@@ -49,29 +52,73 @@ const Retry = ({ onClick }: { onClick: () => void }) => (
   </Button>
 );
 
+const NOTE_TEXT: Record<Note, TextKey> = { someFiles: 'noteSomeFiles', savedFolders: 'noteSavedFolders', noFolders: 'noteNoFolders' };
+
+/** What is missing in the list below. What can be read again has a button for it, the rest is said once. */
+function Notes({ shelf, again }: { shelf: Shelf; again: () => void }) {
+  const [hidden, setHidden] = useState(() => wasSeen('noFolders'));
+  const { unread = [], notes = [] } = shelf.list ?? {};
+  const missing = [shelf.failed ? t('notFresh') : '', unread.length ? t('notReadSome', { n: unread.length, names: unread.join(', ') }) : '', ...notes.filter((n) => n !== 'noFolders').map((n) => t(NOTE_TEXT[n]))].filter(Boolean);
+  return (
+    <>
+      {missing.length ? (
+        <Alert severity="warning" sx={{ mt: 1.5, alignItems: 'center' }} action={<Button color="inherit" onClick={again} sx={{ minHeight: 44, whiteSpace: 'nowrap' }}>{t('tryAgain')}</Button>}>
+          {missing.join(' ')}
+        </Alert>
+      ) : null}
+      {notes.includes('noFolders') && !hidden ? (
+        <Alert
+          severity="info"
+          sx={{ mt: 1.5, alignItems: 'center' }}
+          action={
+            <IconButton
+              color="inherit"
+              aria-label={t('close')}
+              onClick={() => {
+                remember('noFolders');
+                setHidden(true);
+              }}
+              sx={{ width: 44, height: 44 }}
+            >
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          }
+        >
+          {t(NOTE_TEXT.noFolders)}
+        </Alert>
+      ) : null}
+    </>
+  );
+}
+
 function Files({ shown, folders }: { shown: Shown; folders: readonly Folder[] }) {
   const { place, folder, filter } = view.use((v) => v);
   const shelf = library.use((s) => shelfOf(s, place));
-  const names = library.use((s) => s.account?.names.length ?? 0);
+  const account = library.use((s) => s.account);
   const narrow = useNarrowLayout();
-  const again = () => void load(place);
+  const again = () => {
+    if (!library.get().account) void loadAccount();
+    void load(place);
+  };
 
-  if (!shelf.list) return shelf.failed ? <EmptyState icon={<CloudOffOutlinedIcon />} title={t('notReadMine')} body={t('notReadBody')} action={<Retry onClick={again} />} /> : <Waiting />;
+  if (!shelf.list) {
+    if (!shelf.failed) return <Waiting />;
+    if (shelf.failed === 'signIn') return <EmptyState icon={<AccountCircleOutlinedIcon />} title={t('signIn')} body={t('signInBody')} action={<Button variant="contained" onClick={again}>{t('askAgain')}</Button>} />;
+    return <EmptyState icon={<CloudOffOutlinedIcon />} title={t(place.at === 'group' ? 'notReadGroup' : 'notReadMine')} body={t('notReadBody')} action={<Retry onClick={again} />} />;
+  }
 
-  const { unread } = shelf.list;
-  const note = shelf.failed ? t('notFresh') : unread.length ? t('notReadSome', { n: unread.length, names: unread.join(', ') }) : '';
   const nothing = !shown.files.length && !shown.folders.length;
+  // More may still come: "no files yet" is only said when that is sure.
+  if (nothing && shelf.reading && !isFiltered(filter)) return <Waiting />;
   return (
     <>
-      {note ? (
-        <Alert severity="warning" sx={{ mt: 1.5, alignItems: 'center' }} action={<Button color="inherit" onClick={again} sx={{ minHeight: 44, whiteSpace: 'nowrap' }}>{t('tryAgain')}</Button>}>
-          {note}
-        </Alert>
-      ) : null}
+      <Notes shelf={shelf} again={again} />
       {!nothing ? (
-        <FileList shown={shown} folders={folders} columns={!narrow} withOwner={place.at === 'group' || names > 1} />
+        <FileList shown={shown} folders={folders} columns={!narrow} withOwner={place.at === 'group' || (account?.names.length ?? 0) > 1 || shown.owners.length > 1} />
       ) : isFiltered(filter) ? (
         <EmptyState icon={<SearchOffOutlinedIcon />} title={t('emptySearch')} body={t('emptySearchBody')} action={<Button onClick={clearFilter}>{t('showAll')}</Button>} />
+      ) : place.at !== 'group' && account?.names.length === 0 ? (
+        <EmptyState icon={<BadgeOutlinedIcon />} title={t('noNameTitle')} body={t('noNameBody')} action={<Button onClick={again}>{t('tryAgain')}</Button>} />
       ) : place.at === 'otherApps' ? (
         <EmptyState icon={<FolderOpenOutlinedIcon />} title={t('emptyMine')} body={t('otherAppsBody')} />
       ) : (
@@ -80,9 +127,11 @@ function Files({ shown, folders }: { shown: Shown; folders: readonly Folder[] })
           title={t(folder ? 'emptyFolder' : place.at === 'group' ? 'emptyGroup' : 'emptyMine')}
           body={folder ? undefined : t(place.at === 'group' ? 'emptyGroupBody' : 'emptyMineBody')}
           action={
-            <Button variant="contained" onClick={pickFiles}>
-              {t('addFiles')}
-            </Button>
+            canWrite() ? (
+              <Button variant="contained" onClick={pickFiles}>
+                {t('addFiles')}
+              </Button>
+            ) : undefined
           }
         />
       )}
@@ -94,7 +143,10 @@ function Files({ shown, folders }: { shown: Shown; folders: readonly Folder[] })
 function Groups() {
   const account = library.use((s) => s.account);
   const failed = library.use((s) => s.accountFailed);
-  if (!account) return failed ? <EmptyState icon={<CloudOffOutlinedIcon />} title={t('notReadGroups')} body={t('notReadBody')} action={<Retry onClick={() => void loadAccount()} />} /> : <Waiting />;
+  const again = () => void loadAccount();
+  if (failed === 'signIn' && !account) return <EmptyState icon={<AccountCircleOutlinedIcon />} title={t('signIn')} body={t('signInBody')} action={<Button variant="contained" onClick={again}>{t('askAgain')}</Button>} />;
+  if (account ? !account.groups : failed) return <EmptyState icon={<CloudOffOutlinedIcon />} title={t('notReadGroups')} body={t('notReadBody')} action={<Retry onClick={again} />} />;
+  if (!account?.groups) return <Waiting />;
   if (!account.groups.length) return <EmptyState icon={<GroupsOutlinedIcon />} title={t('noGroups')} body={t('noGroupsBody')} />;
   return (
     <Box sx={{ pt: 1 }}>
@@ -114,7 +166,7 @@ function useKeys(shown: Shown): void {
       if (dialog || open || typing) return;
       if (e.key === 'Escape' && selected.size) clearSelection();
       else if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && shown.order.length) chooseAll(shown.order);
-      else if (e.key === 'Delete' && selected.size) show({ is: 'delete', files: shown.files.filter((f) => selected.has(keyOf(f))) });
+      else if (e.key === 'Delete' && selected.size && canWrite()) show({ is: 'delete', files: shown.files.filter((f) => selected.has(keyOf(f))) });
       else return;
       e.preventDefault();
     };
@@ -129,6 +181,7 @@ export function Frame() {
   const folders = library.use((s) => (place.at === 'otherApps' ? NO_FOLDERS : (shelfOf(s, place).list?.folders ?? NO_FOLDERS)));
   const narrow = useNarrowLayout();
   const shown = useShown();
+  const note = sourceNote();
   useKeys(shown);
 
   // Another place or folder starts at its top. (In braces: newer browsers return a promise from
@@ -151,7 +204,7 @@ export function Frame() {
         <Header shown={shown} folders={folders} />
         <Box component="main" sx={{ flex: 1, px: { xs: 0.5, sm: 1, md: 2 }, pb: 'calc(var(--qm-bar, 0px) + 24px)', maxWidth: 1240, width: '100%' }}>
           {place.at === 'groups' ? <Groups /> : <Files shown={shown} folders={folders} />}
-          {narrow && theSource().madeUp ? <Typography sx={{ pt: 3, textAlign: 'center', fontSize: 13, color: 'text.secondary' }}>{t('madeUpShort')}</Typography> : null}
+          {narrow && note ? <Typography sx={{ pt: 3, px: 2, textAlign: 'center', fontSize: 13, color: 'text.secondary' }}>{note.short}</Typography> : null}
         </Box>
       </Box>
       <BottomBars />

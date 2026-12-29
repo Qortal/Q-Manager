@@ -10,14 +10,16 @@ import NoteAddOutlinedIcon from '@mui/icons-material/NoteAddOutlined';
 import { formatQort } from '../files/format';
 import { costOf, reasonOf } from '../source/source';
 import { useHeightVar, useNarrowLayout, usePhoneLayout } from '../hub/frame';
+import { canWrite } from '../state/actions';
 import { library, saveLists } from '../state/library';
 import { queue } from '../state/queue';
+import { REASON_TEXT } from '../state/reasons';
 import { toast } from '../state/toasts';
 import { go, show, view } from '../state/view';
 import { t } from '../text';
 import { ActionMenu } from './common/ActionMenu';
 import { pickFiles } from './pick';
-import { QueueCard, REASON_TEXT } from './QueueCard';
+import { QueueCard } from './QueueCard';
 import { RAIL_WIDTH } from './Rail';
 
 /** Names and folders that are only on this device so far. All in one list go with one payment, or with the next file. */
@@ -67,9 +69,11 @@ function TabBar() {
   return (
     <Box component="nav" aria-label={t('places')} sx={{ display: 'flex', alignItems: 'center', bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider', px: 1, pb: 'env(safe-area-inset-bottom, 0px)' }}>
       <Tab on={!groups} label={t('myFiles')} icon={groups ? <FolderSharedOutlinedIcon /> : <FolderSharedIcon />} onClick={() => go({ at: 'mine' })} />
-      <Fab color="primary" aria-label={t('addFiles')} aria-haspopup={at === 'mine' || at === 'group' ? 'menu' : undefined} onClick={(e) => (at === 'mine' || at === 'group' ? setAdding(e.currentTarget) : pickFiles())} sx={{ width: 52, height: 52, mx: 1, flexShrink: 0, boxShadow: 2, bgcolor: '#84AFF0', color: '#0A121E', '&:hover': { bgcolor: '#98BFF6' } }}>
-        <AddIcon />
-      </Fab>
+      {canWrite() ? (
+        <Fab color="primary" aria-label={t('addFiles')} aria-haspopup={at === 'mine' || at === 'group' ? 'menu' : undefined} onClick={(e) => (at === 'mine' || at === 'group' ? setAdding(e.currentTarget) : pickFiles())} sx={{ width: 52, height: 52, mx: 1, flexShrink: 0, boxShadow: 2, bgcolor: '#84AFF0', color: '#0A121E', '&:hover': { bgcolor: '#98BFF6' } }}>
+          <AddIcon />
+        </Fab>
+      ) : null}
       <Tab on={groups} label={t('groups')} icon={groups ? <GroupsIcon /> : <GroupsOutlinedIcon />} onClick={() => go({ at: 'groups' })} />
       <ActionMenu
         anchorEl={adding}

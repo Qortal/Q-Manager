@@ -1,16 +1,26 @@
 import { keyOf, type FileEntry } from '../files/types';
-import { madeUpSource } from './madeUp';
 import type { Source } from './source';
 
-/** How many opened files stay in memory: enough to go back and forth, not a whole evening of films. */
-const KEEP = 4;
+/** How many opened files stay in memory, and how much they may take: enough to go back and forth, not a whole evening of films. */
+const KEEP = 6;
+const KEEP_BYTES = 256 * 1024 * 1024;
+
+interface Opening {
+  run: Promise<Blob>;
+  stop: AbortController;
+  /** how many want it; when nobody does any more, it isn't loaded to the end */
+  wanted: number;
+  /** how large it is, once it is here */
+  size?: number;
+  onPart: Set<(part: number) => void>;
+}
 
 let source: Source | null = null;
-const contents = new Map<string, Promise<Blob>>();
+const contents = new Map<string, Opening>();
 
-/** The one source the app uses. The first version only has the made-up one. */
+/** The one source the app uses: QDN in Hub, made-up files in a plain browser. */
 export function theSource(): Source {
-  source ??= madeUpSource();
+  if (!source) throw new Error('No source yet');
   return source;
 }
 
@@ -19,19 +29,49 @@ export function setSource(next: Source | null): void {
   contents.clear();
 }
 
-/** A file's content, fetched once and kept while it is being looked at. */
-export function contentOf(file: FileEntry, onPart?: (part: number) => void): Promise<Blob> {
-  const key = keyOf(file);
-  const known = contents.get(key);
-  if (known) return known;
-  const run = theSource().content(file, new AbortController().signal, onPart);
-  contents.set(key, run);
-  for (const old of [...contents.keys()].slice(0, -KEEP)) contents.delete(old);
-  // What failed is asked for again the next time.
-  run.catch(() => {
-    if (contents.get(key) === run) contents.delete(key);
+/** Lets go of the ones that were opened first, never of the last one. */
+function tidy(): void {
+  let bytes = 0;
+  [...contents].reverse().forEach(([key, opening], i) => {
+    bytes += opening.size ?? 0;
+    if (i && (i >= KEEP || bytes > KEEP_BYTES)) contents.delete(key);
   });
-  return run;
+}
+
+/** A file's content, fetched once and kept while it is being looked at. It stops when nobody waits for it any more. */
+export function contentOf(file: FileEntry, onPart?: (part: number) => void, signal?: AbortSignal): Promise<Blob> {
+  const key = keyOf(file);
+  let opening = contents.get(key);
+  if (!opening) {
+    const stop = new AbortController();
+    const onParts: Opening['onPart'] = new Set();
+    const mine: Opening = { run: theSource().content(file, stop.signal, (part) => onParts.forEach((tell) => tell(part))), stop, wanted: 0, onPart: onParts };
+    opening = mine;
+    contents.set(key, mine);
+    mine.run.then(
+      (blob) => {
+        mine.size = blob.size;
+        tidy();
+      },
+      // What failed is asked for again the next time.
+      () => contents.get(key) === mine && contents.delete(key),
+    );
+  }
+  const mine = opening;
+  mine.wanted += 1;
+  if (onPart) mine.onPart.add(onPart);
+  signal?.addEventListener(
+    'abort',
+    () => {
+      mine.wanted -= 1;
+      if (onPart) mine.onPart.delete(onPart);
+      if (mine.wanted || mine.size !== undefined) return;
+      mine.stop.abort();
+      if (contents.get(key) === mine) contents.delete(key);
+    },
+    { once: true },
+  );
+  return mine.run;
 }
 
 export const forgetContent = (file: FileEntry): boolean => contents.delete(keyOf(file));

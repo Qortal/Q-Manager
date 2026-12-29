@@ -5,7 +5,7 @@ import { formatDateTime, formatSize } from '../../files/format';
 import { kindOf, ONE_KIND_TEXT } from '../../files/kinds';
 import { pathTo } from '../../files/order';
 import type { FileEntry, Folder } from '../../files/types';
-import { copyLink } from '../../state/actions';
+import { canLink, copyLink } from '../../state/actions';
 import { groupOf, library } from '../../state/library';
 import { closeDialog } from '../../state/view';
 import { t } from '../../text';
@@ -15,16 +15,17 @@ import { Thumb } from '../Thumb';
 
 export function DetailsDialog({ file, folders }: { file: FileEntry; folders: readonly Folder[] }) {
   const group = library.use((s) => groupOf(s, file.group));
-  const open = file.access === 'public' ? t('publicBody') : file.access === 'private' ? t('privateBody') : t('groupOnlyBody', { group: group?.name ?? '' });
+  const open = file.access === 'public' ? t('publicBody') : file.access === 'private' ? t('privateBody') : group ? t('groupOnlyBody', { group: group.name }) : t('someGroupOnlyBody');
   const rows: [string, string][] = [
+    ...(file.nameless ? [[t('name'), t('nameUnknown')] as [string, string]] : []),
     [t('kind'), t(ONE_KIND_TEXT[kindOf(file)])],
     [t('size'), formatSize(file.size)],
     [t('added'), formatDateTime(file.at)],
     [t('by'), ownerText(file, false)],
-    ...(file.from ? [[t('with'), file.from === 'old' ? t('oldApp') : file.from.app] as [string, string]] : []),
+    ...(file.from ? [[t('with'), file.from === 'old' ? t('oldApp') : file.from.app || t('otherApp')] as [string, string]] : []),
     [t('access'), open],
     [t('inFolder'), [group?.name ?? t('myFiles'), ...pathTo(folders, file.folder).map((f) => f.name)].join(' › ')],
-    [t('onQdn'), [file.service, file.owner, file.id].join(' / ')],
+    [t('onQdn'), [file.service, file.owner, file.id].filter(Boolean).join(' / ')],
   ];
   return (
     <ResponsiveDialog
@@ -33,9 +34,11 @@ export function DetailsDialog({ file, folders }: { file: FileEntry; folders: rea
       maxWidth="xs"
       title={t('details')}
       actions={
-        <Button startIcon={<LinkOutlinedIcon />} onClick={() => void copyLink(file)}>
-          {t('copyLink')}
-        </Button>
+        canLink(file) ? (
+          <Button startIcon={<LinkOutlinedIcon />} onClick={() => void copyLink(file)}>
+            {t('copyLink')}
+          </Button>
+        ) : undefined
       }
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>

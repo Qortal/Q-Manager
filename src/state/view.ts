@@ -34,10 +34,13 @@ const NONE: ReadonlySet<string> = new Set();
 
 export const view = createStore<View>({ place: { at: 'mine' }, folder: null, filter: NO_FILTER, sort: 'date', layout: 'list', selected: NONE, anchor: null, open: null, dialog: null });
 
+/** Going back and forth between places doesn't ask the node each time. */
+const FRESH_MS = 60_000;
+
 /** Another place starts at its top level, without the search from before. */
 export function go(place: Place): void {
   view.set({ place, folder: null, filter: NO_FILTER, selected: NONE, anchor: null, open: null });
-  void load(place);
+  void load(place, FRESH_MS);
 }
 
 export function enter(folder: string | null): void {

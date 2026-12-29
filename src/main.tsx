@@ -11,12 +11,13 @@ import { start } from './state/start';
 watchFrameHeight();
 // After an update, a page that is still open asks for parts that are gone: it reloads once.
 installPreloadErrorReload();
-start(window.location.search);
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No #root element');
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
+void start(window.location.search).then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  ),
 );
