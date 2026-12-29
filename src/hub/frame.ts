@@ -123,3 +123,20 @@ export function useHeightVar(name: string) {
     [name],
   );
 }
+
+/**
+ * As a ref: something that scrolls, with nothing in it to tab to, gets a place in the tab order, else
+ * nobody could read on with the keyboard. Browsers do that themselves from Chromium 130 on, and Hub
+ * 3.0.3 has an older one.
+ */
+export function scrollStop(el: HTMLElement | null) {
+  if (!el) return;
+  const look = () => {
+    if (el.scrollHeight > el.clientHeight && !el.querySelector('a[href], button:enabled, input:enabled, [tabindex="0"]')) el.tabIndex = 0;
+    else el.removeAttribute('tabindex');
+  };
+  look();
+  const watcher = typeof ResizeObserver === 'function' ? new ResizeObserver(look) : null;
+  [el, ...el.children].forEach((x) => watcher?.observe(x));
+  return () => watcher?.disconnect();
+}

@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react';
 import { Box, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Typography } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CloseIcon from '@mui/icons-material/Close';
-import { usePhoneLayout, useVisualViewport } from '../../hub/frame';
+import { scrollStop, usePhoneLayout, useVisualViewport } from '../../hub/frame';
 import { t } from '../../text';
 
 export interface ResponsiveDialogProps {
@@ -83,7 +83,9 @@ export function ResponsiveDialog({ open, onClose, title, children, actions, maxW
             {title}
           </Typography>
         </Box>
-        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', p: 2 }}>{children}</Box>
+        <Box ref={scrollStop} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', p: 2 }}>
+          {children}
+        </Box>
         {actions ? (
           <Box
             sx={{
@@ -118,7 +120,9 @@ export function ResponsiveDialog({ open, onClose, title, children, actions, maxW
           <CloseIcon />
         </IconButton>
       </DialogTitle>
-      <DialogContent dividers>{children}</DialogContent>
+      <DialogContent dividers ref={scrollStop}>
+        {children}
+      </DialogContent>
       {actions ? (
         <DialogActions sx={{ p: 2, gap: 1, '& .MuiButton-root': { minHeight: 44, whiteSpace: 'nowrap' } }}>{actions}</DialogActions>
       ) : null}

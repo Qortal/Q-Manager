@@ -8,7 +8,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import UpgradeIcon from '@mui/icons-material/Upgrade';
-import { usePhoneLayout } from '../hub/frame';
+import { scrollStop, usePhoneLayout } from '../hub/frame';
 import { AT_ONCE } from '../source/source';
 import { canGoOn, goOn, isOpen, leaveRest, queue, type ItemState, type QueueItem } from '../state/queue';
 import { sayWhy } from '../state/reasons';
@@ -83,7 +83,7 @@ export function QueueCard() {
         </Box>
       ) : null}
       <Collapse in={openList} unmountOnExit>
-        <Box component="ul" aria-label={t('queue')} sx={{ listStyle: 'none', m: 0, px: 2, pt: 0, pb: 1.5, maxHeight: 'min(240px, 35dvh)', overflowY: 'auto' }}>
+        <Box component="ul" ref={scrollStop} aria-label={t('queue')} sx={{ listStyle: 'none', m: 0, px: 2, pt: 0, pb: 1.5, maxHeight: 'min(240px, 35dvh)', overflowY: 'auto' }}>
           {items.map((i) => (
             <Row key={i.entry.id} item={i} />
           ))}
