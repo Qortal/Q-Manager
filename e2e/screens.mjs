@@ -11,47 +11,21 @@
  *
  * Needs a Chromium: the one in CHROMIUM, or the newest headless shell Playwright has installed.
  */
-import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { BASE, findChromium, root, serve } from './browser.mjs';
 import { smallTargets } from './targets.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const option = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
 const out = path.resolve(option('out', path.join(root, 'e2e', 'shots')));
 mkdirSync(out, { recursive: true });
 if (!existsSync(path.join(root, 'dist', 'index.html'))) throw new Error('No dist/: run "npm run build" first');
 
-// ---- a server that answers like Core --------------------------------------------------------------
-const PAGE_RULES = "default-src 'self' 'unsafe-inline' 'unsafe-eval'; font-src 'self' data:; media-src 'self' data: blob:; img-src 'self' data: blob:; connect-src 'self' wss: blob:;";
-const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2', wasm: 'application/wasm' };
-const BASE = '/render/APP/Q-Manager/';
-const server = createServer((req, res) => {
-  const { pathname } = new URL(req.url, 'http://x');
-  const name = pathname.startsWith(BASE) ? decodeURIComponent(pathname.slice(BASE.length)) || 'index.html' : '';
-  const file = path.join(root, 'dist', name);
-  if (!name || !file.startsWith(path.join(root, 'dist')) || !existsSync(file)) return res.writeHead(404).end();
-  res.writeHead(200, { 'content-type': TYPES[file.split('.').pop()] ?? 'application/octet-stream', 'content-security-policy': name === 'index.html' ? PAGE_RULES : "default-src 'self'" });
-  return res.end(readFileSync(file));
-});
-await new Promise((done) => server.listen(0, '127.0.0.1', done));
-const origin = `http://127.0.0.1:${server.address().port}`;
+const { origin, close: closeServer } = await serve({ root: path.join(root, 'dist') });
 
 // ---- the browser ----------------------------------------------------------------------------------
-function findChromium() {
-  if (process.env.CHROMIUM) return process.env.CHROMIUM;
-  const cache = path.join(homedir(), '.cache', 'ms-playwright');
-  for (const dir of readdirSync(cache).filter((d) => d.startsWith('chromium_headless_shell')).sort().reverse()) {
-    for (const sub of readdirSync(path.join(cache, dir))) {
-      for (const name of ['chrome-headless-shell', 'headless_shell']) if (existsSync(path.join(cache, dir, sub, name))) return path.join(cache, dir, sub, name);
-    }
-  }
-  throw new Error('No Chromium found: set CHROMIUM');
-}
 const browser = await chromium.launch({ executablePath: findChromium(), args: ['--no-sandbox'] });
 const axe = readFileSync(path.join(root, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
 
@@ -395,7 +369,7 @@ await Promise.all(
   }),
 );
 await browser.close();
-server.close();
+closeServer();
 console.log(`${pictures} pictures in ${out}, ${Math.round((Date.now() - started) / 1000)} s`);
 console.log(problems.length ? `${problems.length} problems:\n${[...new Set(problems)].join('\n')}` : 'No problems.');
 process.exit(problems.length ? 1 : 0);

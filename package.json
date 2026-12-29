@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "lint": "eslint src e2e --max-warnings 0",
     "test": "vitest run",
-    "screens": "node e2e/screens.mjs"
+    "screens": "node e2e/screens.mjs",
+    "old-data": "node e2e/old-data.mjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
