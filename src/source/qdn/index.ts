@@ -18,7 +18,7 @@ import { joinOldLists, readOldList, type OldList } from './oldLists';
 import { smallPictures } from './pictures';
 import { roomFor, sendBatch } from './publish';
 import { labelForGroup, labelForMe, makeKey, newIv, newKey, sealForGroup, sealForMe, sumOf, wholeUpTo, type OwnKey } from './seal';
-import { vaultOf, type KnownList, type Remembered, type SeenGroup, type Vault } from './vault';
+import { PICTURES_KEPT, vaultOf, type KnownList, type Remembered, type SeenGroup, type Vault } from './vault';
 import { askName, filesOf, filesOfGroup, formerFilesOf, listsOfGroup, myListOf, newestOf, newFilesOf, NOTHING_FOUND, oddFilesOf, titlesOf, together, type Found, type Hit } from './search';
 
 const MB = 1024 * 1024;
@@ -117,6 +117,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
   /** What was last known about one's own files, and whether that is from now. */
   let last: Own | null = null;
   let fresh = false;
+  /** Where small pictures lie in the vault, the newest at the end. */
+  const places = new Map<string, number>();
   /** The groups that were looked at, the last one at the end. */
   const seen = new Map<number, SeenGroup & { old?: true }>();
 
@@ -303,6 +305,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
 
   /** What was in the vault counts until something newer is known. */
   const takeOver = (known: Remembered): void => {
+    known.pictures.forEach(([file, at]) => places.set(file, at));
     if (searched) return;
     groups ??= { mine: new Set(known.groups.mine), sealed: known.groups.sealed, old: true };
     for (const [place, list] of known.lists) {
@@ -337,7 +340,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
     const shown = [...hits, ...groupsKept.flatMap(([, group]) => group.hits)];
     const files = new Set(shown.map(keyOf));
     const versions = new Set(shown.map(versionOf));
-    const places = new Set(groupsKept.map(([id]) => id));
+    const visited = new Set(groupsKept.map(([id]) => id));
     const mine = new Set(hits.map((h) => h.owner));
     return {
       hits,
@@ -345,10 +348,11 @@ export function qdnSource({ later = 2000 } = {}): Source {
       blind,
       groups: { mine: [...(groups?.mine ?? [])], sealed: groups?.sealed ?? [] },
       seen: groupsKept.map(([id, { hits: there, left, about }]) => [id, { hits: there, left, about }]),
-      lists: [...lists].filter(([, { id }]) => id.group === undefined || places.has(id.group) || mine.has(id.owner)),
+      lists: [...lists].filter(([, { id }]) => id.group === undefined || visited.has(id.group) || mine.has(id.owner)),
       labels: { files: new Map([...labels].filter(([key]) => files.has(key))), folders: NO_NOTES.folders },
       titles: [...titles].filter(([version]) => versions.has(version)),
       deleted: [...deleted].flatMap(([version, is]) => (is !== null && versions.has(version) ? [[version, is] as [string, boolean]] : [])),
+      pictures: [...places],
     };
   };
 
@@ -474,6 +478,22 @@ export function qdnSource({ later = 2000 } = {}): Source {
   const pictures = smallPictures(
     async (file) => (await openFile(file, opener, never(), undefined, PATIENCE.picture)).blob,
     (file) => !file.seal && typeOf(file.name, file.type).startsWith('image/') && file.size <= (nodeIsHere() ? 12 : 1.5) * MB,
+    {
+      has: (file) => places.has(file),
+      get: async (file) => {
+        if (!vault) throw new Error('not open');
+        return vault.picture(places.get(file) ?? -1, file);
+      },
+      put: (file, picture) => {
+        void remembered().then(() => {
+          const at = (([...places.values()].at(-1) ?? -1) + 1) % PICTURES_KEPT;
+          for (const [other, its] of places) if (its === at || other === file) places.delete(other);
+          places.set(file, at);
+          return vault?.putPicture(at, file, picture).then(noteDown);
+        }).catch(() => places.delete(file));
+      },
+      drop: (file) => void places.delete(file),
+    },
   );
 
   // ---- publishing --------------------------------------------------------------------------------

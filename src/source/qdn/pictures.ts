@@ -8,7 +8,7 @@ const DOTS_MAX = 50_000_000;
 const KEEP = 3000;
 
 /** A small copy, so that a page full of photos doesn't hold every photo in full size. null: it can't be drawn. */
-async function shrink(blob: Blob): Promise<string | null> {
+async function shrink(blob: Blob): Promise<Blob | null> {
   if (!/^image\/(png|jpeg|gif|webp|avif|bmp)/.test(blob.type) || typeof createImageBitmap !== 'function') return null;
   if (dotsIn(new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer())) > DOTS_MAX) return null;
   const whole = await createImageBitmap(blob);
@@ -19,8 +19,7 @@ async function shrink(blob: Blob): Promise<string | null> {
     canvas.width = Math.max(1, Math.round(whole.width * scale));
     canvas.height = Math.max(1, Math.round(whole.height * scale));
     canvas.getContext('2d')?.drawImage(whole, 0, 0, canvas.width, canvas.height);
-    const small = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.8));
-    return small && URL.createObjectURL(small);
+    return await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.8));
   } finally {
     whole.close();
   }
@@ -34,8 +33,17 @@ export interface SmallPictures {
   watch: (tell: () => void) => () => void;
 }
 
+/** Where small pictures stay when the app is closed. */
+export interface PictureStore {
+  has: (key: string) => boolean;
+  /** Throws when it can't be opened. */
+  get: (key: string) => Promise<Blob>;
+  put: (key: string, picture: Blob) => void;
+  drop: (key: string) => void;
+}
+
 /** `load` fetches a picture, `mayLoad` says whether it is worth it without being asked. */
-export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad: (file: FileEntry) => boolean): SmallPictures {
+export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad: (file: FileEntry) => boolean, store: PictureStore): SmallPictures {
   const known = new Map<string, string | null>();
   const onTheWay = new Map<string, Promise<string | null>>();
   const watchers = new Set<() => void>();
@@ -44,7 +52,8 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
   // Another file can come under an old id. A new id is used once, and its time is only known when it is on QDN.
   const keyFor = (file: FileEntry): string => (file.from ? `${keyOf(file)}@${file.at}` : keyOf(file));
 
-  const remember = (key: string, picture: string | null): string | null => {
+  const remember = (key: string, small: Blob | null): string | null => {
+    const picture = small && URL.createObjectURL(small);
     known.set(key, picture);
     for (const old of [...known.keys()].slice(0, -KEEP)) {
       const url = known.get(old);
@@ -54,8 +63,19 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
     watchers.forEach((tell) => tell());
     return picture;
   };
-  const make = (key: string, from: () => Promise<Blob>): Promise<string | null> => {
-    const run = inTurn(() => from().then(shrink))
+  /** From here, else out of the file. */
+  const get = async (key: string, from: () => Promise<Blob | null>): Promise<Blob | null> => {
+    if (store.has(key)) {
+      const there = await store.get(key).catch(() => store.drop(key));
+      if (there) return there;
+    }
+    const whole = await from();
+    const small = whole && (await shrink(whole));
+    if (small) store.put(key, small);
+    return small;
+  };
+  const make = (key: string, from: () => Promise<Blob | null>): Promise<string | null> => {
+    const run = inTurn(() => get(key, from))
       // Not there right now: the next time this row comes into view it is tried again.
       .then((picture) => remember(key, picture), () => null)
       .finally(() => onTheWay.delete(key));
@@ -69,11 +89,12 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
       const there = known.get(key);
       if (there) return there;
       if (file.small) return file.small;
-      return onTheWay.has(key) || (there !== null && mayLoad(file)) ? undefined : null;
+      return onTheWay.has(key) || (there !== null && (store.has(key) || mayLoad(file))) ? undefined : null;
     },
     draw(file) {
       const key = keyFor(file);
-      return onTheWay.get(key) ?? make(key, () => load(file));
+      // A sealed one is never opened without being asked.
+      return onTheWay.get(key) ?? make(key, async () => (mayLoad(file) ? load(file) : null));
     },
     keep(file, blob) {
       const key = keyFor(file);

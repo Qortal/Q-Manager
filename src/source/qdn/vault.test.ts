@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { device, memoryDevice, setDevice } from '../../device/device';
 import { planFiles, toPublish } from '../../files/plan';
 import { MY_LIST, type FileEntry, type Listing } from '../../files/types';
@@ -40,6 +40,8 @@ async function publishSome(): Promise<StandIn> {
   await expect.poll(vault).not.toEqual(before);
   return qdn;
 }
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('what is known about files, on this device', () => {
   it('lies there sealed: no name, no id and no key can be read', async () => {
@@ -142,6 +144,42 @@ describe('what is known about files, on this device', () => {
     expect(last?.notes).toContain('someFiles');
     await new Promise((go) => setTimeout(go, 30));
     expect(await vault()).toEqual(before);
+  });
+
+  it('holds small pictures, too, so a sealed one is opened only once', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 800, height: 600, close: () => undefined }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['a small harbour'], { type: 'image/webp' })));
+    const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(900).fill(0)]);
+    const { asked } = standIn({ things: ['A', 'B'].map((x) => ({ service: 'FILE', owner: MARA, id: `qmp_${x}aBcDeFgHiJkLmNpPqRsTuVwXy`, data: seal.withKey(jpg, keyNo(1)) })) });
+    const first = begin();
+    const [one, two] = (await first.read()).last?.files ?? [];
+    expect(first.source.smallPicture(one)).toBeNull();
+    await first.source.content(one, new AbortController().signal);
+    await expect.poll(() => first.source.smallPicture(one)).toMatch(/^blob:/);
+    const lies = () => device().get<{ data: Uint8Array }>(`vault ${ME} 0`);
+    await expect.poll(lies).toBeTruthy();
+    expect(new TextDecoder('latin1').decode((await lies())?.data)).not.toMatch(/harbour|qmp_|webp/);
+    await new Promise((go) => setTimeout(go, 30));
+
+    asked.length = 0;
+    const next = begin();
+    await next.read();
+    // It is there as soon as it is looked for, the other one isn't opened for it.
+    expect(next.source.smallPicture(one)).toBeUndefined();
+    expect(await next.source.drawSmall?.(one)).toMatch(/^blob:/);
+    expect(next.source.smallPicture(one)).toMatch(/^blob:/);
+    expect(next.source.smallPicture(two)).toBeNull();
+    expect(await next.source.drawSmall?.(two)).toBeNull();
+    expect(asked.filter((url) => url.includes('qmp_'))).toEqual([]);
+
+    // What lies in its place can be the picture of another file: then there is none.
+    await device().update(`vault ${ME} 0`, () => ({ nonce: new Uint8Array(24), data: new Uint8Array(99) }));
+    const last = begin();
+    await last.read();
+    expect(await last.source.drawSmall?.(one)).toBeNull();
+    expect(last.source.smallPicture(one)).toBeNull();
+    expect(asked.filter((url) => url.includes('qmp_'))).toEqual([]);
   });
 
   it('is written to the device it was read from', async () => {

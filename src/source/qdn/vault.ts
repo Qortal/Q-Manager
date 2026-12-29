@@ -40,10 +40,14 @@ export interface Remembered {
   labels: Notes;
   titles: [string, Title | null][];
   deleted: [string, boolean][];
+  /** in which place the small picture of a file lies, the newest at the end */
+  pictures: [string, number][];
 }
 
 /** Another number, and an earlier version of the app makes nothing of it. */
 const FORM = 1;
+/** So many small pictures stay on the device. */
+export const PICTURES_KEPT = 1000;
 
 type Written = Omit<Remembered, 'old' | 'lists' | 'labels'> & { v: number; old: string; labels: string; lists: [string, Omit<KnownList, 'notes'> & { notes: string }][] };
 
@@ -58,20 +62,28 @@ function fromText(text: string): Remembered | undefined {
 }
 
 interface Sealed {
-  /** the key of all this, which only Hub opens, and only for this account */
-  lock: string;
   nonce: Bytes;
   data: Bytes;
 }
+/** With the key of all this, which only Hub opens, and only for this account. */
+type Locked = Sealed & { lock: string };
 
 export interface Vault {
   /** What was put in the last time. undefined: nothing, or it can't be opened. */
   open: () => Promise<Remembered | undefined>;
   /** Puts it in the place of what was there. */
   put: (what: Remembered) => Promise<void>;
+  /** The small picture in a numbered place. Throws when it can't be opened, or is the one of another file. */
+  picture: (at: number, name: string) => Promise<Blob>;
+  putPicture: (at: number, name: string, picture: Blob) => Promise<void>;
 }
 
 const NONCE = 24;
+const seal = (key: Bytes, content: Bytes): Sealed => {
+  const nonce = crypto.getRandomValues(new Uint8Array(NONCE));
+  return { nonce, data: secretbox(key, nonce).seal(content) as Bytes };
+};
+const unseal = (key: Bytes, { nonce, data }: Sealed): Bytes => secretbox(key, nonce).open(data) as Bytes;
 
 /**
  * A place on this device for what is known about an account's files, so that they show at once the next
@@ -80,26 +92,45 @@ const NONCE = 24;
  */
 export function vaultOf(device: Device, address: string): Vault {
   const place = `vault ${address}`;
-  let lock: Lock | null = null;
+  let lock: Promise<Lock> | null = null;
   let before = '';
+  const key = async (): Promise<Lock> => {
+    lock ??= makeLock();
+    return lock.catch((e: unknown) => {
+      lock = null;
+      throw e;
+    });
+  };
   return {
     async open() {
-      const there = await device.get<Sealed>(place);
+      const there = await device.get<Locked>(place);
       if (!there) return undefined;
-      const mine = { lock: there.lock, key: await openLock(there.lock) };
-      before = await textIn(secretbox(mine.key, there.nonce).open(there.data) as Bytes);
-      lock = mine;
+      const mine: Lock = { lock: there.lock, key: await openLock(there.lock) };
+      before = await textIn(unseal(mine.key, there));
+      lock ??= Promise.resolve(mine);
       return fromText(before);
     },
     async put(what) {
       const text = asText(what);
       if (text === before) return;
-      lock ??= await makeLock();
-      const nonce = crypto.getRandomValues(new Uint8Array(NONCE));
-      const data = secretbox(lock.key, nonce).seal(await pack(text)) as Bytes;
-      const sealed: Sealed = { lock: lock.lock, nonce, data };
-      await device.update<Sealed>(place, () => sealed);
+      const mine = await key();
+      const sealed: Locked = { lock: mine.lock, ...seal(mine.key, await pack(text)) };
+      await device.update<Locked>(place, () => sealed);
       before = text;
+    },
+    async picture(at, name) {
+      const there = await device.get<Sealed>(`${place} ${at}`);
+      if (!there) throw new Error('not there');
+      const all = unseal((await key()).key, there);
+      const end = all.indexOf(0);
+      const [whose, type] = JSON.parse(new TextDecoder().decode(all.subarray(0, end))) as [string, string];
+      if (whose !== name) throw new Error('another one');
+      return new Blob([all.subarray(end + 1)], { type });
+    },
+    async putPicture(at, name, picture) {
+      const content = new Blob([JSON.stringify([name, picture.type]), Uint8Array.of(0), picture]);
+      const sealed = seal((await key()).key, new Uint8Array(await content.arrayBuffer()));
+      await device.update<Sealed>(`${place} ${at}`, () => sealed);
     },
   };
 }
