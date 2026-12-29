@@ -172,7 +172,7 @@ async function replaceOne(a, prefix) {
   await page.getByRole('dialog', { name: t('replaceTitle') }).waitFor();
   await page.waitForTimeout(300);
   await shot(`${prefix}5-replace`);
-  await page.getByTestId('pick-newer').setInputFiles({ ...FILES[0], name: 'Shells and a red boat.jpg' });
+  await page.getByTestId('pick-newer').setInputFiles({ ...FILES[1], name: 'Shells in the fog.jpg' });
   await page.getByRole('region', { name: t('replaceNew') }).locator('img').waitFor();
   await page.waitForTimeout(150);
   await shot(`${prefix}6-newer`);
@@ -401,6 +401,12 @@ async function group(size, mode) {
   await page.evaluate((theme) => window.postMessage({ action: 'THEME_CHANGED', theme }, '*'), mode === 'dark' ? 'light' : 'dark');
   await page.waitForTimeout(300);
   if ((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === before) fail('the colours do not follow Hub');
+  // The same for its language: from left to right, from right to left and back.
+  for (const next of ['ar', 'fi', language]) {
+    await page.evaluate((to) => window.postMessage({ action: 'LANGUAGE_CHANGED', language: to }, '*'), next);
+    await page.waitForFunction(([lang, dir]) => document.documentElement.lang === lang && document.documentElement.dir === dir, [next, next === 'ar' ? 'rtl' : 'ltr']);
+    await shot(`g11-in-${next}`, { deep: false });
+  }
   await a.context.close();
 }
 

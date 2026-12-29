@@ -313,7 +313,7 @@ const looks = async (name, size, prefix) => {
   const player = page.locator('[role=dialog] audio');
   await player.waitFor();
   await page.waitForFunction(() => document.querySelector('[role=dialog] audio')?.duration > 1);
-  if (!(await player.evaluate((el) => el.src)).endsWith('/arbitrary/AUDIO/Mara%20Fotos/q-manager-858-dB3dE5gH7j')) a.fail('the sound is loaded whole instead of played from the node');
+  if (!/\/arbitrary\/AUDIO\/Mara%20Fotos\/q-manager-858-dB3dE5gH7j\?v=\d+$/.test(await player.evaluate((el) => el.src))) a.fail('the sound is loaded whole instead of played from the node');
   await player.evaluate((el) => el.play());
   await page.waitForFunction(() => document.querySelector('[role=dialog] audio')?.currentTime > 0.05);
   await shot('3-sound');
