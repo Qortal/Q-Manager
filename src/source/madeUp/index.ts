@@ -150,12 +150,15 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
         if (typeOf(entry.name, entry.type).startsWith('image/') && typeof URL.createObjectURL === 'function') pictures.set(entry.id, URL.createObjectURL(file));
         balance -= costOf(1);
         const list = listAt(entry.group);
-        put(entry.group, { ...list, files: [entry, ...list.files] });
+        const { before: _before, ...now } = entry;
+        put(entry.group, { ...list, files: [now, ...list.files.filter((f) => keyOf(f) !== id)] });
         onStep({ id, state: 'done' });
       }
     },
 
     isPublished: async (file) => added.has(file.id),
+
+    newest: async (file) => listAt(file.group).files.find((f) => keyOf(f) === keyOf(file))?.at ?? 0,
 
     async saveLists(all: ToSave[]) {
       await wait(500 * pause);

@@ -90,6 +90,14 @@ describe('a list of files with changes that wait', () => {
     expect(next.folders.map((f) => f.name)).toEqual(['Trips', 'Papers']);
   });
 
+  it('F10: of a newer version the size counts, and the small picture of 0.2.7 is that of another one', () => {
+    const seen = { ...list, files: [file('a', { folder: 'f1', size: 5, small: 'data:image/png;base64,AA==', changed: 5 })] };
+    expect(withNotes(seen, notesOf([note('a', { name: 'Boat.txt', changed: 6 })])).files[0]).toMatchObject({ size: 5, small: expect.any(String) });
+    const next = withNotes(seen, notesOf([note('a', { name: '', size: 900, at: 8, changed: 8 })])).files[0];
+    expect(next).toMatchObject({ name: 'a', folder: 'f1', size: 900 });
+    expect(next.small).toBeUndefined();
+  });
+
   it('leaves out those that are older than what it shows', () => {
     const next = withNotes(list, notesOf([note('a', { name: 'Older.txt', changed: 4 })], [folder('f1', 'Older', { changed: 4 })]));
     expect(next.files[0].name).toBe('a');

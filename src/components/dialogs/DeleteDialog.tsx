@@ -4,7 +4,7 @@ import { keyOf, type FileEntry } from '../../files/types';
 import { AT_ONCE, costOf } from '../../source/source';
 import { canBeDeleted, canDelete, isMine } from '../../state/actions';
 import { library } from '../../state/library';
-import { deleteFiles } from '../../state/queue';
+import { busyKeys, deleteFiles, queue } from '../../state/queue';
 import { clearSelection, closeDialog, view } from '../../state/view';
 import { t } from '../../text';
 import { statusText } from '../../theme/tone';
@@ -38,6 +38,9 @@ export function DeleteDialog({ files, next }: { files: FileEntry[]; next: string
   const cost = costOf(n);
   const poor = balance !== null && balance < cost;
   const approvals = Math.ceil(n / AT_ONCE);
+  const onTheWay = queue.use((q) => q.items);
+  const keys = busyKeys(onTheWay);
+  const busy = going.filter((f) => keys.has(keyOf(f))).length;
 
   const run = () => {
     deleteFiles(going);
@@ -57,7 +60,7 @@ export function DeleteDialog({ files, next }: { files: FileEntry[]; next: string
           <Button color="inherit" onClick={closeDialog}>
             {t('cancel')}
           </Button>
-          <Button variant="contained" color="error" disabled={!n || poor} onClick={run}>
+          <Button variant="contained" color="error" disabled={!n || poor || !!busy} onClick={run}>
             {t('deleteButton', { n })}
           </Button>
         </>
@@ -91,7 +94,7 @@ export function DeleteDialog({ files, next }: { files: FileEntry[]; next: string
           <Typography sx={{ fontSize: 14, lineHeight: 1.5, color: 'text.secondary' }}>
             {[t('deleteCost', { n, qort: formatQort(cost) }), approvals > 1 ? t('approvals', { n: approvals, most: AT_ONCE }) : ''].filter(Boolean).join(' ')}
           </Typography>
-          {poor ? <Typography sx={{ fontSize: 14, lineHeight: 1.5, color: statusText('error') }}>{t('notEnough', { qort: formatQort(balance) })}</Typography> : null}
+          {busy || poor ? <Typography sx={{ fontSize: 14, lineHeight: 1.5, color: statusText('error') }}>{busy ? t('stillOnWay', { n: busy }) : t('notEnough', { qort: formatQort(balance ?? 0) })}</Typography> : null}
         </Box>
       </Box>
     </ResponsiveDialog>

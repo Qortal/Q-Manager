@@ -354,9 +354,9 @@ describe('opening', () => {
       const answer = await source.asItIs?.(find(all, name), new AbortController().signal);
       return [answer, qdn.asked.length - before];
     };
-    expect(await address('boat.mp4')).toEqual(['/arbitrary/VIDEO/Mara%20Lind/pub-q-manager-boat%20%231%2F2', 1]);
+    expect(await address('boat.mp4')).toEqual([`/arbitrary/VIDEO/Mara%20Lind/pub-q-manager-boat%20%231%2F2?v=${find(all, 'boat.mp4').at}`, 1]);
     // Neither the id nor the place of the oldest files tells whether they are sealed, their first letters do.
-    expect(await address('pier.mp4')).toEqual(['/arbitrary/VIDEO/Mara%20Lind/q-manager-858-aB3dE5gH7j', 2]);
+    expect(await address('pier.mp4')).toEqual([`/arbitrary/VIDEO/Mara%20Lind/q-manager-858-aB3dE5gH7j?v=${find(all, 'pier.mp4').at}`, 2]);
     expect(await address('sealed.mp4')).toEqual([null, 2]);
     expect(await address('Private file')).toEqual([null, 0]);
   });

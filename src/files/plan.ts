@@ -11,6 +11,9 @@ export const MAX_BYTES = 2048 * MB;
 /** Core takes pictures as IMAGE up to here, larger ones go as FILE. */
 const IMAGE_MAX_BYTES = 10 * MB;
 
+/** From here on a sealed file is sealed while it is sent. Phones have less memory. */
+export const wholeUpTo = (): number => (matchMedia('(pointer: coarse)').matches ? 16 : 50) * MB;
+
 export interface Planned {
   file: File;
   /** the name it gets: its own, or one that is free here */
@@ -69,3 +72,28 @@ export function toPublish(planned: readonly Planned[], to: AddTo, now: number = 
     return { entry, file, clean: !!to.clean && tracesOf(name, file.type) === 'cleaned' };
   });
 }
+
+// ---- a newer version -----------------------------------------------------------------------------
+
+/** What it may weigh to go out in the same place and in the same form, which the links that are out expect. */
+export function mostFor({ service, seal }: Pick<FileEntry, 'service' | 'seal'>): number {
+  const most = /^IMAGE(_PRIVATE)?$/.test(service) ? IMAGE_MAX_BYTES : MAX_BYTES;
+  if (!seal) return most;
+  // Sealed for oneself it is written as text first, which takes a third more.
+  const inside = seal.for === 'me' ? ((most - 1024) * 3) / 4 : most - 1024;
+  return Math.min(wholeUpTo(), inside);
+}
+
+/** Why this can't take the place of a file. Its links say what kind it is, so another kind wouldn't open from them. */
+export function whyNotNewer(old: FileEntry, file: File): 'empty' | 'tooBig' | 'kind' | null {
+  if (file.size <= 1) return 'empty';
+  if (file.size > mostFor(old)) return 'tooBig';
+  return typeOf(file.name, file.type) === typeOf(old.name, old.type) ? null : 'kind';
+}
+
+/** The next version of a file: another content under the same id, name and folder. */
+export const newerVersion = (old: FileEntry, file: File, clean: boolean, now: number = Date.now()): ToPublish => ({
+  entry: { ...old, size: file.size, at: now, before: old.at, changed: Math.max(now, (old.changed ?? 0) + 1) },
+  file,
+  clean: clean && tracesOf(file.name, file.type) === 'cleaned',
+});

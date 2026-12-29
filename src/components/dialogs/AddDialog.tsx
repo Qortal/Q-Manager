@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Box, Button, ButtonBase, FormControl, FormControlLabel, IconButton, InputLabel, MenuItem, Select, Switch, Typography } from '@mui/material';
+import { useState } from 'react';
+import { Box, Button, ButtonBase, FormControl, IconButton, InputLabel, MenuItem, Select, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -10,53 +10,39 @@ import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
 import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import { formatQort, formatSize } from '../../files/format';
-import { typeOf } from '../../files/kinds';
 import { pathTo } from '../../files/order';
-import { tracesOf } from '../../files/photos';
-import { MAX_BYTES, planFiles, ready, toPublish, type Planned } from '../../files/plan';
-import type { Access, FileEntry, Listing } from '../../files/types';
+import { MAX_BYTES, planFiles, ready, toPublish, whyNotNewer, type Planned } from '../../files/plan';
+import type { Access, Listing } from '../../files/types';
 import { AT_ONCE, costOf } from '../../source/source';
+import { canReplace } from '../../state/actions';
 import { groupOf, library, listsFor, loadAccount, shelfOf } from '../../state/library';
 import { enqueue, queue } from '../../state/queue';
 import { closeDialog, show, view } from '../../state/view';
-import { someNames, t } from '../../text';
+import { t } from '../../text';
 import { statusText } from '../../theme/tone';
 import { menuItemSizes } from '../common/ActionMenu';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
 import { pickFiles } from '../pick';
-import { KindIcon } from '../Thumb';
+import { PhotoData } from './PhotoData';
+import { PickedPicture } from './PickedPicture';
+import { Price } from './Price';
 
-function SmallPicture({ planned }: { planned: Planned }) {
-  const type = typeOf(planned.name, planned.file.type);
-  const [url, setUrl] = useState('');
-  useEffect(() => {
-    if (!type.startsWith('image/') || typeof URL.createObjectURL !== 'function') return;
-    const made = URL.createObjectURL(planned.file);
-    // The address belongs to this picture for as long as it is shown.
-    const timer = window.setTimeout(() => setUrl(made), 0);
-    return () => {
-      window.clearTimeout(timer);
-      URL.revokeObjectURL(made);
-    };
-  }, [planned.file, type]);
-  const entry: FileEntry = { service: '', owner: '', id: '', name: planned.name, type, size: 0, at: 0, access: 'public', folder: null };
-  return (
-    <Box aria-hidden sx={{ width: 40, height: 40, flexShrink: 0, borderRadius: 1, overflow: 'hidden', display: 'grid', placeItems: 'center', bgcolor: 'action.hover' }}>
-      {url ? <Box component="img" src={url} alt="" loading="lazy" decoding="async" onError={() => setUrl('')} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <KindIcon file={entry} size={22} />}
-    </Box>
-  );
-}
-
-function FileLine({ planned, onRemove }: { planned: Planned; onRemove: () => void }) {
+/** `onReplace`: it can take the place of the one that has its name. */
+function FileLine({ planned, onRemove, onReplace }: { planned: Planned; onRemove: () => void; onReplace?: () => void }) {
   const note = planned.problem === 'empty' ? t('emptyFile') : planned.problem === 'tooBig' ? t('tooBig', { size: formatSize(MAX_BYTES) }) : planned.wanted ? t('bothStay', { name: planned.wanted, free: planned.name }) : '';
   return (
     <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minHeight: 52, py: 0.5 }}>
-      <SmallPicture planned={planned} />
+      <PickedPicture name={planned.name} file={planned.file} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography noWrap sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.35 }}>
           {planned.name}
         </Typography>
         <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: planned.problem ? statusText('error') : 'text.secondary', overflowWrap: 'anywhere' }}>{note || formatSize(planned.file.size)}</Typography>
+        {onReplace ? (
+          <Button size="small" onClick={onReplace} sx={{ minHeight: 44, ml: -0.75 }}>
+            {t('replaceInstead')}
+          </Button>
+        ) : null}
       </Box>
       <IconButton aria-label={t('removeFromList', { name: planned.name })} title={t('removeFromList', { name: planned.name })} onClick={onRemove} sx={{ width: 44, height: 44 }}>
         <CloseIcon fontSize="small" />
@@ -117,9 +103,6 @@ export function AddDialog({ files }: { files: File[] }) {
   const short = !all && planned.length > MANY;
   const good = ready(planned);
   const n = good.length;
-  const traces = (what: ReturnType<typeof tracesOf>) => good.filter((p) => tracesOf(p.name, p.file.type) === what);
-  const photos = traces('cleaned').length;
-  const kept = traces('kept').map((p) => p.name);
   const access: Access = group ? (group.open ? 'public' : 'group') : forWhom;
   // The list with names and folders is published too: once for the whole batch.
   const lists = n ? listsFor([{ owner, group: groupId, folder }], changes).length : 0;
@@ -130,6 +113,8 @@ export function AddDialog({ files }: { files: File[] }) {
   // Why nothing can be published, when it isn't about the files.
   const why = failed ? t(lost && account ? 'notReadGroups' : 'notReadNames') : account && !account.names.length ? t('noName') : poor ? t('notEnough', { qort: formatQort(balance) }) : '';
   const price = !n ? '' : lists > 1 ? t('costLists', { files: t('files', { n }), lists }) : t(group ? 'costGroup' : 'costAdd', { n });
+  // Somebody who changed a file and adds it again may want that rather than two of them.
+  const same = files.length === 1 && planned[0].wanted ? list.files.find((f) => f.folder === folder && f.name === planned[0].wanted && canReplace(f) && whyNotNewer(f, files[0]) !== 'kind') : undefined;
   const target = [group?.name ?? t('myFiles'), ...pathTo(list.folders, folder).map((f) => f.name)].join(' › ');
 
   const publish = () => {
@@ -144,11 +129,7 @@ export function AddDialog({ files }: { files: File[] }) {
       title={t('addTitle', { n: files.length })}
       actions={
         <>
-          <Box role="status" sx={{ flex: '1 1 180px', minWidth: 0, textAlign: 'start' }}>
-            <Typography sx={{ fontSize: 15, fontWeight: 650, lineHeight: 1.35 }}>{t('cost', { qort: formatQort(cost) })}</Typography>
-            <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: 'text.secondary' }}>{[price, approvals > 1 ? t('approvals', { n: approvals, most: AT_ONCE }) : '', why || balance === null ? '' : t('balance', { qort: formatQort(balance) })].filter(Boolean).join(' ')}</Typography>
-            {why ? <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: statusText('error') }}>{why}</Typography> : null}
-          </Box>
+          <Price cost={cost} says={[price, approvals > 1 ? t('approvals', { n: approvals, most: AT_ONCE }) : '']} why={why} />
           {failed ? (
             <Button variant="contained" onClick={() => void loadAccount()}>
               {t('tryAgain')}
@@ -178,6 +159,7 @@ export function AddDialog({ files }: { files: File[] }) {
                 <FileLine
                   key={`${i} ${p.file.name}`}
                   planned={p}
+                  onReplace={same && (() => show({ is: 'replace', file: same, picked: files[0] }))}
                   onRemove={() => {
                     const rest = files.filter((_, k) => k !== i);
                     if (rest.length) show({ is: 'add', files: rest });
@@ -216,14 +198,7 @@ export function AddDialog({ files }: { files: File[] }) {
           )}
         </Box>
 
-        {photos || kept.length ? (
-          <Box>
-            {photos ? <FormControlLabel control={<Switch checked={cleanPhotos} onChange={(e) => setCleanPhotos(e.target.checked)} />} label={t('photoData', { n: photos })} sx={{ minHeight: 44, mr: 0, '& .MuiFormControlLabel-label': { fontSize: 14.5 } }} /> : null}
-            <Typography role="status" sx={{ fontSize: 13, lineHeight: 1.45, color: statusText('warning') }}>
-              {[photos && !cleanPhotos ? t('photoDataOff') : '', kept.length ? t('photoDataKept', { n: kept.length, names: someNames(kept) }) : ''].filter(Boolean).join(' ')}
-            </Typography>
-          </Box>
-        ) : null}
+        <PhotoData files={good.map((p) => ({ name: p.name, type: p.file.type }))} clean={cleanPhotos} onClean={setCleanPhotos} />
 
         {account && account.names.length > 1 ? (
           <FormControl size="small" fullWidth>

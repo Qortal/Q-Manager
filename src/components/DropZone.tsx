@@ -10,12 +10,13 @@ const holdsFiles = (e: DragEvent): boolean => !!e.dataTransfer?.types.includes('
 /** Files can be dropped anywhere. The whole window says so while they are over it. */
 export function DropZone() {
   const [over, setOver] = useState(false);
+  const newer = view.use((v) => v.dialog?.is === 'replace');
   useEffect(() => {
     // Every element inside sends its own enter and leave: only when they cancel out are the files gone.
     let depth = 0;
     const blocked = () => {
       const { dialog, open } = view.get();
-      return !!open || (!!dialog && dialog.is !== 'add');
+      return dialog ? dialog.is !== 'add' && dialog.is !== 'replace' : !!open;
     };
     const onEnter = (e: DragEvent) => {
       if (!holdsFiles(e)) return;
@@ -56,7 +57,7 @@ export function DropZone() {
   return (
     <Box role="status" sx={{ position: 'fixed', inset: 12, zIndex: 'tooltip', borderRadius: 3, border: 2, borderStyle: 'dashed', borderColor: 'primary.main', bgcolor: 'background.paper', opacity: 0.96, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1.5, pointerEvents: 'none' }}>
       <NoteAddOutlinedIcon aria-hidden sx={{ fontSize: 52, color: 'primary.main' }} />
-      <Typography sx={{ fontSize: 18, fontWeight: 650 }}>{t('dropHere')}</Typography>
+      <Typography sx={{ fontSize: 18, fontWeight: 650 }}>{t(newer ? 'dropNewer' : 'dropHere')}</Typography>
     </Box>
   );
 }

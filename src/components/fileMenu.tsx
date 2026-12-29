@@ -6,9 +6,10 @@ import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
+import UploadFileOutlinedIcon from '@mui/icons-material/UploadFileOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { keyOf, type FileEntry, type Folder } from '../files/types';
-import { canArrange, canDelete, canSave, copyLink, saveToDisk } from '../state/actions';
+import { canArrange, canDelete, canReplace, canSave, copyLink, saveToDisk } from '../state/actions';
 import { pinFile } from '../state/library';
 import { enter, openFile, show } from '../state/view';
 import { t } from '../text';
@@ -29,6 +30,7 @@ export function fileMenu(file: FileEntry): ActionMenuItem[] {
           ...(file.pinned || file.group === undefined ? [{ key: 'pin', label: t(file.pinned ? 'unpin' : 'pin'), icon: <PushPinOutlinedIcon />, onClick: () => pinFile(file, !file.pinned) }] : []),
         ]
       : []),
+    ...(canReplace(file) ? [{ key: 'replace', label: t('replace'), icon: <UploadFileOutlinedIcon />, onClick: () => show({ is: 'replace', file }) }] : []),
     ...(canDelete(file) ? [{ key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, danger: true, onClick: () => show({ is: 'delete', files: [file] }) }] : []),
   ];
 }

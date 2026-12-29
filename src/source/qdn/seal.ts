@@ -33,10 +33,6 @@ const IV = 16;
 const ONE = Uint8Array.of(1, 0, 0, 0);
 const HUB_MS = 10 * 60_000;
 
-const MB = 1024 * 1024;
-/** From here on a file is sealed while it is sent. Phones have less memory. */
-export const wholeUpTo = (): number => (matchMedia('(pointer: coarse)').matches ? 16 : 50) * MB;
-
 const random = (length: number): Bytes => crypto.getRandomValues(new Uint8Array(length));
 const joined = (...parts: Bytes[]): Bytes => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
@@ -78,13 +74,17 @@ export async function makeLock(): Promise<Lock> {
   return { lock, key: await openLock(lock) };
 }
 
-export async function makeKey(): Promise<OwnKey> {
-  const { lock, key } = await makeLock();
-  const sealed = from64(lock);
+/** What stands around the content of an envelope for one reader. Whatever is put between it opens with the same key. */
+export function ownKeyIn(sealed: Bytes, key: Bytes): OwnKey {
   const readers = sealed.subarray(-ONE.length);
   // Anything else, and the file could go out in a form that nobody opens again.
   if (!isEnvelope(sealed) || !ONE.every((b, i) => readers[i] === b)) throw new Problem('unknown');
   return { key, before: sealed.slice(HEAD, HEAD + BEFORE), slot: sealed.slice(-SLOT - ONE.length, -ONE.length) };
+}
+
+export async function makeKey(): Promise<OwnKey> {
+  const { lock, key } = await makeLock();
+  return ownKeyIn(from64(lock), key);
 }
 
 export const isEnvelope = (bytes: Bytes): boolean => BEGIN.every((b, i) => bytes[i] === b);
@@ -136,7 +136,7 @@ export async function sealForGroup(content: Blob, groupId: number): Promise<Blob
 
 // ---- large files ---------------------------------------------------------------------------------
 
-const PART = 4 * MB;
+const PART = 4 * 1024 * 1024;
 
 export const newIv = (): Bytes => random(IV);
 export const newKey = (): Bytes => random(KEY);
@@ -235,6 +235,15 @@ export async function openLabel(id: string, text: string): Promise<Label> {
   if (bytes.length <= BEFORE + SLOT + TAG) throw new Problem('locked');
   const sealed = joined(BEGIN, nonceFor(id), bytes.subarray(0, BEFORE), bytes.subarray(BEFORE + SLOT), bytes.subarray(BEFORE, BEFORE + SLOT), ONE);
   return unpackLabel(from64(await hubText({ action: 'DECRYPT_DATA', encryptedData: to64(sealed) })));
+}
+
+/** What a file was sealed with, out of the label next to it: what is sealed with it again opens with the same key. */
+export async function keyInLabel(id: string, text: string): Promise<OwnKey> {
+  const { key, iv } = await openLabel(id, text);
+  // One that is sealed while it is sent would need a new start value, and the label has no room for change.
+  if (!key || iv) throw new Problem('locked');
+  const bytes = from64(text);
+  return { key, before: bytes.slice(0, BEFORE), slot: bytes.slice(BEFORE, BEFORE + SLOT) };
 }
 
 export async function openGroupLabel(text: string, groupId: number): Promise<Label> {

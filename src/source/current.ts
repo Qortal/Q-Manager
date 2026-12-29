@@ -74,4 +74,15 @@ export function contentOf(file: FileEntry, onPart?: (part: number) => void, sign
   return mine.run;
 }
 
-export const forgetContent = (file: FileEntry): boolean => contents.delete(keyOf(file));
+/** How often a file got another content since the app was opened. */
+const turns = new Map<string, number>();
+
+/** It has another content now, or none any more. */
+export function forgetContent(file: FileEntry): void {
+  const key = keyOf(file);
+  contents.delete(key);
+  turns.set(key, (turns.get(key) ?? 0) + 1);
+}
+
+/** Whoever shows a file begins anew when this is another number. */
+export const turnOf = (file: FileEntry): number => turns.get(keyOf(file)) ?? 0;

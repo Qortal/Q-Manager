@@ -22,7 +22,7 @@ import { kindOf, typeOf } from '../files/kinds';
 import { keyOf, type FileEntry, type Kind } from '../files/types';
 import { usePhoneLayout } from '../hub/frame';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
-import { contentOf, theSource } from '../source/current';
+import { contentOf, theSource, turnOf } from '../source/current';
 import { reasonOf, type Reason } from '../source/source';
 import { canDelete, canSave, copyLink, isMine, saveToDisk, visit } from '../state/actions';
 import { learnType, library, shelfOf } from '../state/library';
@@ -233,7 +233,7 @@ export function Viewer() {
       <Box component="main" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <ErrorBoundary resetKey={key ?? ''}>
           <Suspense fallback={<PageLoader label={t('opening')} />}>
-            <Content key={key} file={file} />
+            <Content key={`${key}#${turnOf(file)}`} file={file} />
           </Suspense>
         </ErrorBoundary>
       </Box>

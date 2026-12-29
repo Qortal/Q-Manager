@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { planFiles, toPublish, type AddTo } from '../../files/plan';
+import { newerVersion, planFiles, toPublish, type AddTo } from '../../files/plan';
 import { keyOf, MY_LIST, type FileEntry, type Listing } from '../../files/types';
 import { pack, unpack, writeNotes } from '../../lists/format';
 import { NO_NOTES, noteOf, notesOf, type FolderNote, type Notes } from '../../lists/notes';
@@ -452,6 +452,142 @@ const unsealList = (thing: Thing): Uint8Array => from64((JSON.parse(textOf(unsea
 const gunzip = async (packed: Uint8Array): Promise<Uint8Array> => {
   return new Uint8Array(await new Response(new Response(Uint8Array.from(packed)).body?.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
+
+describe('a newer version', () => {
+  const next = (old: FileEntry, content: string) => newerVersion(old, new File([content], old.name), false);
+  const NEWER = 'what is in it from now on, and it is a good bit longer than before';
+  /** What lies there for a file, without the content. */
+  const label = (world: World, { id }: FileEntry) => world.things.filter((x) => x.id === id).map(({ service, owner, title, description, files: filename }) => ({ service, owner, title, description, filename }));
+
+  it('of a private file opens from the links that are out, and tells nobody more than before', async () => {
+    const { world } = standIn();
+    const items = files({ 'Boat insurance.pdf': LONG });
+    await send(qdnSource(), items);
+    const source = qdnSource();
+    const [before] = (await source.mine()).files;
+    const link = linkTo(before, source.linkKey(before));
+    const lay = label(world, before);
+    const [first] = world.things.filter((x) => x.id === before.id).map(bytes);
+
+    // It was renamed meanwhile. Its label is sealed with numbers that come from the id, so it must not change.
+    const item = next({ ...before, name: 'The red boat.pdf' }, NEWER);
+    expect(ends([item], await send(source, [item]))).toEqual(['done']);
+    expect(label(world, before)).toEqual(lay);
+    const [second] = world.things.filter((x) => x.id === before.id).map(bytes);
+    // The same key for the same account, and another start for what is inside.
+    expect(second.slice(48, 104)).toEqual(first.slice(48, 104));
+    expect(second.slice(-52)).toEqual(first.slice(-52));
+    expect(second.slice(24, 48)).not.toEqual(first.slice(24, 48));
+    expect(openLink(world, link)).toMatchObject({ content: NEWER });
+
+    const later = qdnSource();
+    const [after] = (await later.mine()).files;
+    // The name in the list stays what the list says: it was only said here that it is newer.
+    expect(after).toMatchObject({ id: before.id, name: 'Boat insurance.pdf', size: NEWER.length });
+    expect(await read(later, after)).toBe(NEWER);
+    expect(linkTo(after, later.linkKey(after))).toBe(link);
+  });
+
+  it('of a file in a private group is sealed for its members', async () => {
+    const { world } = standIn({ groups: [HARBOUR] });
+    const items = files({ 'Route.txt': LONG }, { access: 'group', group: 812 });
+    await send(qdnSource(), items);
+    const source = qdnSource();
+    const [before] = (await source.group(812)).files;
+    const link = linkTo(before, source.linkKey(before));
+    const lay = label(world, before);
+    const item = next(before, NEWER);
+    await send(source, [item]);
+    expect(label(world, before)).toEqual(lay);
+    expect(openLink(world, link, 812)).toMatchObject({ content: NEWER });
+    expect((await qdnSource().group(812)).files).toMatchObject([{ name: 'Route.txt', size: NEWER.length }]);
+  });
+
+  it('of a public one goes to the same place, also when 0.2.7 published it', async () => {
+    const { world, sent } = standIn({ things: [{ service: 'DOCUMENT', owner: MARA, id: 'pub-q-manager-fjord', data: LONG, files: ['fjord.txt'], type: 'text/plain' }] });
+    const source = qdnSource();
+    const [before] = (await source.mine()).files;
+    const link = linkTo(before, source.linkKey(before));
+    const item = next(before, NEWER);
+    await send(source, [item]);
+    expect(sent()[0].at(-1)).toMatchObject({ service: 'DOCUMENT', name: MARA, identifier: 'pub-q-manager-fjord', filename: 'fjord.txt' });
+    expect(openLink(world, link)).toMatchObject({ content: NEWER });
+    expect((await qdnSource().mine()).files).toHaveLength(1);
+  });
+
+  it('C1: of a private file of 0.2.7 opens from the links that version gave out', async () => {
+    const id = 'pvt-q-manager-iFEaPTBMo4';
+    localStorage.setItem(`q-manager-filesystem-v1:${ME}`, JSON.stringify(oldList({ private: [folder('Root', oldPrivate('plan.md', id, { sharingKey: keyNo(9) }))] })));
+    const { world, sent } = standIn({ things: [{ service: 'DOCUMENT_PRIVATE', owner: MARA, id, data: seal.withKey(LONG, keyNo(3)) }] });
+    const source = qdnSource();
+    const [before] = (await source.mine()).files;
+    const link = linkTo(before, keyNo(3));
+    expect(openLink(world, link).content).toBe(LONG);
+    await send(source, [next(before, NEWER)]);
+    // The list has a wrong key. The right one is in the file, and Hub takes no files for private places.
+    const parcel = sent()[0].at(-1);
+    expect(parcel).toEqual({ service: 'DOCUMENT_PRIVATE', name: MARA, identifier: id, data64: expect.any(String) });
+    expect(openLink(world, link).content).toBe(NEWER);
+    const later = qdnSource();
+    const [after] = (await later.mine()).files;
+    expect(after).toMatchObject({ name: 'plan.md', size: NEWER.length });
+    expect(await read(later, after)).toBe(NEWER);
+    expect(later.linkKey(after)).toBe(keyNo(3));
+  });
+
+  it('F27: of a private file without a key of its own gets one, and then there is a link', async () => {
+    const id = 'pvt-q-manager-oFEaPTBMo4';
+    localStorage.setItem(`q-manager-filesystem-v1:${ME}`, JSON.stringify(oldList({ private: [folder('Root', oldPrivate('plan.md', id))] })));
+    const { world } = standIn({ things: [{ service: 'DOCUMENT_PRIVATE', owner: MARA, id, data: seal.forMe(LONG) }] });
+    const source = qdnSource();
+    const [before] = (await source.mine()).files;
+    await read(source, before);
+    expect(() => source.linkKey(before)).toThrow(expect.objectContaining({ reason: 'noKey' }));
+    const item = next(before, NEWER);
+    await send(source, [item]);
+    expect(await read(source, item.entry)).toBe(NEWER);
+    expect(openLink(world, linkTo(before, source.linkKey(item.entry))).content).toBe(NEWER);
+  });
+
+  it('of an old file in a private group goes out sealed, and nothing says its name', async () => {
+    const id = 'grp-q-manager_0_group_812_aB3dE5gH7j';
+    localStorage.setItem(`q-manager-filesystem-v1:${ME}`, JSON.stringify(oldList({ group: { 812: [folder('Root', oldFile('route.txt', { identifier: id, group: 812, groupName: 'Harbour walk', encryptionType: 'group' }))] } })));
+    const { world, sent } = standIn({ groups: [HARBOUR], things: [{ service: 'DOCUMENT', owner: MARA, id, data: seal.forGroup(LONG, 812) }] });
+    const source = qdnSource();
+    const [before] = (await source.group(812)).files;
+    expect(before.name).toBe('route.txt');
+    const link = linkTo(before, source.linkKey(before));
+    await send(source, [next(before, NEWER)]);
+    expect(openLink(world, link, 812).content).toBe(NEWER);
+    expect(sent()[0].at(-1)).toMatchObject({ service: 'DOCUMENT', identifier: id, filename: 'group.sealed' });
+    expect(JSON.stringify(world.things.filter((x) => x.id === id).map(({ title, description, files: filename }) => [title, description, filename]))).not.toContain('route');
+  });
+
+  it('counts by the clock of the node: it says when the newest one came', async () => {
+    const { world } = standIn({ things: [{ service: 'DOCUMENT', owner: MARA, id: 'pub-q-manager-fjord', data: LONG, files: ['fjord.txt'], type: 'text/plain', at: 5000 }] });
+    const source = qdnSource();
+    const [before] = (await source.mine()).files;
+    expect(await source.newest(before)).toBe(5000);
+    // Hub says it failed, and it got there all the same.
+    world.fate = () => 'thereAllTheSame';
+    const item = next(before, NEWER);
+    expect(ends([item], await send(source, [item]))).toEqual(['failed']);
+    expect(await source.newest(before)).toBeGreaterThan(5000);
+    expect(await source.newest({ ...before, id: 'pub-q-manager-never' })).toBe(0);
+  });
+
+  it('isn’t sent when nobody can tell what stands next to the one before', async () => {
+    const { world, sent } = standIn();
+    const items = files({ 'Boat insurance.pdf': LONG });
+    await send(qdnSource(), items);
+    const source = qdnSource();
+    const [before] = (await source.mine()).files;
+    world.fails = (url) => (url.includes('/metadata/') ? 404 : null);
+    const item = next(before, NEWER);
+    expect(await send(source, [item])).toContainEqual(expect.objectContaining({ state: 'failed', reason: 'waiting' }));
+    expect(sent()).toHaveLength(1);
+  });
+});
 
 describe('deleting', () => {
   const steps: Step[] = [];

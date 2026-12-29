@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_BYTES, planFiles, ready, serviceFor, toPublish } from './plan';
+import { noteOf } from '../lists/notes';
+import { MAX_BYTES, newerVersion, planFiles, ready, serviceFor, toPublish, whyNotNewer } from './plan';
 
 const file = (name: string, content = 'text', type = '') => new File([content], name, { type });
 const big = (name: string, size: number) => Object.defineProperty(file(name), 'size', { value: size });
@@ -42,6 +43,24 @@ describe('files about to be published', () => {
     expect(out[0].entry).toMatchObject({ owner: 'Mara Lind', access: 'private', folder: 'f1', type: 'application/pdf', at: 5 });
     expect(out[0].entry.group).toBeUndefined();
     expect(out[0].entry.seal).toEqual({ for: 'me' });
+  });
+
+  it('F10: a newer version keeps everything but its content, and says so for the list', () => {
+    const [{ entry: old }] = toPublish(planFiles([file('Plan.pdf')], []), { folder: 'f1', access: 'public', owner: 'Mara Lind' }, 5);
+    const { entry } = newerVersion({ ...old, name: 'Garden plan.pdf', changed: 90 }, file('Plan v2.pdf', 'much longer'), true, 60);
+    expect(entry).toEqual({ ...old, name: 'Garden plan.pdf', size: 11, at: 60, before: 5, changed: 91 });
+    // Nothing about name and folder: another device may have changed them since.
+    expect(noteOf(entry)).toEqual({ service: 'DOCUMENT', owner: 'Mara Lind', id: old.id, name: '', type: '', size: 11, at: 60, changed: 91 });
+  });
+
+  it('only the same kind of file can take the place of another, and not a larger one than fits there', () => {
+    const [{ entry: photo }, { entry: plan }] = toPublish(planFiles([file('Beach.jpg'), file('Plan.pdf')], []), { folder: null, access: 'public', owner: 'Mara Lind' });
+    expect(whyNotNewer(photo, file('Beach 2.JPEG'))).toBeNull();
+    expect(whyNotNewer(photo, file('Beach.png'))).toBe('kind');
+    expect(whyNotNewer(photo, file('Beach.jpg', ''))).toBe('empty');
+    expect(whyNotNewer(photo, big('Beach.jpg', 11 * 1024 * 1024))).toBe('tooBig');
+    expect(whyNotNewer(plan, big('Plan.pdf', 60 * 1024 * 1024))).toBeNull();
+    expect(whyNotNewer({ ...plan, seal: { for: 'me' } }, big('Plan.pdf', 60 * 1024 * 1024))).toBe('tooBig');
   });
 
   it('only photos lose what the camera wrote, and only when one wants that', () => {

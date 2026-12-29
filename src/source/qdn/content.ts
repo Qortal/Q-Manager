@@ -5,7 +5,7 @@ import { Problem, type Reason } from '../source';
 import { as64, from64, startOf, to64, typeByContent, type Bytes } from './bytes';
 import { maybeSealed, readId } from './ids';
 import { address, askNode, fromNode, NodeAnswer } from './node';
-import { isEnvelope, isForGroup, openEnvelope, openGroupLabel, openLabel, sumOf, turnStream, type Label } from './seal';
+import { isEnvelope, isForGroup, openEnvelope, openGroupLabel, openLabel, ownKeyIn, sumOf, turnStream, type Label, type OwnKey } from './seal';
 
 /** Where something lies on QDN. */
 export type Where = Pick<FileEntry, 'service' | 'owner' | 'id'>;
@@ -168,13 +168,20 @@ export const isSealed = (file: Where, signal: AbortSignal): Promise<boolean> =>
     { range: 'bytes=0-47' },
   );
 
-/** What a new file is called, and what opens it, out of the label next to it. null: there is none for this account. */
-export async function askLabel({ service, owner, id, seal }: Where & { seal?: Seal }, who: Opener): Promise<{ label: Label; group?: number } | null> {
+/** Title and description as they stand next to a file. '' where there is none. */
+export async function textNextTo({ service, owner, id }: Where): Promise<{ title: string; description: string }> {
   const says = (await askNode(address(['arbitrary', 'metadata', service, owner, id]), { ms: 10_000 }).catch((e: unknown) => {
     if (e instanceof NodeAnswer) return null;
     throw e;
   })) as { title?: unknown; description?: unknown } | null;
-  const text = [says?.title, says?.description].map((x) => (typeof x === 'string' ? x : '')).join('');
+  const text = (x: unknown): string => (typeof x === 'string' ? x : '');
+  return { title: text(says?.title), description: text(says?.description) };
+}
+
+/** What a new file is called, and what opens it, out of the label next to it. null: there is none for this account. */
+export async function askLabel({ id, seal, ...where }: Where & { seal?: Seal }, who: Opener): Promise<{ label: Label; group?: number } | null> {
+  const { title, description } = await textNextTo({ id, ...where });
+  const text = title + description;
   if (!text) return null;
   const groups = seal?.for !== 'group' ? [] : seal.group === undefined ? who.groups : [seal.group];
   const ways = seal?.for === 'group' ? groups.map((group) => async () => ({ label: await openGroupLabel(text, group), group })) : [async () => ({ label: await openLabel(id, text) })];
@@ -234,6 +241,22 @@ async function unseal(raw: Blob, start: Bytes, file: Where & { seal?: Seal }, wh
   }
   // Not sealed after all.
   return { content: raw, bare: true };
+}
+
+/** What one's own file of an earlier Q-Manager is sealed with, out of the file itself. null: it has no key of its own, so no link can open it. */
+export async function keyInFile(file: Where & { size: number; seal?: Seal }, who: () => Promise<Opener>, signal: AbortSignal): Promise<OwnKey | null> {
+  await arrive(file, signal);
+  const raw = await load(file, signal);
+  const sealed = new Uint8Array(await raw.arrayBuffer());
+  const { key } = await unseal(raw, sealed.subarray(0, 1100), file, who, signal);
+  if (!key) return null;
+  try {
+    openEnvelope(sealed, from64(key));
+    return ownKeyIn(sealed, from64(key));
+  } catch {
+    // The key that came with it is that of something else.
+    return null;
+  }
 }
 
 export interface Opened {

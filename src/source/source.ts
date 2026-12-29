@@ -34,6 +34,8 @@ export type Reason =
   | 'photo'
   /** the app was closed before it was there, and the file is gone from memory */
   | 'closed'
+  /** the same with a newer version: the one before is still there */
+  | 'notReplaced'
   /** the app was closed before it was deleted */
   | 'stopped'
   /** a sealed file so large that no chat opens it from a link */
@@ -59,6 +61,7 @@ export const reasonOf = (e: unknown): Reason => (e instanceof Problem ? e.reason
 export const wordsOf = (e: unknown): string => (e instanceof Problem ? e.said : '');
 
 export interface ToPublish {
+  /** with `before` it takes the place of what is there under its id, else that has to be a new one */
   entry: FileEntry;
   file: Blob;
   /** place, time and camera go out of it first */
@@ -112,8 +115,10 @@ export interface Source {
    * when nothing could begin. `onWait` says when it has to wait for a block.
    */
   publish(files: ToPublish[], lists: ToSave[], onStep: (step: Step) => void, onWait?: (waits: boolean) => void): Promise<void>;
-  /** Looks a file up on QDN, also among waiting transactions. */
+  /** Looks a new file up on QDN, also among waiting transactions. */
   isPublished(file: FileEntry): Promise<boolean>;
+  /** When the newest version of a file was published, by the clock of the node, also while it waits for a block. 0: there is none. */
+  newest(file: FileEntry): Promise<number>;
   /** Publishes only the lists, each for the price of a file. */
   saveLists(lists: ToSave[]): Promise<void>;
   /** What this list says on QDN, read or saved here. undefined: nobody knows (yet, or any more). */

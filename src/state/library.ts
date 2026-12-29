@@ -253,10 +253,16 @@ export function learnType(file: FileEntry, type: string): void {
   change(placeOfFile(file), withLearned);
 }
 
-/** A file that is on QDN now. Its place and its name wait here until its list is there, too. */
+/** A file that is on QDN now, new or as the next version of one. Its place and its name wait here until its list is there, too. */
 export function addFile(file: FileEntry): void {
   const place = placeOfFile(file);
-  change(place, (list) => (list.files.some((f) => keyOf(f) === keyOf(file)) ? list : { ...list, files: [file, ...list.files] }));
+  const { before, ...now } = file;
+  const isIt = (f: FileEntry) => keyOf(f) === keyOf(file);
+  if (before) forgetContent(file);
+  change(place, (list) => {
+    if (!list.files.some(isIt)) return { ...list, files: [now, ...list.files] };
+    return before ? { ...list, files: list.files.map((f) => (isIt(f) ? { ...f, at: now.at } : f)) } : list;
+  });
   touch(place, listOf(file), [noteOf(file)]);
 }
 

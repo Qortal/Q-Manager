@@ -72,6 +72,7 @@ export function entryOf(hit: Hit, known: Notes, title?: Title | null): FileEntry
   if (seal) entry.seal = seal;
   if (!name) entry.nameless = true;
   if (note?.pinned) entry.pinned = true;
-  if (note?.small) entry.small = note.small;
+  // Of a newer version the list says when it was published: the old picture is that of another content.
+  if (note?.small && !note.at) entry.small = note.small;
   return entry;
 }

@@ -50,6 +50,8 @@ export interface FileEntry {
   small?: string;
   /** when its name or folder was last changed, in ms */
   changed?: number;
+  /** On its way to QDN: it takes the place of the version from this time, under the same id. */
+  before?: number;
 }
 
 export interface Folder {

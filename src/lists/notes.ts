@@ -120,9 +120,11 @@ export function settle({ files, folders }: Notes): Notes {
   return { files: new Map([...files].map(([key, note]) => [key, note.folder ? { ...note, folder: living(note.folder) } : note])), folders: alive };
 }
 
-/** Everything a list needs to know about a new file. */
+/** Everything a list needs to know about a file that was published just now. */
 export function noteOf(file: FileEntry): FileNote {
   const { service, owner, id, name, type, size, folder, at, group, seal } = file;
+  // Of a newer version only that is new: a name or a move from another device isn't undone.
+  if (file.before) return { service, owner, id, name: '', type: '', size, at, ...(group === undefined ? {} : { group }), changed: file.changed ?? at };
   const note: FileNote = { service, owner, id, name, type, size, folder, at, changed: file.changed ?? at };
   if (group !== undefined) note.group = group;
   if (seal) {
@@ -160,7 +162,10 @@ export function withNotes(list: Listing, notes: Notes): Listing {
         delete next.nameless;
       }
       if (changed.type) next.type = changed.type;
+      if (changed.size) next.size = changed.size;
       if (changed.pinned !== undefined) next.pinned = changed.pinned;
+      // The small picture out of a list of 0.2.7 shows what was there before.
+      if (changed.at) delete next.small;
       return next;
     }),
     folders: [...all.values()].map(({ id, name, parent, owner, changed }) => ({ id, name, parent, ...(owner ? { owner } : {}), changed })),

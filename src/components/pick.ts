@@ -19,6 +19,8 @@ export function pickFiles(): void {
 export function addFiles(files: readonly File[]): void {
   if (!files.length) return;
   const { place, dialog } = view.get();
+  // Dropped onto the window that asks for a newer version.
+  if (dialog?.is === 'replace') return show({ ...dialog, picked: files[0] });
   if (!canAddTo(library.get(), place)) go({ at: 'mine' });
   show({ is: 'add', files: dialog?.is === 'add' ? [...dialog.files, ...files] : [...files] });
 }

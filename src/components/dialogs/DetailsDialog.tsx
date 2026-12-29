@@ -9,13 +9,13 @@ import { copyLink } from '../../state/actions';
 import { groupOf, library } from '../../state/library';
 import { closeDialog } from '../../state/view';
 import { t } from '../../text';
+import { accessText } from '../access';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
 import { ownerText } from '../FileList';
 import { Thumb } from '../Thumb';
 
 export function DetailsDialog({ file, folders }: { file: FileEntry; folders: readonly Folder[] }) {
   const group = library.use((s) => groupOf(s, file.group));
-  const open = file.access === 'public' ? t('publicBody') : file.access === 'private' ? t('privateBody') : group ? t('groupOnlyBody', { group: group.name }) : t('someGroupOnlyBody');
   const rows: [string, string][] = [
     ...(file.nameless ? [[t('name'), t('nameUnknown')] as [string, string]] : []),
     [t('kind'), t(ONE_KIND_TEXT[kindOf(file)])],
@@ -23,7 +23,7 @@ export function DetailsDialog({ file, folders }: { file: FileEntry; folders: rea
     [t('added'), formatDateTime(file.at)],
     [t('by'), ownerText(file, false)],
     ...(file.from ? [[t('with'), file.from === 'old' ? t('oldApp') : file.from.app || t('otherApp')] as [string, string]] : []),
-    [t('access'), open],
+    [t('access'), accessText(file, group)],
     [t('inFolder'), [group?.name ?? t('myFiles'), ...pathTo(folders, file.folder).map((f) => f.name)].join(' › ')],
     [t('onQdn'), [file.service, file.owner, file.id].filter(Boolean).join(' / ')],
   ];

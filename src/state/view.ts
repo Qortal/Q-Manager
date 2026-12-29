@@ -6,6 +6,8 @@ import { createStore } from './store';
 export type Dialog =
   | { is: 'add'; files: File[] }
   | { is: 'delete'; files: FileEntry[] }
+  /** `picked` is the newer version */
+  | { is: 'replace'; file: FileEntry; picked?: File }
   | { is: 'details'; file: FileEntry }
   | { is: 'renameFile'; file: FileEntry }
   | { is: 'renameFolder'; folder: Folder }

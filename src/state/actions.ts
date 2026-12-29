@@ -4,7 +4,7 @@ import { copyLinkTo, hubCanFetch, linkTo, openPage, saveBlob, saveFromQdn } from
 import { contentOf, theSource } from '../source/current';
 import { reasonOf } from '../source/source';
 import { t } from '../text';
-import { groupOf, library, moveItems, saveLists, type Place } from './library';
+import { canAddTo, groupOf, library, moveItems, saveLists, type Place } from './library';
 import { whyOf } from './reasons';
 import { dismissToast, toast } from './toasts';
 import { clearSelection } from './view';
@@ -23,6 +23,18 @@ export const canDelete = (file: FileEntry): boolean => isMine(file) && canBeDele
 
 /** What another app published has its name there, and no place in folders here. */
 export const canArrange = (file: FileEntry): boolean => isMine(file) && typeof file.from !== 'object';
+
+/** Only for members of the group a file can be sealed anew. */
+const canSeal = ({ seal, group }: FileEntry): boolean => {
+  const id = seal?.for === 'group' ? (seal.group ?? group) : undefined;
+  return seal?.for !== 'group' || (id !== undefined && canAddTo(library.get(), { at: 'group', id }));
+};
+
+/**
+ * A newer version can take its place under the same link. Not for one that was sealed while it was sent:
+ * what stands next to it can't be sealed anew, and there is no link to it anyway.
+ */
+export const canReplace = (file: FileEntry): boolean => canArrange(file) && canBeDeleted(file) && canSeal(file) && !file.nameless && !file.seal?.iv;
 
 /** Into another folder, or to the top level with null. */
 export function moveTo(place: Place, files: readonly FileEntry[], folders: readonly Folder[], to: string | null): void {

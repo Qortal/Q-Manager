@@ -1,13 +1,13 @@
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { device, memoryDevice, setDevice } from './device/device';
-import { MY_LIST } from './files/types';
+import { MY_LIST, type FileEntry } from './files/types';
 import { pack, writeNotes } from './lists/format';
 import { notesOf } from './lists/notes';
 import { library } from './state/library';
 import { queue } from './state/queue';
 import { clearToasts } from './state/toasts';
-import { view } from './state/view';
+import { show, view } from './state/view';
 import { add, dialogGone, file, openOnQdn as open } from './test/openApp';
 import { folder, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, seal, type Thing, type World } from './test/world';
 
@@ -111,6 +111,31 @@ describe('adding files on QDN', () => {
     const dialog = await add(user, Array.from({ length: 12 }, (_, i) => new File([i === 9 ? '' : LONG], `${i}.txt`)));
     expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual([...[0, 1, 2, 3, 4].map((i) => expect.stringContaining(`${i}.txt`)), expect.stringContaining('9.txtThis file is empty')]);
     expect(within(dialog).getByRole('button', { name: 'Publish 11 files' })).toBeEnabled();
+  });
+});
+
+describe('a newer version on QDN', () => {
+  it('shows at once where the old one was open, keeps its name, and is there on another device', async () => {
+    const { user, world, sent } = await open({ balance: 3.25 });
+    const dialog = await add(user, [new File(['# Tent, stove, rope'], 'Packing.md')]);
+    await user.click(within(dialog).getByRole('button', { name: 'Publish 1 file' }));
+    expect(await screen.findByText('1 file is published')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Open Packing.md' }));
+    expect(await screen.findByRole('heading', { name: 'Tent, stove, rope' })).toBeVisible();
+    act(() => show({ is: 'replace', file: library.get().mine.list?.files[0] as FileEntry }));
+    await user.upload(screen.getByTestId('pick-newer'), new File(['# Only the rope'], 'Packing, short.md'));
+    await user.click(within(screen.getByRole('dialog', { name: 'Replace with a newer version' })).getByRole('button', { name: 'Replace' }));
+    expect(await screen.findByRole('heading', { name: 'Only the rope' })).toBeVisible();
+    await waitFor(() => expect(library.get().account?.balance).toBe(3.21));
+    expect(library.get().changes).toEqual({});
+    expect(sent()).toHaveLength(2);
+
+    const next = await openAgain(world, 'elsewhere');
+    expect(library.get().mine.list?.files).toMatchObject([{ name: 'Packing.md', size: 15 }]);
+    await next.user.click(screen.getByRole('button', { name: 'Open Packing.md' }));
+    expect(await screen.findByRole('heading', { name: 'Only the rope' })).toBeVisible();
+    await next.user.click(screen.getByRole('button', { name: 'Close' }));
+    await dialogGone();
   });
 });
 

@@ -26,6 +26,8 @@ export interface QueueItem {
   said?: string;
   /** from a window that was closed: it is looked up, and only sent again when somebody says so */
   left?: boolean;
+  /** a newer version: it was looked up what is there, before the first try */
+  compared?: boolean;
 }
 
 interface Queue {
@@ -42,6 +44,8 @@ interface Queue {
 export const queue = createStore<Queue>({ items: [], running: false, waits: false });
 
 export const isOpen = (item: QueueItem): boolean => item.state !== 'done';
+/** The files that are on their way, or nobody knows. They have to get there before anything else can be done with them. */
+export const busyKeys = (items: readonly QueueItem[]): ReadonlySet<string> => new Set(items.filter((i) => isOpen(i) && i.state !== 'failed').map((i) => keyOf(i.entry)));
 /** It can be sent (again): a deletion needs nothing for that, a file has to be in memory still. */
 export const canGoOn = (item: QueueItem): boolean => isOpen(item) && (item.job === 'delete' || !!item.file);
 
@@ -67,6 +71,18 @@ function onStep(step: Step): void {
   else mark(step.id, { state: 'unsure' });
 }
 
+/** Of a newer version there is something under the same id already: only what came after that is it. */
+const isThere = async (entry: FileEntry): Promise<boolean> => (entry.before ? (await theSource().newest(entry)) > entry.before : theSource().isPublished(entry));
+
+/** Notes down when what is there now was published, by the clock of the node: the one here can be wrong. */
+async function compare(items: readonly QueueItem[]): Promise<void> {
+  for (const { entry, compared } of items) {
+    if (!entry.before || compared) continue;
+    const at = await theSource().newest(entry).catch(() => 0);
+    mark(keyOf(entry), { compared: true, entry: { ...entry, before: at || entry.before } });
+  }
+}
+
 /**
  * Asks QDN what became of these. What Hub calls failed can have got there all the same, and would be
  * paid twice. With `again`, what isn't there waits for its next try. Returns false when it could not be asked.
@@ -76,8 +92,8 @@ async function lookUp(which: (item: QueueItem) => boolean, again: boolean): Prom
     const { job, entry } = item;
     const id = keyOf(entry);
     try {
-      if (await (job === 'delete' ? theSource().isDeleted(entry) : theSource().isPublished(entry))) arrived(id);
-      else mark(id, again && canGoOn(item) ? { state: 'waiting', progress: 0, reason: undefined, said: undefined, left: undefined } : { state: 'failed', reason: job === 'delete' ? 'stopped' : 'closed' });
+      if (await (job === 'delete' ? theSource().isDeleted(entry) : isThere(entry))) arrived(id);
+      else mark(id, again && canGoOn(item) ? { state: 'waiting', progress: 0, reason: undefined, said: undefined, left: undefined } : { state: 'failed', reason: job === 'delete' ? 'stopped' : entry.before ? 'notReplaced' : 'closed' });
     } catch {
       mark(id, { state: 'unsure', reason: 'node', said: undefined });
       return false;
@@ -111,10 +127,11 @@ async function run(first: () => Promise<boolean> = () => Promise.resolve(true)):
       const batch = [next, ...others.filter((i) => i.job === job)];
       const ids = new Set(batch.map((i) => keyOf(i.entry)));
       const now = () => queue.get().items.filter((i) => ids.has(keyOf(i.entry)));
+      await compare(batch);
       // First written down, then sent: whatever happens, it can be looked up (F3).
       await write();
       try {
-        await send(job, batch);
+        await send(job, now());
         // Nobody said how it ended: not sure, so it is looked up before anything is sent again.
         for (const i of now()) if (i.state === 'waiting' || i.state === 'sending') mark(keyOf(i.entry), { state: 'unsure' });
       } catch (e) {
@@ -156,8 +173,12 @@ async function refreshBalance(): Promise<void> {
 function put(items: readonly Omit<QueueItem, 'state' | 'progress'>[]): void {
   // A finished batch makes room for the new one.
   const left = queue.get().items.some(isOpen) ? queue.get().items : [];
-  const open = new Set(left.filter(isOpen).map((i) => keyOf(i.entry)));
-  const fresh = items.filter((i) => !open.has(keyOf(i.entry)));
+  // What is on its way stays as it is, and a deletion that failed is looked up first. Else what failed makes room for what is wanted now.
+  const open = new Map(left.filter(isOpen).map((i) => [keyOf(i.entry), i]));
+  const fresh = items.filter((i) => {
+    const there = open.get(keyOf(i.entry));
+    return !there || (there.state === 'failed' && !(there.job === 'delete' && i.job === 'delete'));
+  });
   const again = new Set(fresh.map((i) => keyOf(i.entry)));
   queue.set({ items: [...left.filter((i) => !again.has(keyOf(i.entry))), ...fresh.map((i): QueueItem => ({ ...i, state: 'waiting', progress: 0 }))] });
   // What is stuck stays so until somebody wants it again: whoever adds a file isn't asked once more for what they declined.

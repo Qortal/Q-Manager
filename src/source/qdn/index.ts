@@ -1,6 +1,7 @@
 import { device } from '../../device/device';
 import { cutBytes, diskName } from '../../files/names';
 import { typeOf } from '../../files/kinds';
+import { wholeUpTo } from '../../files/plan';
 import { keyOf, listKeyOf, MY_LIST, type FileEntry, type Folder, type Group, type Listing, type ListId, type Note, type Seal } from '../../files/types';
 import { pack, unpack, writeNotes } from '../../lists/format';
 import { join, NO_NOTES, noteFor, settle, sizeOf, without, type FileNote, type Notes } from '../../lists/notes';
@@ -8,8 +9,8 @@ import { askHub, publishAll, type Parcel } from '../../qortal/hub';
 import { contentToSend } from '../outgoing';
 import { Problem, reasonOf, SURE_MS, wordsOf, type Source, type Step, type ToPublish, type ToSave } from '../source';
 import { askMe, balanceOf, groupsOf, groupWith, namesOf, primaryOf, whoLeft, type Me } from './account';
-import { to64, type Bytes } from './bytes';
-import { arrive, askLabel, fileAddress, isSealed, openFile, type Opener } from './content';
+import { as64, to64, type Bytes } from './bytes';
+import { arrive, askLabel, fileAddress, isSealed, keyInFile, openFile, textNextTo, type Opener } from './content';
 import { entryOf, groupOfHit, maybeDeleted, sealOf, SEALED_BYTE, type Title } from './entries';
 import { groupListId, groupOfList, maybeSealed, MY_LIST_ID, OLD_BACKUPS, readId } from './ids';
 import { address, askNode, queueOf } from './node';
@@ -17,7 +18,7 @@ import { readOldDevice } from './oldDevice';
 import { joinOldLists, readOldList, type OldList } from './oldLists';
 import { smallPictures } from './pictures';
 import { roomFor, sendBatch } from './publish';
-import { labelForGroup, labelForMe, makeKey, newIv, newKey, sealForGroup, sealForMe, sumOf, wholeUpTo, type OwnKey } from './seal';
+import { keyInLabel, labelForGroup, labelForMe, makeKey, newIv, newKey, sealForGroup, sealForMe, sumOf, type OwnKey } from './seal';
 import { PICTURES_KEPT, vaultOf, type KnownList, type Remembered, type SeenGroup, type Vault } from './vault';
 import { askName, filesOf, filesOfGroup, formerFilesOf, listsOfGroup, myListOf, newestOf, newFilesOf, NOTHING_FOUND, oddFilesOf, titlesOf, together, type Found, type Hit } from './search';
 
@@ -501,7 +502,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
   /** Makes what a file is sealed with. That comes first: the list that goes along names it. */
   const giveKeys = async (item: ToPublish): Promise<void> => {
     const { entry, file } = item;
-    if (!entry.seal || making.has(entry.id)) return;
+    if (!entry.seal || entry.before || making.has(entry.id)) return;
     const mine = entry.seal.for === 'me' ? await makeKey() : undefined;
     const large = file.size > wholeUpTo();
     const key = mine?.key ?? (large ? newKey() : undefined);
@@ -511,8 +512,36 @@ export function qdnSource({ later = 2000 } = {}): Source {
     if (key) keys.set(keyOf(entry), { key: to64(key), ...(iv ? { iv: to64(iv) } : {}), ...(sum ? { sum } : {}) });
   };
 
+  /**
+   * The next version of a sealed file. Whatever opens the one before opens it, too, so links that are out
+   * go on working. What stands next to it goes out again as it is.
+   */
+  const nextParcel = async (item: ToPublish, seal: Seal): Promise<Parcel> => {
+    const { entry } = item;
+    const { service, owner, id } = entry;
+    const { title, description } = await textNextTo(entry);
+    if (!title && entry.from !== 'old') throw new Problem('waiting');
+    const content = await contentToSend(item);
+    const there = { service, name: owner, identifier: id, ...(title ? { title } : {}), ...(description ? { description } : {}) };
+    let sealed: Blob;
+    if (seal.for === 'group') {
+      const group = seal.group ?? entry.group;
+      if (group === undefined) throw new Problem('unknown');
+      sealed = await sealForGroup(content, group);
+    } else {
+      // An old one has nothing next to it. Without a key of its own no link opens it, so it can get a new one.
+      const old = async () => (await keyInFile({ ...entry, seal: { ...keys.get(keyOf(entry)), ...seal } }, opener, never())) ?? makeKey();
+      sealed = await sealForMe(content, entry.from === 'old' ? await old() : await keyInLabel(id, title + description));
+    }
+    // Hub takes no files for private places.
+    if (service.endsWith('_PRIVATE')) return { ...there, data64: await as64(sealed) };
+    const filename = seal.for === 'group' ? 'group.sealed' : 'private.sealed';
+    return { ...there, filename, file: new File([sealed], filename) };
+  };
+
   const parcelOf = async (item: ToPublish): Promise<Parcel> => {
     const { entry } = item;
+    if (entry.before && entry.seal) return nextParcel(item, entry.seal);
     const where = { service: entry.service, name: entry.owner, identifier: entry.id };
     const content = await contentToSend(item);
     if (!entry.seal) {
@@ -615,7 +644,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
     async asItIs(file, signal, onPart) {
       if (file.seal) return null;
       await arrive(file, signal, onPart);
-      return maybeSealed(file.id) && (await isSealed(file, signal)) ? null : fileAddress(file);
+      // With the time in it: a player remembers for a while what it got from an address, and a newer version has the same one.
+      return maybeSealed(file.id) && (await isSealed(file, signal)) ? null : `${fileAddress(file)}?v=${file.at}`;
     },
 
     linkKey(file) {
@@ -665,6 +695,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
           const hit: Hit = { service, owner, id, size: item.file.size, at };
           last = { ...last, hits: [...last.hits.filter((h) => keyOf(h) !== step.id), hit] };
           deleted.set(versionOf(hit), false);
+          // What the one before was opened with says nothing about this one.
+          opened.delete(step.id);
         }
         onStep(step);
       };
@@ -677,6 +709,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
       if (!status) throw new Problem('node');
       return status !== 'NOT_PUBLISHED';
     },
+
+    newest: async (file) => (await newestOf(file))?.at ?? 0,
 
     async saveLists(toSave) {
       const { publicKey } = await me();

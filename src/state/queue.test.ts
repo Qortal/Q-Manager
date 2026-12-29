@@ -1,7 +1,7 @@
 import { waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { device } from '../device/device';
-import { planFiles, toPublish } from '../files/plan';
+import { newerVersion, planFiles, toPublish } from '../files/plan';
 import { keyOf, type FileEntry } from '../files/types';
 import { setSource } from '../source/current';
 import { madeUpSource } from '../source/madeUp';
@@ -18,6 +18,8 @@ function withPublish(...sends: Send[]) {
   const onQdn = new Set<string>();
   const made = madeUpSource({ pause: 0 });
   const lists = { get: true };
+  /** when the newest version of any file came */
+  const newest = { at: 0 };
   const source: Source = {
     ...made,
     publish: async (files, all, onStep) => {
@@ -28,9 +30,31 @@ function withPublish(...sends: Send[]) {
       await send(files, onStep);
     },
     isPublished: async (file) => onQdn.has(file.id),
+    newest: async () => newest.at,
   };
   setSource(source);
-  return { asked, onQdn, lists };
+  return { asked, onQdn, lists, newest };
+}
+
+/** A source that deletes as each test says and remembers what it was asked for. */
+function withRemove(...sends: Remove[]) {
+  const asked: string[][] = [];
+  const offQdn = new Set<string>();
+  const looked: string[] = [];
+  setSource({
+    ...madeUpSource({ pause: 0 }),
+    remove: async (files, onStep) => {
+      asked.push(files.map((f) => `${f.owner}: ${f.name}`));
+      const send = sends.shift();
+      if (!send) throw new Error('asked once too often');
+      await send(files, onStep);
+    },
+    isDeleted: async (file) => {
+      looked.push(file.name);
+      return offQdn.has(file.name);
+    },
+  });
+  return { asked, offQdn, looked };
 }
 
 const three = () => toPublish(planFiles(['one.txt', 'two.txt', 'three.txt'].map((n) => new File([n], n)), []), { folder: null, access: 'private', owner: 'Mara Lind' });
@@ -133,26 +157,6 @@ describe('the queue', () => {
 
 describe('deleting', () => {
   const DELETE = ['Garden plan.pdf', 'Under the red sail.jpg', 'Morning tune.wav'];
-  /** A source that deletes as each test says and remembers what it was asked for. */
-  function withRemove(...sends: Remove[]) {
-    const asked: string[][] = [];
-    const offQdn = new Set<string>();
-    const looked: string[] = [];
-    setSource({
-      ...madeUpSource({ pause: 0 }),
-      remove: async (files, onStep) => {
-        asked.push(files.map((f) => `${f.owner}: ${f.name}`));
-        const send = sends.shift();
-        if (!send) throw new Error('asked once too often');
-        await send(files, onStep);
-      },
-      isDeleted: async (file) => {
-        looked.push(file.name);
-        return offQdn.has(file.name);
-      },
-    });
-    return { asked, offQdn, looked };
-  }
   const entry = (name: string): FileEntry => library.get().mine.list?.files.find((f) => f.name === name) as FileEntry;
   const entries = () => DELETE.map(entry);
   const gone: Remove = async (files, onStep) => files.forEach((f) => onStep({ id: keyOf(f), state: 'done' }));
@@ -244,6 +248,98 @@ describe('deleting', () => {
     await ended();
     expect(seen).toContain('Garden plan.pdf');
     expect(seen).not.toMatch(/the key|the start/);
+  });
+});
+
+describe('a newer version', () => {
+  const PLAN = 'Garden plan.pdf';
+  const plan = () => {
+    const file = library.get().mine.list?.files.find((f) => f.name === PLAN);
+    if (!file) throw new Error('no plan');
+    return file;
+  };
+  const newer = (text = 'another plan', old = plan()) => newerVersion(old, new File([text], PLAN), false);
+
+  it('takes the place of the one before, with its size and time', async () => {
+    withPublish(all);
+    const before = plan();
+    enqueue([newer()]);
+    await ended();
+    expect(states()).toEqual(['done']);
+    expect(inList(PLAN)).toBe(1);
+    expect(plan()).toMatchObject({ id: before.id, folder: before.folder, size: 12 });
+    expect(plan().at).toBeGreaterThan(before.at);
+    expect(plan().before).toBeUndefined();
+    expect(library.get().changes).toEqual({});
+  });
+
+  it('F3: isn’t taken for the one before when nobody knows whether it got there', async () => {
+    const { asked, newest } = withPublish(async (files, onStep) => onStep({ id: keyOf(files[0].entry), state: 'unsure' }), all);
+    // The clock of the node is ahead of the list here: what it had before anything was sent counts.
+    const start = plan().at + 60_000;
+    newest.at = start;
+    enqueue([newer()]);
+    await ended();
+    expect(states()).toEqual(['unsure']);
+    // Not there: it is sent again.
+    await goOn();
+    expect(asked).toHaveLength(2);
+    expect(states()).toEqual(['done']);
+  });
+
+  it('F3: is paid once when it got there all the same', async () => {
+    const { asked, newest } = withPublish(async (files, onStep) => {
+      newest.at += 1;
+      onStep({ id: keyOf(files[0].entry), state: 'failed', reason: 'node' });
+    });
+    newest.at = plan().at;
+    enqueue([newer()]);
+    await ended();
+    expect(states()).toEqual(['failed']);
+    expect(plan().size).not.toBe(12);
+    await goOn();
+    expect(asked).toHaveLength(1);
+    expect(states()).toEqual(['done']);
+    expect(plan().size).toBe(12);
+  });
+
+  it('that failed makes room for another one, and a failed deletion for it', async () => {
+    const { asked } = withPublish(() => Promise.reject(new Problem('declined')), all);
+    enqueue([newer('the wrong one')]);
+    await ended();
+    enqueue([newer()]);
+    await ended();
+    expect(asked).toHaveLength(2);
+    expect(queue.get().items.map((i) => [i.state, i.entry.size])).toEqual([['done', 12]]);
+
+    leaveRest();
+    withRemove(() => Promise.reject(new Problem('declined')));
+    deleteFiles([plan()]);
+    await ended();
+    expect(states()).toEqual(['failed']);
+    withPublish(all);
+    enqueue([newer('a third plan')]);
+    await ended();
+    expect(queue.get().items.map((i) => [i.job, i.state])).toEqual([['add', 'done']]);
+  });
+
+  it('of a window that was closed is looked up by its time, and the one before stays when it isn’t there', async () => {
+    const { asked, newest } = withPublish();
+    const { entry } = newer();
+    newest.at = entry.before ?? 0;
+    const leave = () => device().update(`batches ${library.get().account?.address}`, () => ({ other: { at: 0, entries: [entry] } }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await leave();
+    void takeOver();
+    await waitFor(() => expect(queue.get().items.map((i) => [i.state, i.reason])).toEqual([['failed', 'notReplaced']]));
+    expect(plan().size).not.toBe(12);
+    leaveRest();
+    newest.at += 1;
+    await leave();
+    void takeOver();
+    await waitFor(() => expect(states()).toEqual(['done']));
+    expect(plan().size).toBe(12);
+    expect(asked).toEqual([]);
   });
 });
 

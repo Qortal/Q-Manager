@@ -49,8 +49,8 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
   const watchers = new Set<() => void>();
   // The last one asked for goes first: that is where somebody is looking now.
   const inTurn = queueOf(2, true);
-  // Another file can come under an old id. A new id is used once, and its time is only known when it is on QDN.
-  const keyFor = (file: FileEntry): string => (file.from ? `${keyOf(file)}@${file.at}` : keyOf(file));
+  // Another content can come under the same id. When a new file was published is only known once it is on QDN, but how large it is, its list says at once.
+  const keyFor = (file: FileEntry): string => `${keyOf(file)}@${file.from ? file.at : file.size}`;
 
   const remember = (key: string, small: Blob | null): string | null => {
     const picture = small && URL.createObjectURL(small);

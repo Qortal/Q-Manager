@@ -12,6 +12,7 @@ import { DeleteDialog } from './DeleteDialog';
 import { DetailsDialog } from './DetailsDialog';
 import { MoveDialog } from './MoveDialog';
 import { NameDialog } from './NameDialog';
+import { ReplaceDialog } from './ReplaceDialog';
 
 const NO_FOLDERS: Folder[] = [];
 
@@ -40,6 +41,8 @@ export function Dialogs() {
       const at = open ? shown.order.indexOf(open) : -1;
       return <DeleteDialog files={dialog.files} next={at < 0 ? null : (shown.order[at + 1] ?? shown.order[at - 1] ?? null)} />;
     }
+    case 'replace':
+      return <ReplaceDialog file={dialog.file} picked={dialog.picked} />;
     case 'details':
       return <DetailsDialog file={dialog.file} folders={folders} />;
     case 'move':
