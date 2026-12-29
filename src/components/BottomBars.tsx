@@ -8,6 +8,7 @@ import GroupsIcon from '@mui/icons-material/Groups';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import NoteAddOutlinedIcon from '@mui/icons-material/NoteAddOutlined';
 import { formatQort } from '../files/format';
+import { inGo } from '../hub/go';
 import { useHeightVar, useNarrowLayout, usePhoneLayout } from '../hub/frame';
 import { costOf } from '../source/source';
 import { saveToQdn } from '../state/actions';
@@ -52,6 +53,9 @@ function Tab({ on, label, icon, onClick }: { on: boolean; label: string; icon: R
   );
 }
 
+/** GO lets its own bar begin with a shade over the lowest 13 pixels of the app. */
+const below = (): string => (inGo() ? '12px' : 'env(safe-area-inset-bottom, 0px)');
+
 /** Phones: the two places, and the round button between them for everything new. */
 function TabBar() {
   const place = view.use((v) => v.place);
@@ -59,7 +63,7 @@ function TabBar() {
   const [adding, setAdding] = useState<HTMLElement | null>(null);
   const groups = place.at === 'group' || place.at === 'groups';
   return (
-    <Box component="nav" aria-label={t('places')} sx={{ display: 'flex', alignItems: 'center', bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider', px: 1, pb: 'env(safe-area-inset-bottom, 0px)' }}>
+    <Box component="nav" aria-label={t('places')} sx={{ display: 'flex', alignItems: 'center', bgcolor: 'background.paper', borderTop: 1, borderColor: 'divider', px: 1, pb: below() }}>
       <Tab on={!groups} label={t('myFiles')} icon={groups ? <FolderSharedOutlinedIcon /> : <FolderSharedIcon />} onClick={() => go({ at: 'mine' })} />
       <Fab color="primary" aria-label={t('addFiles')} aria-haspopup={folders ? 'menu' : undefined} onClick={(e) => (folders ? setAdding(e.currentTarget) : pickFiles())} sx={{ width: 52, height: 52, mx: 1, flexShrink: 0, boxShadow: 2, bgcolor: '#84AFF0', color: '#0A121E', '&:hover': { bgcolor: '#98BFF6' } }}>
         <AddIcon />
