@@ -31,6 +31,8 @@ function partsOf(value: string): string[] {
   return parts;
 }
 
+/** Sideways moves. A variable that stands alone may hold both ways, so nobody can turn it here. */
+const MOVES = /(translate(?!\(\s*var\([^()]*\)\s*\))(?:X|3d)?\()\s*([^,()]+(?:\([^()]*\))?)/g;
 /** The other way: 8px is -8px. */
 const back = (length: string): string => (/^-?[\d.]+[a-z%]*$/.test(length) ? (parseFloat(length) === 0 ? length : length.startsWith('-') ? length.slice(1) : `-${length}`) : `calc(-1 * ${length})`);
 
@@ -39,7 +41,7 @@ export function turn(name: string, value: string): [string, string] {
   const [, plain, important] = /^(.*?)(\s*!important)?$/s.exec(value) ?? ['', value, ''];
   const parts = partsOf(plain);
   const order = FOUR_SIDES.test(name) && parts.length === 4 ? [0, 3, 2, 1] : name === 'border-radius' && !plain.includes('/') ? CORNERS[parts.length] : undefined;
-  const said = order ? order.map((i) => parts[i]).join(' ') : name === 'transform' ? plain.replace(/(translate(?:X|3d)?\()\s*([^,()]+(?:\([^()]*\))?)/g, (_all, move: string, length: string) => move + back(length.trim())) : otherSide(plain);
+  const said = order ? order.map((i) => parts[i]).join(' ') : name === 'transform' ? plain.replace(MOVES, (_all, move: string, length: string) => move + back(length.trim())) : otherSide(plain);
   return [otherSide(name), said + (important ?? '')];
 }
 

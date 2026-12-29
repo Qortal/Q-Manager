@@ -24,14 +24,14 @@ export function Choices({ label, groups, icon, text, marked = false }: { label: 
   return (
     <>
       {text ? (
-        <Button {...common} color="inherit" aria-label={`${label}: ${text}`} endIcon={<ExpandMoreIcon />} sx={{ minHeight: 40, px: 1.25, flexShrink: 0, maxWidth: 200, fontWeight: 500, fontSize: 14, color: marked ? 'primary.main' : 'text.secondary', '& .MuiButton-endIcon': { ml: 0.25 } }}>
+        <Button {...common} color="inherit" aria-label={`${label}: ${text}`} endIcon={<ExpandMoreIcon />} sx={{ minHeight: 40, px: 1.25, flexShrink: 0, maxWidth: 260, fontWeight: 500, fontSize: 14, color: marked ? 'primary.main' : 'text.secondary', '& .MuiButton-endIcon': { ml: 0.25 } }}>
           <Typography component="span" noWrap sx={{ fontSize: 'inherit', fontWeight: 'inherit' }}>
             {text}
           </Typography>
         </Button>
       ) : (
         <IconButton {...common} aria-label={label} title={label} sx={{ width: 44, height: 44, color: 'text.secondary' }}>
-          <Badge variant="dot" color="primary" invisible={!marked}>
+          <Badge variant="dot" color="primary" invisible={!marked} anchorOrigin={{ vertical: 'top', horizontal: lineEnd() }}>
             {icon}
           </Badge>
         </IconButton>

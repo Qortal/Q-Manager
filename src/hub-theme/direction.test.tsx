@@ -32,6 +32,9 @@ describe('a page that is written from right to left', () => {
     expect(turned('transform', 'translate3d(calc(1px + 2%), 0, 0)')).toBe('transform: translate3d(calc(-1 * calc(1px + 2%)), 0, 0)');
     expect(turned('transform', 'translateX(0)')).toBe('transform: translateX(0)');
     expect(turned('transform', 'rotate(90deg)')).toBe('transform: rotate(90deg)');
+    expect(turned('transform', 'translate(var(--x), 1px)')).toBe('transform: translate(calc(-1 * var(--x)), 1px)');
+    // MUI's marks keep both ways in one variable. Turned here the rule would be void, and a hidden mark would show.
+    expect(turned('transform', 'scale(0) translate(var(--both))')).toBe('transform: scale(0) translate(var(--both))');
   });
 
   it('leaves alone what isn’t a side', () => {

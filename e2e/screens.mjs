@@ -108,9 +108,12 @@ async function openApp(size, mode, search = SIZES[size].search) {
         const hides = getComputedStyle(el).overflowX !== 'visible';
         if ((hides && (words.right > box.right + 1 || words.left < box.left - 1 || words.bottom > box.bottom + 8)) || (!el.closest('[role=group]') && (words.right > around.right + 1 || words.left < around.left - 1))) half.add(el.textContent.trim().slice(0, 40));
       }
-      return { wide, tiny: [...tiny], half: [...half], cut: cut.map((el) => (el.getAttribute('aria-label') || el.textContent).slice(0, 40)) };
+      // A dot that says "something is chosen here" is always in the page, only without a size.
+      const marks = [...document.querySelectorAll('.MuiBadge-invisible')].filter((el) => el.getBoundingClientRect().width > 0.5).length;
+      return { wide, marks, tiny: [...tiny], half: [...half], cut: cut.map((el) => (el.getAttribute('aria-label') || el.textContent).slice(0, 40)) };
     });
     if (found.wide > 0) fail(`${name}: ${found.wide} px wider than the window`);
+    if (found.marks) fail(`${name}: a mark shows that should be hidden`);
     if (found.tiny.length) fail(`${name}: tiny text: ${found.tiny.join(' | ')}`);
     if (found.half.length) fail(`${name}: words cut off: ${found.half.join(' | ')}`);
     if (found.cut.length) fail(`${name}: outside the window: ${found.cut.join(' | ')}`);
