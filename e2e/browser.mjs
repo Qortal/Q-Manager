@@ -1,9 +1,10 @@
-/** What the checks in a real browser share: a server that answers like Core, a Hub, and a Chromium. */
+/** What the checks in a real browser share: a server that answers like Core, a Hub, and a browser. */
 import { createServer } from 'node:http';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { _electron, chromium } from 'playwright-core';
 import { answerHub, answerNode } from '../src/test/world.ts';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -69,7 +70,7 @@ export async function openHub(page, world, calls = [], more = {}) {
 }
 
 /** The one in CHROMIUM, or the newest headless shell Playwright has installed. */
-export function findChromium() {
+function findChromium() {
   if (process.env.CHROMIUM) return process.env.CHROMIUM;
   const cache = path.join(homedir(), '.cache', 'ms-playwright');
   for (const dir of readdirSync(cache).filter((d) => d.startsWith('chromium_headless_shell')).sort().reverse()) {
@@ -78,4 +79,45 @@ export function findChromium() {
     }
   }
   throw new Error('No Chromium found: set CHROMIUM');
+}
+
+/**
+ * Opens a browser. With the program of an Electron it is the one that Electron brings: Hub 3.0.3 has 32,
+ * whose Chromium is much older. Its windows never show, know no touch and no phone, and each context has a storage of its own.
+ */
+export async function openBrowser(electron, args = []) {
+  if (!electron) return chromium.launch({ executablePath: findChromium(), args: ['--no-sandbox', ...args] });
+  const profile = mkdtempSync(path.join(tmpdir(), 'q-manager-'));
+  const app = await _electron.launch({ executablePath: path.resolve(electron), args: ['--no-sandbox', ...(process.env.DISPLAY ? [] : ['--ozone-platform=wayland']), ...args, path.join(root, 'e2e', 'electron.cjs')], env: { ...process.env, CHECK_PROFILE: profile, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' } });
+  console.log(`Chromium ${await app.evaluate(() => process.versions.chrome)}`);
+  let turn = Promise.resolve();
+  let contexts = 0;
+  const newContext = async ({ viewport }) => {
+    const options = { ...viewport, show: false, useContentSize: true, webPreferences: { partition: `persist:${contexts++}`, backgroundThrottling: false, offscreen: true } };
+    const pages = [];
+    const rules = [];
+    let patience = 30_000;
+    const open = async () => {
+      const [page] = await Promise.all([app.waitForEvent('window'), app.evaluate(({ BrowserWindow }, o) => void new BrowserWindow(o).loadURL('about:blank'), options)]);
+      page.setDefaultTimeout(patience);
+      for (const rule of rules) await page.route(...rule);
+      pages.push(page);
+      return page;
+    };
+    return {
+      setDefaultTimeout: (ms) => (patience = ms),
+      route: async (...rule) => void rules.push(rule),
+      // One after another: a new window doesn't say who wanted it.
+      newPage: () => (turn = turn.catch(() => undefined).then(open)),
+      close: () => Promise.all(pages.filter((page) => !page.isClosed()).map((page) => page.close())),
+    };
+  };
+  return {
+    newContext,
+    newPage: async (o) => (await newContext(o)).newPage(),
+    close: async () => {
+      await app.close();
+      rmSync(profile, { recursive: true, force: true });
+    },
+  };
 }

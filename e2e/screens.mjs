@@ -2,7 +2,7 @@
 /**
  * Clicks through the built app in every size and in Hub's light and dark, and takes the pictures.
  *
- *   npm run build && node e2e/screens.mjs [--sizes tab,phone] [--modes dark] [--out folder]
+ *   npm run build && node e2e/screens.mjs [--sizes tab,phone] [--modes dark] [--electron <program>] [--out folder]
  *
  * It serves dist/ the way Core does (a deep address, Core's rules for what a page may load) and
  * lets nothing else through: a request to any other address fails the check. On every screen it
@@ -13,8 +13,7 @@
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
-import { BASE, findChromium, root, serve } from './browser.mjs';
+import { BASE, openBrowser, root, serve } from './browser.mjs';
 import { smallTargets } from './targets.mjs';
 
 const args = process.argv.slice(2);
@@ -26,7 +25,7 @@ if (!existsSync(path.join(root, 'dist', 'index.html'))) throw new Error('No dist
 const { origin, close: closeServer } = await serve({ root: path.join(root, 'dist') });
 
 // ---- the browser ----------------------------------------------------------------------------------
-const browser = await chromium.launch({ executablePath: findChromium(), args: ['--no-sandbox'] });
+const browser = await openBrowser(option('electron'));
 const axe = readFileSync(path.join(root, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
 
 // Real JPEGs to add: the app's own drawings, photographed.
@@ -62,7 +61,8 @@ let pictures = 0;
 async function openApp(size, mode, search = SIZES[size].search) {
   const { width, height, touch = false, scale = 1 } = SIZES[size];
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, locale: 'en-GB', acceptDownloads: true });
-  context.setDefaultTimeout(5000);
+  // Patient, because the computer may be busy with something else.
+  context.setDefaultTimeout(20_000);
   const where = `${size} ${mode}`;
   const fail = (text) => problems.push(`${where}: ${text}`);
   await context.route((url) => url.origin !== origin && !['blob:', 'data:'].includes(url.protocol), (route) => {

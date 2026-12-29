@@ -3,18 +3,18 @@
  * Coming from 0.2.7, in a real browser: what the old version left on the device and on QDN is put back
  * into an empty browser, then the built app starts at the same address and has to show all of it.
  *
- *   npm run build && node e2e/old-data.mjs [--old <folder with a build of 0.2.7>] [--out folder]
+ *   npm run build && node e2e/old-data.mjs [--old <folder with a build of 0.2.7>] [--electron <program>] [--only C6] [--out folder]
  *
  * With --old that version makes the data itself, looks at it again afterwards, and what it wrote is
- * kept in e2e/old-data.json for the runs without it. Nothing here reaches a node or a Hub.
+ * kept in e2e/old-data.json for the runs without it. With --electron everything runs in the browser of
+ * that Electron, as in an older Hub. Nothing here reaches a node or a Hub.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { chromium } from 'playwright-core';
 import { draw } from '../src/source/madeUp/pictures.ts';
 import { tune } from '../src/source/madeUp/sound.ts';
 import { folder, GARDEN, HARBOUR, keyNo, makeWorld, ME, oldFile, oldList, seal, to64 } from '../src/test/world.ts';
-import { BASE, findChromium, openHub, root, serve } from './browser.mjs';
+import { BASE, openBrowser, openHub, root, serve } from './browser.mjs';
 
 const args = process.argv.slice(2);
 const option = (name) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : '');
@@ -27,13 +27,14 @@ if (!existsSync(path.join(NEW, 'index.html'))) throw new Error('No dist/: run "n
 
 const problems = [];
 const started = Date.now();
-const browser = await chromium.launch({ executablePath: findChromium(), args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
+const browser = await openBrowser(option('electron'), ['--autoplay-policy=no-user-gesture-required']);
 
 /** A browser of its own with an empty storage, a QDN and a Hub. `visit` opens the new app or the old one, on the same storage. */
 async function device(name, world, { width = 1280, height = 800, touch = false, scale = 1 } = {}) {
   const { app, origin, close } = await serve({ root: NEW, world });
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: scale, locale: 'en-GB' });
-  context.setDefaultTimeout(6000);
+  // Patient, because the computer may be busy with something else.
+  context.setDefaultTimeout(20_000);
   const fail = (text) => problems.push(`${name}: ${text}`);
   const calls = [];
   await context.route((url) => url.origin !== origin && !['blob:', 'data:'].includes(url.protocol), (route) => {
@@ -372,6 +373,7 @@ const looks = async (name, size, prefix) => {
   await open(page, 'Everyone at the pier.jpg').click();
   await page.waitForFunction(() => document.querySelector('[role=dialog] main img')?.naturalWidth === 1200);
   await page.getByRole('button', { name: 'Close' }).click();
+  await drawn('Everyone at the pier.jpg');
   await shot('4-group');
   if (a.calls.some((c) => !only[c.action])) a.fail(`asked Hub for ${a.calls.map((c) => c.action).join(', ')}`);
   await a.close();
