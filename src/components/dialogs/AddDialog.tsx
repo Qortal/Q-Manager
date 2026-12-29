@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Box, Button, ButtonBase, FormControl, FormControlLabel, IconButton, InputLabel, MenuItem, Select, Switch, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import CloseIcon from '@mui/icons-material/Close';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
@@ -41,7 +42,7 @@ function SmallPicture({ planned }: { planned: Planned }) {
   const entry: FileEntry = { service: '', owner: '', id: '', name: planned.name, type, size: 0, at: 0, access: 'public', folder: null };
   return (
     <Box aria-hidden sx={{ width: 40, height: 40, flexShrink: 0, borderRadius: 1, overflow: 'hidden', display: 'grid', placeItems: 'center', bgcolor: 'action.hover' }}>
-      {url ? <Box component="img" src={url} alt="" onError={() => setUrl('')} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <KindIcon file={entry} size={22} />}
+      {url ? <Box component="img" src={url} alt="" loading="lazy" decoding="async" onError={() => setUrl('')} sx={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <KindIcon file={entry} size={22} />}
     </Box>
   );
 }
@@ -87,6 +88,9 @@ function Option({ on, icon, title, body, onPick }: { on: boolean; icon: React.Re
 }
 
 const NOTHING: Listing = { files: [], folders: [], unread: [] };
+/** Of many files only the first show, so that the choice below them stays in sight. */
+const MANY = 8;
+const FIRST = 5;
 
 /** What is about to be published: under which names, for whom, and what it costs. Nothing is paid before the button. */
 export function AddDialog({ files }: { files: File[] }) {
@@ -104,11 +108,13 @@ export function AddDialog({ files }: { files: File[] }) {
   const [forWhom, setForWhom] = useState<Access>('private');
   const [chosen, setChosen] = useState('');
   const [cleanPhotos, setCleanPhotos] = useState(true);
+  const [all, setAll] = useState(false);
 
   // The names may arrive after the window has opened.
   const owner = chosen || (account?.names[0] ?? '');
   const near = [...list.files, ...onTheWay.map((i) => i.entry).filter((f) => f.group === groupId)];
   const planned = planFiles(files, near.filter((f) => f.folder === folder).map((f) => f.name));
+  const short = !all && planned.length > MANY;
   const good = ready(planned);
   const n = good.length;
   const traces = (what: ReturnType<typeof tracesOf>) => good.filter((p) => tracesOf(p.name, p.file.type) === what);
@@ -167,18 +173,25 @@ export function AddDialog({ files }: { files: File[] }) {
             </Button>
           </Box>
           <Box component="ul" aria-label={t('addTitle', { n: files.length })} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-            {planned.map((p, i) => (
-              <FileLine
-                key={`${i} ${p.file.name}`}
-                planned={p}
-                onRemove={() => {
-                  const rest = files.filter((_, k) => k !== i);
-                  if (rest.length) show({ is: 'add', files: rest });
-                  else closeDialog();
-                }}
-              />
-            ))}
+            {planned.map((p, i) =>
+              short && i >= FIRST && !p.problem ? null : (
+                <FileLine
+                  key={`${i} ${p.file.name}`}
+                  planned={p}
+                  onRemove={() => {
+                    const rest = files.filter((_, k) => k !== i);
+                    if (rest.length) show({ is: 'add', files: rest });
+                    else closeDialog();
+                  }}
+                />
+              ),
+            )}
           </Box>
+          {short ? (
+            <Button size="small" startIcon={<ExpandMoreIcon />} onClick={() => setAll(true)} sx={{ minHeight: 44 }}>
+              {t('allFiles', { n: planned.length })}
+            </Button>
+          ) : null}
         </Box>
 
         <Box>

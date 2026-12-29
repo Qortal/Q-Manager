@@ -146,6 +146,7 @@ export const en = {
   bothStay: 'There is already a “{name}” here. Both stay, this one is called “{free}”.',
   removeFromList: 'Leave out {name}',
   addMore: 'Add more',
+  allFiles: 'Show all {n} files',
   photoData: { one: 'Take place, time and camera out of {n} photo', other: 'Take place, time and camera out of {n} photos' },
   photoDataOff: 'The photos keep where and when they were taken. Everybody who can open them can read it.',
   photoDataKept: { one: '{names} can say where and when it was taken. That can’t be taken out of this kind of file here.', other: '{n} files can say where and when they were taken: {names}. That can’t be taken out of this kind of file here.' },

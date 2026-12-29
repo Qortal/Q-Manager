@@ -97,6 +97,17 @@ describe('adding files on QDN', () => {
     const dialog = await add(user, Array.from({ length: 30 }, (_, i) => new File([LONG], `${i}.txt`)));
     expect(within(dialog).getByText('Costs 0.31 QORT')).toBeVisible();
     expect(within(dialog).getByText(/Hub asks you 2 times, for up to 25 at once/)).toBeVisible();
+    // Of so many only the first show, and the choice below them stays in sight.
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(5);
+    await user.click(within(dialog).getByRole('button', { name: 'Show all 30 files' }));
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(30);
+  });
+
+  it('of many files those that can’t be published always show', async () => {
+    const { user } = await open({});
+    const dialog = await add(user, Array.from({ length: 12 }, (_, i) => new File([i === 9 ? '' : LONG], `${i}.txt`)));
+    expect(within(dialog).getAllByRole('listitem').map((li) => li.textContent)).toEqual([...[0, 1, 2, 3, 4].map((i) => expect.stringContaining(`${i}.txt`)), expect.stringContaining('9.txtThis file is empty')]);
+    expect(within(dialog).getByRole('button', { name: 'Publish 11 files' })).toBeEnabled();
   });
 });
 
