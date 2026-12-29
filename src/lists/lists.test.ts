@@ -78,6 +78,20 @@ describe('deleted folders', () => {
     const circle = settle(notesOf([note('x', { folder: 'a' })], [folder('a', '', { parent: 'b', gone: true }), folder('b', '', { parent: 'a', gone: true })]));
     expect(one(circle).folder).toBeNull();
   });
+
+  it('the same one of a circle stands at the top on every device', () => {
+    const circle = [folder('a', 'A', { parent: 'b' }), folder('b', 'B', { parent: 'c' }), folder('c', 'C', { parent: 'a' }), folder('d', 'D', { parent: 'c' })];
+    for (const order of [circle, [...circle].reverse(), [circle[2], circle[3], circle[0], circle[1]]]) expect(names(settle(notesOf([], order)))).toEqual(['A in nothing', 'B in c', 'C in a', 'D in c']);
+  });
+
+  it('a thousand in each other hold nobody up', () => {
+    const chain = (n: number, gone: boolean) => Array.from({ length: n }, (_, i) => folder(`f${gone}${i}`, 'Deep', { parent: i + 1 < n ? `f${gone}${i + 1}` : null, ...(gone ? { gone } : {}) }));
+    const files = Array.from({ length: 8000 }, (_, i) => note(`q${i}`, { folder: `ftrue${i % 2000}` }));
+    const from = performance.now();
+    const all = settle(notesOf(files, [...chain(2000, true), ...chain(3000, false)]));
+    expect(performance.now() - from).toBeLessThan(300);
+    expect([...all.files.values()].every((f) => f.folder === null)).toBe(true);
+  });
 });
 
 describe('a list of files with changes that wait', () => {
@@ -134,6 +148,23 @@ describe('a list on QDN', () => {
     for (const bytes of ['', 'x', '[]', '{"files":[]}', '{"v":0,"files":[],"folders":[]}']) expect(await unpack(new TextEncoder().encode(bytes), MINE)).toBeNull();
     const packed = await pack(writeNotes(full, MINE, 1));
     expect(await unpack(packed.slice(0, 60), MINE)).toBeNull();
+  });
+
+  it('keeps what a later version wrote into the list itself, and one in another form isn’t read', async () => {
+    const later = { v: 1, at: 5, files: [], folders: [], tags: ['red'] };
+    const read = readNotes(later, MINE) as Notes;
+    expect(JSON.parse(writeNotes(join(notesOf([], [folder('f_1', 'Trips')]), read), MINE, 6))).toMatchObject({ v: 1, at: 6, tags: ['red'], folders: [{ id: 'f_1' }] });
+    expect(readNotes({ ...later, v: 2 }, MINE)).toBeNull();
+  });
+
+  it('of one’s own is read whole, one of somebody else only when it isn’t too large', async () => {
+    const many = Array.from({ length: 21_000 }, (_, i) => ({ service: 'FILE', id: `q${i}`, changed: 1 }));
+    expect(readNotes({ v: 1, files: many, folders: [] }, GROUP)?.files.size).toBe(21_000);
+    expect(readNotes({ v: 1, files: many, folders: [] }, GROUP, true)).toBeNull();
+    // A few letters on QDN can be a hundred million here.
+    const small = await pack(`{"v":1,"files":[],"folders":[],"x":"${' '.repeat(30_000_000)}"}`);
+    expect(small.length).toBeLessThan(40_000);
+    expect(await unpack(small, GROUP, true)).toBeNull();
   });
 
   it('of a group speaks only for whoever published it', () => {

@@ -43,6 +43,8 @@ export interface Notes {
   /** by keyOf() */
   files: ReadonlyMap<string, FileNote>;
   folders: ReadonlyMap<string, FolderNote>;
+  /** what a later version wrote into the list itself */
+  more?: Record<string, unknown>;
 }
 
 export const NO_NOTES: Notes = { files: new Map(), folders: new Map() };
@@ -59,6 +61,9 @@ const said = (value: unknown): boolean => value !== undefined && value !== '' &&
 /** What a later version wrote stays, also when this one changes the rest. */
 const kept = <T extends { more?: Record<string, unknown> }>(first: T, second: T): T => (second.more ? { ...first, more: { ...second.more, ...first.more } } : first);
 
+/** A folder from the time when a group was private stays one, also when it gets another name later. */
+const keptFolder = (first: FolderNote, second: FolderNote): FolderNote => kept(second.sealed && !first.sealed ? { ...first, sealed: second.sealed } : first, second);
+
 /** `first` counts. What it doesn't say comes from `second`. */
 export const fill = (first: FileNote, second: FileNote): FileNote => kept({ ...second, more: undefined, ...Object.fromEntries(Object.entries(first).filter(([, value]) => said(value))), changed: first.changed }, second);
 
@@ -73,17 +78,19 @@ export function noteFor({ files }: Notes, file: { service: string; owner: string
 export function join(...all: readonly Notes[]): Notes {
   const files = new Map<string, FileNote>();
   const folders = new Map<string, FolderNote>();
+  let more: Notes['more'];
   for (const notes of all) {
+    if (notes.more) more = { ...notes.more, ...more };
     for (const [key, note] of notes.files) {
       const there = files.get(key);
       files.set(key, !there ? note : note.changed > there.changed ? fill(note, there) : fill(there, note));
     }
     for (const [id, note] of notes.folders) {
       const there = folders.get(id);
-      folders.set(id, !there ? note : note.changed > there.changed ? kept(note, there) : kept(there, note));
+      folders.set(id, !there ? note : note.changed > there.changed ? keptFolder(note, there) : keptFolder(there, note));
     }
   }
-  return { files, folders };
+  return { files, folders, ...(more ? { more } : {}) };
 }
 
 /** What `here` says and `there` doesn't, or not any more. */
@@ -94,28 +101,40 @@ export const without = (here: Notes, there: Notes): Notes => ({
 
 /**
  * Takes deleted folders out: what lies in one shows in the next one above that is still there. Two
- * devices can move two folders into each other; one of them then comes back to the top, so that
- * nothing is hidden in the circle.
+ * devices can move two folders into each other; one of them then comes back to the top, the same one
+ * everywhere, so that nothing is hidden in the circle. No folder is walked through twice, so that a list
+ * of somebody else can't hold one up with a thousand of them in each other.
  */
 export function settle({ files, folders }: Notes): Notes {
-  const alive = new Map<string, FolderNote>();
+  const ends = new Map<string, string | null>();
   const living = (id: string | null): string | null => {
     const passed = new Set<string>();
     let at = id;
-    for (let folder = at ? folders.get(at) : undefined; folder?.gone && at && !passed.has(at); folder = at ? folders.get(at) : undefined) {
+    while (at && folders.get(at)?.gone && !ends.has(at) && !passed.has(at)) {
       passed.add(at);
-      at = folder.parent;
+      at = folders.get(at)?.parent ?? null;
     }
-    return at && passed.has(at) ? null : at;
+    const end = !at || passed.has(at) ? null : ends.has(at) ? (ends.get(at) ?? null) : at;
+    passed.forEach((folder) => ends.set(folder, end));
+    return end;
   };
+  const alive = new Map<string, FolderNote>();
   for (const [id, folder] of folders) if (!folder.gone) alive.set(id, { ...folder, parent: living(folder.parent) });
-  for (const [id, folder] of alive) {
-    const passed = new Set([id]);
-    for (let at = folder.parent; at; at = alive.get(at)?.parent ?? null) {
-      if (at === id) alive.set(id, { ...folder, parent: null });
-      if (passed.has(at)) break;
-      passed.add(at);
+
+  /** those that lead to the top */
+  const fine = new Set<string>();
+  for (const id of alive.keys()) {
+    const way = new Set<string>();
+    let at: string | null = id;
+    while (at && alive.has(at) && !fine.has(at) && !way.has(at)) {
+      way.add(at);
+      at = alive.get(at)?.parent ?? null;
     }
+    if (at && way.has(at)) {
+      const [first] = [...way].slice([...way].indexOf(at)).sort();
+      alive.set(first, { ...(alive.get(first) as FolderNote), parent: null });
+    }
+    way.forEach((folder) => fine.add(folder));
   }
   return { files: new Map([...files].map(([key, note]) => [key, note.folder ? { ...note, folder: living(note.folder) } : note])), folders: alive };
 }
@@ -124,7 +143,7 @@ export function settle({ files, folders }: Notes): Notes {
 export function noteOf(file: FileEntry): FileNote {
   const { service, owner, id, name, type, size, folder, at, group, seal } = file;
   // Of a newer version only that is new: a name or a move from another device isn't undone.
-  if (file.before) return { service, owner, id, name: file.openName ? name : '', type: file.openName ? type : '', size, at, ...(group === undefined ? {} : { group }), changed: file.changed ?? at };
+  if (file.before) return { service, owner, id, name: file.openName ? name : '', type: file.openName ? type : '', size, at, ...(group === undefined ? {} : { group }), ...(seal?.for === 'group' ? { sealed: seal.for } : {}), changed: file.changed ?? at };
   const note: FileNote = { service, owner, id, name, type, size, folder, at, changed: file.changed ?? at };
   if (group !== undefined) note.group = group;
   if (seal) {
@@ -135,6 +154,9 @@ export function noteOf(file: FileEntry): FileNote {
   }
   return note;
 }
+
+/** A folder as it shows. */
+export const folderOf = ({ id, name, parent, owner, sealed, changed }: FolderNote): Folder => ({ id, name, parent, changed, ...(owner ? { owner } : {}), ...(sealed ? { sealed } : {}) });
 
 /** A list of files as it looks with these notes. Only those that are newer than what it shows count. */
 export function withNotes(list: Listing, notes: Notes): Listing {
@@ -168,6 +190,6 @@ export function withNotes(list: Listing, notes: Notes): Listing {
       if (changed.at) delete next.small;
       return next;
     }),
-    folders: [...all.values()].map(({ id, name, parent, owner, changed }) => ({ id, name, parent, ...(owner ? { owner } : {}), changed })),
+    folders: [...all.values()].map(folderOf),
   };
 }

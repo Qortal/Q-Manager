@@ -62,6 +62,8 @@ export interface Folder {
   parent: string | null;
   /** In a group: the member who made it, and everybody sees it. Without one, only oneself does. */
   owner?: string;
+  /** from the time when the group was private: its name never goes into a list that lies open */
+  sealed?: 'group';
   changed?: number;
 }
 
