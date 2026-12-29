@@ -112,7 +112,7 @@ describe('adding files on QDN', () => {
 });
 
 describe('folders and names on QDN', () => {
-  it('go into the list with one tap, and are there on another device', async () => {
+  it('F18 F19: go into the list with one tap, and are there on another device', async () => {
     const { user, world, sent } = await open({ things: old });
     await user.click(screen.getByRole('button', { name: 'New folder' }));
     await user.type(within(await screen.findByRole('dialog')).getByRole('textbox'), 'Journeys');
@@ -136,6 +136,16 @@ describe('folders and names on QDN', () => {
     await openAgain(next.world, 'elsewhere');
     expect(await inFolder('Journeys')).toBeVisible();
     expect(file('Glacier.txt')).toBeVisible();
+  });
+
+  it('F25: looking at a private file changes nothing that would have to be saved', async () => {
+    const { user } = await open({ things: old });
+    await user.click(screen.getByRole('button', { name: 'Open Private file' }));
+    expect(await screen.findByText(/The plan/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await dialogGone();
+    expect(library.get().changes).toEqual({});
+    expect(screen.queryByText(/only on this device/)).toBeNull();
   });
 
   it('in a group show for every member', async () => {
