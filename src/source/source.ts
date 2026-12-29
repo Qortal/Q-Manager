@@ -116,8 +116,8 @@ export interface Source {
   isPublished(file: FileEntry): Promise<boolean>;
   /** Publishes only the lists, each for the price of a file. */
   saveLists(lists: ToSave[]): Promise<void>;
-  /** What this list on QDN says, as far as it was read or saved. */
-  saved(list: ListId): Notes;
+  /** What this list says on QDN, read or saved here. undefined: nobody knows (yet, or any more). */
+  saved(list: ListId): Notes | undefined;
   /**
    * Puts one byte in the place of each file, under the name that published it: the way QDN deletes.
    * Tells about every file, and needs one approval for each portion, as `publish` does.
@@ -126,6 +126,9 @@ export interface Source {
   /** Whether the newest thing in the place of a file is that byte, also while it waits for a block. */
   isDeleted(file: FileEntry): Promise<boolean>;
 }
+
+/** After this long every node knows of a list that was saved, so no other device can undo it unawares any more. */
+export const SURE_MS = 60 * 60_000;
 
 /** Core lets an account have this many publishes waiting for a block, and Hub asks for so many at once. */
 export const AT_ONCE = 25;

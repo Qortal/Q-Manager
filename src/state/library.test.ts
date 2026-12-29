@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { device } from '../device/device';
+import { NO_NOTES } from '../lists/notes';
 import { setSource, theSource } from '../source/current';
 import { madeUpSource } from '../source/madeUp';
 import { Problem, type Source, type ToSave } from '../source/source';
-import { countChanges, createFolder, deleteFolder, dropFile, library, loadAccount, loadGroup, loadMine, moveItems, renameFile, renameFolder, saveLists, type Place } from './library';
+import { countChanges, createFolder, deleteFolder, dropFile, library, loadAccount, loadGroup, loadMine, moveItems, pinFile, renameFile, renameFolder, saveLists, type Place } from './library';
 
 const MINE: Place = { at: 'mine' };
 const made = (change: Partial<Source> = {}) => setSource({ ...madeUpSource({ pause: 0 }), ...change });
@@ -26,7 +27,7 @@ const folder = (name: string) => {
 /** How many changes wait in each list. */
 const waiting = () => Object.fromEntries(Object.entries(library.get().changes).map(([key, c]) => [key, countChanges({ [key]: c })]));
 /** What is on the device, and what a person sees after a new start. */
-const kept = () => device().get<Record<string, { files: object[]; folders: object[] }>>(`changes ${library.get().account?.address}`);
+const kept = () => device().get<Record<string, { files: object[]; folders: object[]; recent?: { files: object[]; folders: object[]; at: number } }>>(`changes ${library.get().account?.address}`);
 const startAgain = async () => {
   library.reset();
   await Promise.all([loadAccount(), loadMine()]);
@@ -36,6 +37,8 @@ beforeEach(async () => {
   made();
   await Promise.all([loadAccount(), loadMine()]);
 });
+
+afterEach(() => void vi.useRealTimers());
 
 describe('deleting', () => {
   it('F14: only the folder goes, what lies in it moves up and stays', () => {
@@ -132,7 +135,58 @@ describe('names and folders', () => {
     expect(file('Books.md')).toBeTruthy();
     expect(waiting()).toEqual({ mine: 2 });
     await saveLists();
+    expect(await kept()).toMatchObject({ mine: { files: [], folders: [], recent: { files: [{ name: 'Books.md' }], folders: [{ name: 'Sailing' }] } } });
+  });
+
+  it('that a device undid which saved at the same moment wait again, also after a new start', async () => {
+    createFolder(MINE, 'Sailing', null);
+    await saveLists();
+    expect(waiting()).toEqual({});
+    const real = theSource();
+    // The list the other device wrote says nothing about it.
+    const undone: Partial<Source> = { account: real.account, mine: async () => ({ ...(await real.mine()), folders: [] }), saved: () => NO_NOTES };
+    made(undone);
+    await loadMine();
+    expect(waiting()).toEqual({ mine: 1 });
+    expect(folder('Sailing')).toBeTruthy();
+
+    // The same, when the app was closed in between.
+    made(real);
+    await saveLists();
+    await expect.poll(async () => (await kept())?.mine.folders).toEqual([]);
+    made({ ...undone, saved: () => undefined });
+    await startAgain();
+    // As long as nobody knows what the list says, nothing waits.
+    expect(waiting()).toEqual({});
+    made(undone);
+    await loadMine();
+    expect(waiting()).toEqual({ mine: 1 });
+    expect(folder('Sailing')).toBeTruthy();
+  });
+
+  it('say only what is new, not what was saved a moment before', async () => {
+    renameFile(file('Garden plan.pdf'), 'Garden 2027.pdf');
+    await saveLists();
+    pinFile(file('Garden 2027.pdf'), true);
+    await loadMine();
+    // Another device may have renamed it since: that isn't undone.
+    expect([...library.get().changes.mine.notes.files.values()]).toMatchObject([{ name: '', pinned: true }]);
+    expect(library.get().recent.mine.notes.files.size).toBe(1);
+    expect(file('Garden 2027.pdf').pinned).toBe(true);
+  });
+
+  it('are forgotten here an hour after they were saved, if they are still on QDN then', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    createFolder(MINE, 'Sailing', null);
+    await saveLists();
+    vi.setSystemTime(Date.now() + 59 * 60_000);
+    await loadMine();
+    expect(await kept()).toMatchObject({ mine: { recent: { folders: [{ name: 'Sailing' }] } } });
+    vi.setSystemTime(Date.now() + 2 * 60_000);
+    await loadMine();
     expect(await kept()).toBeUndefined();
+    expect(library.get()).toMatchObject({ changes: {}, recent: {} });
+    expect(folder('Sailing')).toBeTruthy();
   });
 
   it('a file’s key stays out of what lies on the device', async () => {

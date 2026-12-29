@@ -1,6 +1,9 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { device, memoryDevice, setDevice } from './device/device';
+import { MY_LIST } from './files/types';
+import { pack, writeNotes } from './lists/format';
+import { notesOf } from './lists/notes';
 import { library } from './state/library';
 import { queue } from './state/queue';
 import { clearToasts } from './state/toasts';
@@ -136,6 +139,28 @@ describe('folders and names on QDN', () => {
     await openAgain(next.world, 'elsewhere');
     expect(await inFolder('Journeys')).toBeVisible();
     expect(file('Glacier.txt')).toBeVisible();
+  });
+
+  it('wait again when another device has saved at the same moment and didn’t know of them', async () => {
+    const { user, world } = await open({ things: old });
+    const before = [...world.things];
+    await user.click(screen.getByRole('button', { name: 'New folder' }));
+    await user.type(within(await screen.findByRole('dialog')).getByRole('textbox'), 'Journeys');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    await dialogGone();
+    await user.click(screen.getByRole('button', { name: 'Save for 0.01 QORT' }));
+    expect(await screen.findByText('Your list is saved to QDN')).toBeVisible();
+
+    const theirs = await pack(writeNotes(notesOf([], [{ id: 'f_norway', name: 'Norway', parent: null, changed: 5 }]), MY_LIST, 1));
+    const next = await openAgain({ ...world, things: [...before, { service: 'DOCUMENT_PRIVATE', owner: 'Mara Lind', id: LIST, data: seal.forMe(theirs), at: Date.now() + 5000 }] }, 'here');
+    expect(await inFolder('Norway')).toBeVisible();
+    expect(await inFolder('Journeys')).toBeVisible();
+    expect(screen.getByText('1 change is only on this device')).toBeVisible();
+    await next.user.click(screen.getByRole('button', { name: 'Save for 0.01 QORT' }));
+    expect(await screen.findByText('Your list is saved to QDN')).toBeVisible();
+    await openAgain(next.world, 'elsewhere');
+    expect(await inFolder('Norway')).toBeVisible();
+    expect(await inFolder('Journeys')).toBeVisible();
   });
 
   it('F25: looking at a private file changes nothing that would have to be saved', async () => {

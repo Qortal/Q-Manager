@@ -334,8 +334,8 @@ describe('the list on QDN', () => {
     expect(ends(items, await send(source, items))).toEqual(['done']);
     expect(sent()[0]).toHaveLength(1);
     expect(listed(world)).toEqual([kept]);
-    // Its name waits on the device, and stands sealed next to the file as well.
-    expect(source.saved(MY_LIST)).toEqual(NO_NOTES);
+    // Its name waits on the device, and stands sealed next to the file as well. What the list says, nobody knows.
+    expect(source.saved(MY_LIST)).toBeUndefined();
   });
 
   it('isn’t looked for when the node doesn’t answer, and nothing is saved over it', async () => {
@@ -366,7 +366,37 @@ describe('the list on QDN', () => {
     await save(source, notesOf([], [norway]));
     expect(listed(world).map((x) => x.owner).sort()).toEqual(['Mara Fotos', MARA]);
     copy.status = 'READY';
-    expect((await qdnSource().mine()).folders.map((f) => f.name)).toEqual(['Norway', 'Trips']);
+    expect((await qdnSource().mine()).folders.map((f) => f.name).sort()).toEqual(['Norway', 'Trips']);
+  });
+
+  it('says what the newest one says, also when a device wrote it that didn’t know the one before', async () => {
+    const { world } = standIn();
+    const source = qdnSource();
+    expect(source.saved(MY_LIST)).toBeUndefined();
+    await source.mine();
+    expect(source.saved(MY_LIST)).toEqual(NO_NOTES);
+    await save(source, notesOf([], [trips]));
+    expect([...(source.saved(MY_LIST)?.folders.keys() ?? [])]).toEqual(['f_trips']);
+    world.things = [{ ...(await published(notesOf([], [norway]), MARA)), at: Date.now() + 5000 }];
+    expect((await source.mine()).folders.map((f) => f.name)).toEqual(['Norway']);
+    expect([...(source.saved(MY_LIST)?.folders.keys() ?? [])]).toEqual(['f_norway']);
+  });
+
+  it('believes for an hour that what was saved here will show, then only the node', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { world } = standIn({ things: [{ ...(await published(notesOf([], [trips]), MARA)), at: Date.now() - 5000 }] });
+    const before = [...world.things];
+    const source = qdnSource();
+    await source.mine();
+    await save(source, notesOf([], [norway]));
+    // The node never got it.
+    world.things = before;
+    expect((await source.mine()).folders.map((f) => f.name).sort()).toEqual(['Norway', 'Trips']);
+    expect(source.saved(MY_LIST)?.folders.size).toBe(2);
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+    expect(source.saved(MY_LIST)).toBeUndefined();
+    expect((await source.mine()).folders.map((f) => f.name)).toEqual(['Trips']);
+    expect(source.saved(MY_LIST)?.folders.size).toBe(1);
   });
 
   it('keeps what a later version wrote into it', async () => {
@@ -385,7 +415,7 @@ describe('the list on QDN', () => {
     expect(sent()).toHaveLength(1);
     world.ends = 'declined';
     await expect(save(source, notesOf([], [norway]))).rejects.toMatchObject({ reason: 'declined' });
-    expect(source.saved(MY_LIST).folders.size).toBe(1);
+    expect(source.saved(MY_LIST)?.folders.size).toBe(1);
   });
 
   it('C1: the first one takes along everything 0.2.7 had only on this device', async () => {
@@ -513,7 +543,7 @@ describe('deleting', () => {
     await source.saveLists([{ ...MY_LIST, notes: NO_NOTES }]);
     expect(sent()).toHaveLength(2);
     // What was said about it on this device waits for nothing.
-    expect(source.saved(MY_LIST).files.get(keyOf(items[0].entry))?.changed).toBe(Infinity);
+    expect(source.saved(MY_LIST)?.files.get(keyOf(items[0].entry))?.changed).toBe(Infinity);
     await source.saveLists([{ ...MY_LIST, notes: notesOf([], [trips]) }]);
     expect(sent()).toHaveLength(3);
     const list = await unpack(from64((JSON.parse(textOf(unseal(bytes(listed(world)[0])))) as { data: string }).data), MY_LIST);
