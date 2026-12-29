@@ -4,6 +4,7 @@
  * the WorkerMessageHandler, pdf.js never creates a Worker or fetches pdf.worker.mjs, which
  * Hub fails to load. ~1.8 MB: only ever reached through import().
  */
+import './older';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { WorkerMessageHandler } from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 
