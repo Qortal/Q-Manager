@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Box, Button, IconButton, Skeleton, Typography } from '@mui/material';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
@@ -8,11 +8,14 @@ import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
+import { formatQort } from '../files/format';
 import { isFiltered } from '../files/order';
 import { keyOf, type Folder, type Note } from '../files/types';
 import { useNarrowLayout } from '../hub/frame';
-import { canWrite } from '../state/actions';
-import { library, load, loadAccount, shelfOf, type Shelf } from '../state/library';
+import { costOf } from '../source/source';
+import { canDelete, saveToQdn } from '../state/actions';
+import { canAddTo, library, load, loadAccount, shelfOf, type Shelf } from '../state/library';
+import { queue } from '../state/queue';
 import { remember, wasSeen } from '../state/seen';
 import { useShown, type Shown } from '../state/shown';
 import { chooseAll, clearFilter, clearSelection, enter, show, view } from '../state/view';
@@ -52,13 +55,59 @@ const Retry = ({ onClick }: { onClick: () => void }) => (
   </Button>
 );
 
-const NOTE_TEXT: Record<Note, TextKey> = { someFiles: 'noteSomeFiles', savedFolders: 'noteSavedFolders', noFolders: 'noteNoFolders' };
+const NOTE_TEXT: Record<Note, TextKey> = { someFiles: 'noteSomeFiles', savedFolders: 'noteSavedFolders', noFolders: 'noteNoFolders', onlyHere: 'noteOnlyHere' };
+
+/** Said until it is closed, and then never again on this device. */
+function Hint({ note, action }: { note: Note; action?: ReactNode }) {
+  const [hidden, setHidden] = useState(() => wasSeen(note));
+  if (hidden) return null;
+  return (
+    <Alert
+      severity="info"
+      sx={{ mt: 1.5, alignItems: 'center', '& .MuiAlert-message': { flex: 1 } }}
+      action={
+        <IconButton
+          color="inherit"
+          aria-label={t('close')}
+          onClick={() => {
+            remember(note);
+            setHidden(true);
+          }}
+          sx={{ width: 44, height: 44 }}
+        >
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      }
+    >
+      {t(NOTE_TEXT[note])}
+      {action}
+    </Alert>
+  );
+}
+
+/** Folders of 0.2.7 that lie on no other device: one tap brings them to QDN. They also go along with the next file. */
+function OldFolders() {
+  const saving = library.use((s) => s.saving);
+  const sending = queue.use((q) => q.running);
+  return (
+    <Hint
+      note="onlyHere"
+      action={
+        <Box sx={{ mt: 0.5 }}>
+          <Button variant="outlined" color="inherit" disabled={saving || sending} onClick={() => void saveToQdn(true)} sx={{ minHeight: 44 }}>
+            {t('saveList', { qort: formatQort(costOf(1)) })}
+          </Button>
+        </Box>
+      }
+    />
+  );
+}
 
 /** What is missing in the list below. What can be read again has a button for it, the rest is said once. */
 function Notes({ shelf, again }: { shelf: Shelf; again: () => void }) {
-  const [hidden, setHidden] = useState(() => wasSeen('noFolders'));
   const { unread = [], notes = [] } = shelf.list ?? {};
-  const missing = [shelf.failed ? t('notFresh') : '', unread.length ? t('notReadSome', { n: unread.length, names: unread.join(', ') }) : '', ...notes.filter((n) => n !== 'noFolders').map((n) => t(NOTE_TEXT[n]))].filter(Boolean);
+  const said = (['someFiles', 'savedFolders'] as const).filter((n) => notes.includes(n)).map((n) => t(NOTE_TEXT[n]));
+  const missing = [shelf.failed ? t('notFresh') : '', unread.length ? t('notReadSome', { n: unread.length, names: unread.join(', ') }) : '', ...said].filter(Boolean);
   return (
     <>
       {missing.length ? (
@@ -66,27 +115,8 @@ function Notes({ shelf, again }: { shelf: Shelf; again: () => void }) {
           {missing.join(' ')}
         </Alert>
       ) : null}
-      {notes.includes('noFolders') && !hidden ? (
-        <Alert
-          severity="info"
-          sx={{ mt: 1.5, alignItems: 'center' }}
-          action={
-            <IconButton
-              color="inherit"
-              aria-label={t('close')}
-              onClick={() => {
-                remember('noFolders');
-                setHidden(true);
-              }}
-              sx={{ width: 44, height: 44 }}
-            >
-              <CloseIcon fontSize="small" />
-            </IconButton>
-          }
-        >
-          {t(NOTE_TEXT.noFolders)}
-        </Alert>
-      ) : null}
+      {notes.includes('noFolders') ? <Hint note="noFolders" /> : null}
+      {notes.includes('onlyHere') ? <OldFolders /> : null}
     </>
   );
 }
@@ -95,6 +125,7 @@ function Files({ shown, folders }: { shown: Shown; folders: readonly Folder[] })
   const { place, folder, filter } = view.use((v) => v);
   const shelf = library.use((s) => shelfOf(s, place));
   const account = library.use((s) => s.account);
+  const adding = library.use((s) => canAddTo(s, place));
   const narrow = useNarrowLayout();
   const again = () => {
     if (!library.get().account) void loadAccount();
@@ -127,7 +158,7 @@ function Files({ shown, folders }: { shown: Shown; folders: readonly Folder[] })
           title={t(folder ? 'emptyFolder' : place.at === 'group' ? 'emptyGroup' : 'emptyMine')}
           body={folder ? undefined : t(place.at === 'group' ? 'emptyGroupBody' : 'emptyMineBody')}
           action={
-            canWrite() ? (
+            adding ? (
               <Button variant="contained" onClick={pickFiles}>
                 {t('addFiles')}
               </Button>
@@ -162,11 +193,12 @@ function useKeys(shown: Shown): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const { dialog, open, selected } = view.get();
+      const chosen = shown.files.filter((f) => selected.has(keyOf(f)));
       const typing = e.target instanceof HTMLElement && !!e.target.closest('input:not([type=checkbox]), textarea, [contenteditable], [role=menu], [role=dialog]');
       if (dialog || open || typing) return;
       if (e.key === 'Escape' && selected.size) clearSelection();
       else if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && shown.order.length) chooseAll(shown.order);
-      else if (e.key === 'Delete' && selected.size && canWrite()) show({ is: 'delete', files: shown.files.filter((f) => selected.has(keyOf(f))) });
+      else if (e.key === 'Delete' && chosen.some(canDelete)) show({ is: 'delete', files: chosen });
       else return;
       e.preventDefault();
     };
@@ -204,7 +236,7 @@ export function Frame() {
         <Header shown={shown} folders={folders} />
         <Box component="main" sx={{ flex: 1, px: { xs: 0.5, sm: 1, md: 2 }, pb: 'calc(var(--qm-bar, 0px) + 24px)', maxWidth: PAGE_WIDTH, width: '100%' }}>
           {place.at === 'groups' ? <Groups /> : <Files shown={shown} folders={folders} />}
-          {narrow && note ? <Typography sx={{ pt: 3, px: 2, textAlign: 'center', fontSize: 13, color: 'text.secondary' }}>{note.short}</Typography> : null}
+          {narrow ? <Typography sx={{ pt: 3, px: 2, textAlign: 'center', fontSize: 13, color: 'text.secondary' }}>{note.short}</Typography> : null}
         </Box>
       </Box>
       <BottomBars />

@@ -1,4 +1,5 @@
-import { show, view } from '../state/view';
+import { canAddTo, library } from '../state/library';
+import { go, show, view } from '../state/view';
 
 let input: HTMLInputElement | null = null;
 
@@ -14,10 +15,10 @@ export function pickFiles(): void {
   input.click();
 }
 
-/** Files from the disk or dropped on the window go to the place that is open. */
+/** Files from the disk or dropped on the window go to the place that is open, or to one's own files where nothing can be added. */
 export function addFiles(files: readonly File[]): void {
   if (!files.length) return;
   const { place, dialog } = view.get();
-  if (place.at === 'otherApps' || place.at === 'groups') view.set({ place: { at: 'mine' }, folder: null });
+  if (!canAddTo(library.get(), place)) go({ at: 'mine' });
   show({ is: 'add', files: dialog?.is === 'add' ? [...dialog.files, ...files] : [...files] });
 }

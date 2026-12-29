@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import NoteAddOutlinedIcon from '@mui/icons-material/NoteAddOutlined';
-import { canWrite } from '../state/actions';
 import { view } from '../state/view';
 import { t } from '../text';
 import { addFiles } from './pick';
@@ -16,7 +15,7 @@ export function DropZone() {
     let depth = 0;
     const blocked = () => {
       const { dialog, open } = view.get();
-      return !canWrite() || !!open || (!!dialog && dialog.is !== 'add');
+      return !!open || (!!dialog && dialog.is !== 'add');
     };
     const onEnter = (e: DragEvent) => {
       if (!holdsFiles(e)) return;

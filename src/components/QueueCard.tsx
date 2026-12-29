@@ -9,8 +9,9 @@ import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import UpgradeIcon from '@mui/icons-material/Upgrade';
 import { usePhoneLayout } from '../hub/frame';
-import { goOn, isOpen, leaveRest, queue, type ItemState, type QueueItem } from '../state/queue';
-import { REASON_TEXT } from '../state/reasons';
+import { AT_ONCE } from '../source/source';
+import { canGoOn, goOn, isOpen, leaveRest, queue, type ItemState, type QueueItem } from '../state/queue';
+import { sayWhy } from '../state/reasons';
 import { t, type TextKey } from '../text';
 import { GRAPHIC_CONTRAST, statusText } from '../theme/tone';
 import { ProgressLine } from './common/ProgressLine';
@@ -36,7 +37,7 @@ function Row({ item }: { item: QueueItem }) {
 
 /** The files on their way: how far, which one didn't get through, and one button to go on. */
 export function QueueCard() {
-  const { items, running } = queue.use((q) => q);
+  const { items, running, waits } = queue.use((q) => q);
   const [openList, setOpenList] = useState(false);
   const phone = usePhoneLayout();
   if (!items.length) return null;
@@ -46,7 +47,9 @@ export function QueueCard() {
   const stuck = !running && missing.length > 0;
   const at = items.find((i) => i.state === 'sending');
   const part = (done + (at?.progress ?? 0)) / items.length;
-  const reasons = [...new Set(missing.flatMap((i) => (i.reason ? [i.reason] : [])))];
+  const reasons = [...new Set(missing.flatMap((i) => (i.reason ? [sayWhy(i.reason, i.said)] : [])))];
+  // What was on its way when the app was closed can only be looked up, not sent once more.
+  const more = missing.some(canGoOn) ? 'goOn' : missing.some((i) => i.state === 'unsure') ? 'lookAgain' : null;
   const title = running ? t('queueRunning', { i: Math.min(done + 1, items.length), all: items.length }) : stuck ? t('queueStuck', { done, all: items.length, n: missing.length }) : t('queueDone', { n: done });
 
   return (
@@ -67,7 +70,11 @@ export function QueueCard() {
       {running ? (
         <Box sx={{ px: 2, pb: 1.5 }}>
           <ProgressLine value={part} label={title} />
-          {at && !openList ? (
+          {waits ? (
+            <Typography role="status" sx={{ mt: 0.75, fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>
+              {t('queueWaits', { most: AT_ONCE })}
+            </Typography>
+          ) : at && !openList ? (
             <Typography noWrap sx={{ mt: 0.75, fontSize: 13, color: 'text.secondary' }}>
               {at.entry.name}
             </Typography>
@@ -84,14 +91,16 @@ export function QueueCard() {
       {stuck ? (
         <Box sx={{ px: 2, pb: 1.5 }}>
           <Typography sx={{ fontSize: 13.5, lineHeight: 1.45, color: 'text.secondary' }}>
-            {[...reasons.map((r) => t(REASON_TEXT[r])), t('queueStuckBody')].join(' ')}
+            {[...reasons, more === 'goOn' ? t('queueStuckBody') : ''].filter(Boolean).join(' ')}
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
-            <Button variant="contained" onClick={() => void goOn()} sx={{ minHeight: 44 }}>
-              {t('goOn')}
-            </Button>
+            {more ? (
+              <Button variant="contained" onClick={() => void goOn()} sx={{ minHeight: 44 }}>
+                {t(more)}
+              </Button>
+            ) : null}
             <Button color="inherit" onClick={leaveRest} sx={{ minHeight: 44, color: 'text.secondary' }}>
-              {t('stopQueue')}
+              {t(more ? 'stopQueue' : 'close')}
             </Button>
           </Box>
         </Box>

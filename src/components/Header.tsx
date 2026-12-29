@@ -15,8 +15,7 @@ import { formatSize } from '../files/format';
 import { pathTo, totalSize, type Sort } from '../files/order';
 import type { Folder } from '../files/types';
 import { useHeightVar, useNarrowLayout, usePhoneLayout } from '../hub/frame';
-import { canWrite } from '../state/actions';
-import { groupOf, library, type Place } from '../state/library';
+import { canMakeFolder, groupOf, library, type Place } from '../state/library';
 import type { Shown } from '../state/shown';
 import { enter, setFilter, show, view } from '../state/view';
 import { t, type TextKey } from '../text';
@@ -191,7 +190,7 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
   const path = pathTo(folders, folder);
   const groups = useChoiceGroups(shown);
   const list = place.at !== 'groups';
-  const canFile = canWrite() && (place.at === 'mine' || place.at === 'group');
+  const canFile = library.use((s) => canMakeFolder(s, place));
   const parent = path[path.length - 2] ?? null;
   const smallSearch = narrow && (searching || !!filter.text);
   const about = [group && !path.length ? groupNote(group) : '', shown.all.length ? t('filesAndSize', { n: shown.all.length, size: formatSize(totalSize(shown.all)) }) : ''].filter(Boolean).join(' · ');
@@ -255,7 +254,7 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
                 </IconButton>
               </>
             )}
-            {narrow && !phone && canWrite() ? (
+            {narrow && !phone ? (
               <Button variant="contained" startIcon={<AddIcon />} onClick={pickFiles} sx={{ minHeight: 44, ml: 0.5, flexShrink: 0 }}>
                 {t('addFiles')}
               </Button>

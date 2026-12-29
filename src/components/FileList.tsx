@@ -5,7 +5,8 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { formatDay, formatSize } from '../files/format';
 import { pathTo } from '../files/order';
 import { keyOf, type FileEntry, type Folder } from '../files/types';
-import { canWrite, isMine } from '../state/actions';
+import { isMine } from '../state/actions';
+import { canChangeFolder } from '../state/library';
 import type { Shown } from '../state/shown';
 import { choose, enter, openFile, view } from '../state/view';
 import { t } from '../text';
@@ -151,7 +152,11 @@ function FileRow({ file, order, columns, withOwner, where, inGroup }: { file: Fi
   );
 }
 
-function FolderRow({ folder, count }: { folder: Folder; count: number }) {
+/** How much lies in a folder, and in a group whose it is. */
+const aboutFolder = (folder: Folder, count: number, inGroup: boolean): string =>
+  [t('itemsInFolder', { n: count }), !inGroup ? '' : !folder.owner ? t('onlyYouSee') : canChangeFolder(folder) ? t('you') : folder.owner].filter(Boolean).join(' · ');
+
+function FolderRow({ folder, count, inGroup }: { folder: Folder; count: number; inGroup: boolean }) {
   return (
     <Box component="li" sx={rowSx(false)}>
       <ButtonBase onClick={() => enter(folder.id)} aria-label={t('openFolder', { name: folder.name })} sx={{ flex: 1, minWidth: 0, minHeight: 58, pl: 1, pr: 1.5, justifyContent: 'flex-start', textAlign: 'start', gap: 1.5, borderRadius: 1.5 }}>
@@ -163,11 +168,11 @@ function FolderRow({ folder, count }: { folder: Folder; count: number }) {
             {folder.name}
           </Typography>
           <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>
-            {t('itemsInFolder', { n: count })}
+            {aboutFolder(folder, count, inGroup)}
           </Typography>
         </Box>
       </ButtonBase>
-      {canWrite() ? <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ mr: 0.5 }} /> : null}
+      {canChangeFolder(folder) ? <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ mr: 0.5 }} /> : null}
     </Box>
   );
 }
@@ -202,7 +207,7 @@ function FileTile({ file, order, withOwner, where, inGroup }: { file: FileEntry;
   );
 }
 
-function FolderTile({ folder, count }: { folder: Folder; count: number }) {
+function FolderTile({ folder, count, inGroup }: { folder: Folder; count: number; inGroup: boolean }) {
   return (
     <Box component="li" sx={{ position: 'relative', minWidth: 0, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: 'background.paper', '@media (hover: hover)': { '&:hover': { borderColor: 'text.secondary' } } }}>
       <ButtonBase onClick={() => enter(folder.id)} aria-label={t('openFolder', { name: folder.name })} sx={{ width: '100%', minHeight: 60, pl: 1, pr: 5.5, gap: 1.25, justifyContent: 'flex-start', textAlign: 'start', borderRadius: 2 }}>
@@ -214,11 +219,11 @@ function FolderTile({ folder, count }: { folder: Folder; count: number }) {
             {folder.name}
           </Typography>
           <Typography noWrap sx={{ fontSize: 12.5, color: 'text.secondary' }}>
-            {t('itemsInFolder', { n: count })}
+            {aboutFolder(folder, count, inGroup)}
           </Typography>
         </Box>
       </ButtonBase>
-      {canWrite() ? <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ position: 'absolute', right: 0, top: 8 }} /> : null}
+      {canChangeFolder(folder) ? <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ position: 'absolute', right: 0, top: 8 }} /> : null}
     </Box>
   );
 }
@@ -245,7 +250,7 @@ export function FileList({ shown, folders, columns, withOwner }: ListProps) {
         {shown.folders.length ? (
           <Box component="ul" aria-label={t('folders')} sx={{ ...tiles(190), pt: 1.5 }}>
             {shown.folders.map((f) => (
-              <FolderTile key={f.id} folder={f} count={countIn(f.id)} />
+              <FolderTile key={f.id} folder={f} count={countIn(f.id)} inGroup={inGroup} />
             ))}
           </Box>
         ) : null}
@@ -268,7 +273,7 @@ export function FileList({ shown, folders, columns, withOwner }: ListProps) {
       {shown.folders.length ? (
         <Box component="ul" aria-label={t('folders')} sx={{ ...plainList, pt: 1 }}>
           {shown.folders.map((f) => (
-            <FolderRow key={f.id} folder={f} count={countIn(f.id)} />
+            <FolderRow key={f.id} folder={f} count={countIn(f.id)} inGroup={inGroup} />
           ))}
         </Box>
       ) : null}

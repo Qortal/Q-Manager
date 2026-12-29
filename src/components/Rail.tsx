@@ -6,7 +6,6 @@ import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import type { Group } from '../files/types';
 import { theSource } from '../source/current';
-import { canWrite } from '../state/actions';
 import { library, loadAccount, samePlace, type Place } from '../state/library';
 import { REASON_TEXT } from '../state/reasons';
 import { go, view } from '../state/view';
@@ -101,11 +100,9 @@ export function PlaceList({ notes = false, onPick }: { notes?: boolean; onPick?:
   );
 }
 
-/** What kind of version this is, as long as it isn't the whole app. null: there is nothing to say. */
-export function sourceNote(): { title: string; body: string; short: string } | null {
-  if (theSource().madeUp) return { title: t('madeUp'), body: t('madeUpBody'), short: t('madeUpShort') };
-  return canWrite() ? null : { title: t('onlyLooks'), body: t('onlyLooksBody'), short: t('onlyLooksBody') };
-}
+/** What kind of version this is, as long as it isn't the whole app. */
+export const sourceNote = (): { title: string; body: string; short: string } =>
+  theSource().madeUp ? { title: t('madeUp'), body: t('madeUpBody'), short: t('madeUpShort') } : { title: t('notAll'), body: t('notAllBody'), short: t('notAllBody') };
 
 export function Rail() {
   const note = sourceNote();
@@ -118,22 +115,18 @@ export function Rail() {
       <Typography component="p" sx={{ px: 2.25, pt: 2, pb: 1.5, fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em' }}>
         {t('appName')}
       </Typography>
-      {canWrite() ? (
-        <Box sx={{ px: 1.5, pb: 1.5 }}>
-          <Button variant="contained" fullWidth startIcon={<AddIcon />} onClick={pickFiles} sx={{ minHeight: 44 }}>
-            {t('addFiles')}
-          </Button>
-        </Box>
-      ) : null}
+      <Box sx={{ px: 1.5, pb: 1.5 }}>
+        <Button variant="contained" fullWidth startIcon={<AddIcon />} onClick={pickFiles} sx={{ minHeight: 44 }}>
+          {t('addFiles')}
+        </Button>
+      </Box>
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1, pb: 1 }}>
         <PlaceList />
       </Box>
-      {note ? (
-        <Box sx={{ m: 1.5, p: 1.5, borderRadius: 1.5, bgcolor: 'action.hover' }}>
-          <Typography sx={{ fontSize: 13, fontWeight: 650 }}>{note.title}</Typography>
-          <Typography sx={{ fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>{note.body}</Typography>
-        </Box>
-      ) : null}
+      <Box sx={{ m: 1.5, p: 1.5, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+        <Typography sx={{ fontSize: 13, fontWeight: 650 }}>{note.title}</Typography>
+        <Typography sx={{ fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>{note.body}</Typography>
+      </Box>
     </Box>
   );
 }

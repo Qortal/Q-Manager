@@ -11,11 +11,12 @@ import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import { formatQort, formatSize } from '../../files/format';
 import { typeOf } from '../../files/kinds';
 import { pathTo } from '../../files/order';
+import { tracesOf } from '../../files/photos';
 import { MAX_BYTES, planFiles, ready, toPublish, type Planned } from '../../files/plan';
 import type { Access, FileEntry, Listing } from '../../files/types';
-import { costOf } from '../../source/source';
-import { groupOf, library, loadAccount, shelfOf } from '../../state/library';
-import { enqueue } from '../../state/queue';
+import { AT_ONCE, costOf } from '../../source/source';
+import { groupOf, library, listsFor, loadAccount, shelfOf } from '../../state/library';
+import { enqueue, queue } from '../../state/queue';
 import { closeDialog, show, view } from '../../state/view';
 import { t } from '../../text';
 import { statusText } from '../../theme/tone';
@@ -23,8 +24,6 @@ import { menuItemSizes } from '../common/ActionMenu';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
 import { pickFiles } from '../pick';
 import { KindIcon } from '../Thumb';
-
-const isPhoto = (p: Planned): boolean => /^image\/(jpeg|heic|tiff|webp)$/.test(typeOf(p.name, p.file.type));
 
 function SmallPicture({ planned }: { planned: Planned }) {
   const type = typeOf(planned.name, planned.file.type);
@@ -95,28 +94,40 @@ export function AddDialog({ files }: { files: File[] }) {
   const folder = view.use((v) => v.folder);
   const list = library.use((s) => shelfOf(s, place).list) ?? NOTHING;
   const account = library.use((s) => s.account);
-  const failed = library.use((s) => s.accountFailed) && !account;
-  const group = library.use((s) => (place.at === 'group' ? groupOf(s, place.id) : undefined));
+  const changes = library.use((s) => s.changes);
+  const onTheWay = queue.use((q) => q.items);
+  const groupId = place.at === 'group' ? place.id : undefined;
+  const group = library.use((s) => groupOf(s, groupId));
+  // Without knowing the group, nobody knows whether its files have to be sealed.
+  const lost = groupId !== undefined && !group;
+  const failed = library.use((s) => !!s.accountFailed) && (!account || lost);
   const [forWhom, setForWhom] = useState<Access>('private');
   const [chosen, setChosen] = useState('');
   const [cleanPhotos, setCleanPhotos] = useState(true);
 
   // The names may arrive after the window has opened.
   const owner = chosen || (account?.names[0] ?? '');
-  const planned = planFiles(files, list.files.filter((f) => f.folder === folder).map((f) => f.name));
+  const near = [...list.files, ...onTheWay.map((i) => i.entry).filter((f) => f.group === groupId)];
+  const planned = planFiles(files, near.filter((f) => f.folder === folder).map((f) => f.name));
   const good = ready(planned);
-  const photos = planned.filter(isPhoto).length;
+  const n = good.length;
+  const traces = (what: ReturnType<typeof tracesOf>) => good.filter((p) => tracesOf(p.name, p.file.type) === what);
+  const photos = traces('cleaned').length;
+  const kept = traces('kept').map((p) => p.name);
   const access: Access = group ? (group.open ? 'public' : 'group') : forWhom;
   // The list with names and folders is published too: once for the whole batch.
-  const cost = good.length ? costOf(good.length + 1) : 0;
+  const lists = n ? listsFor([{ owner, group: groupId, folder }], changes).length : 0;
+  const cost = costOf(n + lists);
+  const approvals = Math.ceil((n + lists) / AT_ONCE);
   const balance = account?.balance ?? null;
   const poor = balance !== null && balance < cost;
   // Why nothing can be published, when it isn't about the files.
-  const why = failed ? t('notReadNames') : account && !account.names.length ? t('noName') : poor ? t('notEnough', { qort: formatQort(balance) }) : '';
+  const why = failed ? t(lost && account ? 'notReadGroups' : 'notReadNames') : account && !account.names.length ? t('noName') : poor ? t('notEnough', { qort: formatQort(balance) }) : '';
+  const price = !n ? '' : lists > 1 ? t('costLists', { files: t('files', { n }), lists }) : t(group ? 'costGroup' : 'costAdd', { n });
   const target = [group?.name ?? t('myFiles'), ...pathTo(list.folders, folder).map((f) => f.name)].join(' › ');
 
   const publish = () => {
-    enqueue(toPublish(planned, { folder, access, owner, group: group?.id }));
+    enqueue(toPublish(planned, { folder, access, owner, group: groupId, clean: cleanPhotos }));
     closeDialog();
   };
 
@@ -129,17 +140,16 @@ export function AddDialog({ files }: { files: File[] }) {
         <>
           <Box role="status" sx={{ flex: '1 1 180px', minWidth: 0, textAlign: 'start' }}>
             <Typography sx={{ fontSize: 15, fontWeight: 650, lineHeight: 1.35 }}>{t('cost', { qort: formatQort(cost) })}</Typography>
-            <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: why ? statusText('error') : 'text.secondary' }}>
-              {[good.length ? t(group ? 'costGroup' : 'costAdd', { n: good.length }) : '', why || (balance === null ? '' : t('balance', { qort: formatQort(balance) }))].filter(Boolean).join(' ')}
-            </Typography>
+            <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: 'text.secondary' }}>{[price, approvals > 1 ? t('approvals', { n: approvals, most: AT_ONCE }) : '', why || balance === null ? '' : t('balance', { qort: formatQort(balance) })].filter(Boolean).join(' ')}</Typography>
+            {why ? <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: statusText('error') }}>{why}</Typography> : null}
           </Box>
           {failed ? (
             <Button variant="contained" onClick={() => void loadAccount()}>
               {t('tryAgain')}
             </Button>
           ) : (
-            <Button variant="contained" disabled={!good.length || !owner || poor} onClick={publish}>
-              {t('publishFiles', { n: good.length })}
+            <Button variant="contained" disabled={!n || !owner || lost || poor} onClick={publish}>
+              {t('publishFiles', { n })}
             </Button>
           )}
         </>
@@ -193,14 +203,12 @@ export function AddDialog({ files }: { files: File[] }) {
           )}
         </Box>
 
-        {photos ? (
+        {photos || kept.length ? (
           <Box>
-            <FormControlLabel control={<Switch checked={cleanPhotos} onChange={(e) => setCleanPhotos(e.target.checked)} />} label={t('photoData', { n: photos })} sx={{ minHeight: 44, mr: 0, '& .MuiFormControlLabel-label': { fontSize: 14.5 } }} />
-            {cleanPhotos ? null : (
-              <Typography role="status" sx={{ fontSize: 13, lineHeight: 1.45, color: statusText('warning') }}>
-                {t('photoDataOff')}
-              </Typography>
-            )}
+            {photos ? <FormControlLabel control={<Switch checked={cleanPhotos} onChange={(e) => setCleanPhotos(e.target.checked)} />} label={t('photoData', { n: photos })} sx={{ minHeight: 44, mr: 0, '& .MuiFormControlLabel-label': { fontSize: 14.5 } }} /> : null}
+            <Typography role="status" sx={{ fontSize: 13, lineHeight: 1.45, color: statusText('warning') }}>
+              {[photos && !cleanPhotos ? t('photoDataOff') : '', kept.length ? t('photoDataKept', { n: kept.length, names: kept.join(', ') }) : ''].filter(Boolean).join(' ')}
+            </Typography>
           </Box>
         ) : null}
 

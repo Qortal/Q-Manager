@@ -9,7 +9,8 @@ import { formatSize } from '../files/format';
 import { totalSize } from '../files/order';
 import { keyOf } from '../files/types';
 import { useNarrowLayout } from '../hub/frame';
-import { canChange, canSave, canWrite, saveToDisk } from '../state/actions';
+import { theSource } from '../source/current';
+import { canArrange, canDelete, canSave, saveToDisk } from '../state/actions';
 import type { Shown } from '../state/shown';
 import { chooseAll, clearSelection, show, view } from '../state/view';
 import { t } from '../text';
@@ -20,18 +21,13 @@ export function SelectionBar({ shown }: { shown: Shown }) {
   const selected = view.use((v) => v.selected);
   const narrow = useNarrowLayout();
   const files = shown.files.filter((f) => selected.has(keyOf(f)));
-  const mine = files.filter(canChange);
   const savable = files.filter(canSave);
-  const movable = mine.filter((f) => typeof f.from !== 'object');
+  const movable = files.filter(canArrange);
   const actions: { key: string; label: string; icon: ReactNode; off: boolean; danger?: boolean; run: () => void }[] = [
     { key: 'all', label: t('selectAll'), icon: <SelectAllIcon />, off: files.length === shown.files.length, run: () => chooseAll(shown.order) },
     { key: 'save', label: t('save'), icon: <DownloadOutlinedIcon />, off: !savable.length, run: () => void saveToDisk(savable) },
-    ...(canWrite()
-      ? [
-          { key: 'move', label: t('move'), icon: <DriveFileMoveOutlinedIcon />, off: !movable.length, run: () => show({ is: 'move', files: movable, folders: [] }) },
-          { key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, off: !mine.length, danger: true, run: () => show({ is: 'delete', files }) },
-        ]
-      : []),
+    { key: 'move', label: t('move'), icon: <DriveFileMoveOutlinedIcon />, off: !movable.length, run: () => show({ is: 'move', files: movable, folders: [] }) },
+    ...(theSource().keepsAll ? [] : [{ key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, off: !files.some(canDelete), danger: true, run: () => show({ is: 'delete', files }) }]),
   ];
   return (
     <Box role="toolbar" aria-label={t('selected', { n: files.length })} sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0, md: 0.5 }, flex: 1, minWidth: 0 }}>

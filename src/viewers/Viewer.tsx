@@ -24,7 +24,7 @@ import { usePhoneLayout } from '../hub/frame';
 import { lazyWithRetry } from '../lib/lazyWithRetry';
 import { contentOf, theSource } from '../source/current';
 import { reasonOf, type Reason } from '../source/source';
-import { canChange, canLink, canSave, copyLink, isMine, saveToDisk, visit } from '../state/actions';
+import { canDelete, canLink, canSave, copyLink, isMine, saveToDisk, visit } from '../state/actions';
 import { learnType, library, shelfOf } from '../state/library';
 import { REASON_TEXT } from '../state/reasons';
 import { useShown } from '../state/shown';
@@ -190,7 +190,7 @@ export function Viewer() {
     ...(canSave(file) ? [{ key: 'save', label: t('save'), icon: <DownloadOutlinedIcon />, run: () => void saveToDisk([file]) }] : []),
     ...(canLink(file) ? [{ key: 'link', label: t('copyLink'), icon: <LinkOutlinedIcon />, run: () => void copyLink(file) }] : []),
     { key: 'details', label: t('details'), icon: <InfoOutlinedIcon />, run: () => show({ is: 'details', file }) },
-    ...(canChange(file) ? [{ key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, run: () => show({ is: 'delete', files: [file] }) }] : []),
+    ...(canDelete(file) ? [{ key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, run: () => show({ is: 'delete', files: [file] }) }] : []),
   ];
 
   return (
