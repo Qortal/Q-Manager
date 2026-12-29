@@ -5,6 +5,8 @@ export interface Store<T> {
   set: (change: Partial<T> | ((state: T) => Partial<T>)) => void;
   /** Back to how it began (tests, another source). */
   reset: () => void;
+  /** Calls `fn` after every change. Gives back what ends it. */
+  watch: (fn: () => void) => () => void;
   /** The part of the state a component shows; it draws again only when that part changes. */
   use: <R>(pick: (state: T) => R) => R;
 }
@@ -26,6 +28,7 @@ export function createStore<T extends object>(first: T): Store<T> {
     get: () => state,
     set: (change) => put({ ...state, ...(typeof change === 'function' ? change(state) : change) }),
     reset: () => put(first),
+    watch,
     use: (pick) =>
       useSyncExternalStore(
         watch,

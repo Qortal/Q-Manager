@@ -4,8 +4,8 @@ import { copyText, hubCanFetch, linkTo, openPage, saveBlob, saveFromQdn } from '
 import { contentOf, theSource } from '../source/current';
 import { reasonOf } from '../source/source';
 import { t } from '../text';
-import { library } from './library';
-import { REASON_TEXT } from './reasons';
+import { library, saveLists } from './library';
+import { whyOf } from './reasons';
 import { dismissToast, toast } from './toasts';
 
 /** Only the name that published a file can change or delete it. */
@@ -13,10 +13,11 @@ export function isMine(file: FileEntry): boolean {
   return !!library.get().account?.names.includes(file.owner);
 }
 
-/** Whether anything can be added, changed or deleted here at all. */
-export const canWrite = (): boolean => !theSource().onlyLooks;
+/** Deleting files on QDN comes with a later version. */
+export const canDelete = (file: FileEntry): boolean => isMine(file) && !theSource().keepsAll;
 
-export const canChange = (file: FileEntry): boolean => canWrite() && isMine(file);
+/** What another app published has its name there, and no place in folders here. */
+export const canArrange = (file: FileEntry): boolean => isMine(file) && typeof file.from !== 'object';
 
 /** A website or an app is many files, and opens as a whole. */
 export const canSave = (file: FileEntry): boolean => kindOf(file) !== 'page';
@@ -51,9 +52,8 @@ export async function saveToDisk(files: readonly FileEntry[]): Promise<void> {
       toast(t('saved', { name: file.name }), { kind: 'success' });
     } catch (e) {
       arrived();
-      const reason = reasonOf(e);
       // Whoever said no in Hub knows it already.
-      if (reason !== 'declined') toast([t('notSaved', { name: file.name }), reason === 'unknown' ? '' : t(REASON_TEXT[reason])].filter(Boolean).join(' '), { kind: 'error' });
+      if (reasonOf(e) !== 'declined') toast(`${t('notSaved', { name: file.name })} ${whyOf(e)}`, { kind: 'error' });
     }
   }
 }
@@ -64,5 +64,15 @@ export async function visit(file: FileEntry): Promise<void> {
     await openPage(file);
   } catch {
     toast(t('pageNotOpened'), { kind: 'error' });
+  }
+}
+
+/** Saves names and folders to QDN: all that waits, or only one's own list. */
+export async function saveToQdn(onlyMine = false): Promise<void> {
+  try {
+    await saveLists(onlyMine);
+    toast(t('listSaved'), { kind: 'success' });
+  } catch (e) {
+    toast(whyOf(e), { kind: 'error' });
   }
 }

@@ -1,30 +1,34 @@
 import { waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { device } from '../device/device';
 import { planFiles, toPublish } from '../files/plan';
 import { setSource } from '../source/current';
 import { madeUpSource } from '../source/madeUp';
 import { Problem, type Source, type Step, type ToPublish } from '../source/source';
 import { createFolder, library, loadAccount, loadMine } from './library';
-import { enqueue, goOn, leaveRest, queue } from './queue';
+import { enqueue, goOn, leaveRest, queue, takeOver } from './queue';
 
-type Send = (files: ToPublish[], onStep: (step: Step) => void) => Promise<void | { listsSaved: boolean }>;
+type Send = (files: ToPublish[], onStep: (step: Step) => void) => Promise<void>;
 
 /** A source that publishes as each test says and remembers what it was asked for. */
 function withPublish(...sends: Send[]) {
   const asked: string[][] = [];
   const onQdn = new Set<string>();
+  const made = madeUpSource({ pause: 0 });
+  const lists = { get: true };
   const source: Source = {
-    ...madeUpSource({ pause: 0 }),
-    publish: async (files, _lists, onStep) => {
+    ...made,
+    publish: async (files, all, onStep) => {
       asked.push(files.map((f) => f.entry.name));
+      if (lists.get) await made.saveLists(all);
       const send = sends.shift();
       if (!send) throw new Error('asked once too often');
-      return (await send(files, onStep)) ?? { listsSaved: true };
+      await send(files, onStep);
     },
     isPublished: async (file) => onQdn.has(file.id),
   };
   setSource(source);
-  return { asked, onQdn };
+  return { asked, onQdn, lists };
 }
 
 const three = () => toPublish(planFiles(['one.txt', 'two.txt', 'three.txt'].map((n) => new File([n], n)), []), { folder: null, access: 'private', owner: 'Mara Lind' });
@@ -104,7 +108,7 @@ describe('the queue', () => {
     }, all);
     enqueue(three());
     await waitFor(() => expect(asked).toHaveLength(1));
-    enqueue(toPublish(planFiles([new File(['4'], 'four.txt')], []), { folder: null, access: 'private', owner: 'Mara Lind' }));
+    enqueue(toPublish(planFiles([new File(['four'], 'four.txt')], []), { folder: null, access: 'private', owner: 'Mara Lind' }));
     void goOn();
     expect(asked).toHaveLength(1);
     free();
@@ -136,13 +140,57 @@ describe('the list that goes with the files', () => {
   });
 
   it('waits on this device with its new files when only the files got through', async () => {
-    withPublish(async (files, onStep) => {
-      await all(files, onStep);
-      return { listsSaved: false };
-    });
+    withPublish(all).lists.get = false;
     enqueue(three());
     await ended();
     expect(states()).toEqual(['done', 'done', 'done']);
-    expect(Object.values(library.get().changes)).toEqual([{ owner: 'Mara Lind', group: undefined, count: 3 }]);
+    expect([...library.get().changes.mine.notes.files.values()].map((f) => f.name).sort()).toEqual(['one.txt', 'three.txt', 'two.txt']);
+  });
+});
+
+describe('an app that is closed while files are on their way', () => {
+  /** What another window left behind. */
+  const leave = (at: number) => device().update(`batches ${library.get().account?.address}`, () => ({ other: { at, entries: three().map((f) => f.entry) } }));
+
+  it('F3: looks up at the next start what became of them, and says it', async () => {
+    const { asked, onQdn } = withPublish();
+    const left = await leave(0);
+    left?.other.entries.slice(0, 2).forEach((e) => onQdn.add(e.id));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    void takeOver();
+    await waitFor(() => expect(states()).toEqual(['done', 'done', 'failed']));
+    expect(queue.get().items[2].reason).toBe('closed');
+    // Their names come back, and nothing is sent again.
+    expect(['one.txt', 'two.txt', 'three.txt'].map(inList)).toEqual([1, 1, 0]);
+    expect(asked).toEqual([]);
+    // Hub goes on by itself, so the last one may still come.
+    onQdn.add(queue.get().items[2].entry.id);
+    await vi.advanceTimersByTimeAsync(31_000);
+    await waitFor(() => expect(states()).toEqual(['done', 'done', 'done']));
+    await waitFor(async () => expect(await device().get(`batches ${library.get().account?.address}`)).toBeUndefined());
+  });
+
+  it('leaves the files of a window that is still open alone, and takes them as soon as it says that it closes', async () => {
+    const { onQdn } = withPublish();
+    const left = await leave(Date.now());
+    await takeOver();
+    expect(states()).toEqual([]);
+    left?.other.entries.forEach((e) => onQdn.add(e.id));
+    localStorage.setItem('q-manager-2-closed', '["other"]');
+    await takeOver();
+    expect(states()).toEqual(['done', 'done', 'done']);
+    expect(localStorage.getItem('q-manager-2-closed')).toBeNull();
+  });
+
+  it('writes down what is on its way before anything is sent', async () => {
+    let seen: unknown;
+    withPublish(async (files, onStep) => {
+      seen = await device().get(`batches ${library.get().account?.address}`);
+      await all(files, onStep);
+    });
+    enqueue(three());
+    await ended();
+    expect(Object.values(seen as Record<string, { entries: { name: string }[] }>)[0].entries.map((e) => e.name)).toEqual(['one.txt', 'two.txt', 'three.txt']);
+    await waitFor(async () => expect(await device().get(`batches ${library.get().account?.address}`)).toBeUndefined());
   });
 });

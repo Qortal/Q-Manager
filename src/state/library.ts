@@ -1,6 +1,10 @@
+import { device } from '../device/device';
 import { newFolderId } from '../files/ids';
 import { freeName } from '../files/names';
-import { keyOf, type FileEntry, type Folder, type Group, type Listing, type ListId } from '../files/types';
+import { pathTo } from '../files/order';
+import { keyOf, listKeyOf, MY_LIST, type FileEntry, type Folder, type Group, type Listing, type ListId } from '../files/types';
+import { folderIn } from '../lists/format';
+import { inPlace, join, NO_NOTES, noteOf, notesOf, sizeOf, without, withNotes, type FileNote, type FolderNote } from '../lists/notes';
 import { forgetContent, theSource } from '../source/current';
 import { reasonOf, type Account, type Reason, type ToSave } from '../source/source';
 import { createStore } from './store';
@@ -20,13 +24,8 @@ export interface Shelf {
   at: number;
 }
 
-/** What is only on this device in one list. */
-export interface Pending extends ListId {
-  count: number;
-}
-
-/** by list (listKey) */
-export type Changes = Record<string, Pending>;
+/** What is only on this device so far, by list (listKeyOf). */
+export type Changes = Record<string, ToSave>;
 
 interface Library {
   account: Account | null;
@@ -47,6 +46,7 @@ export async function loadAccount(): Promise<void> {
   try {
     const account = await theSource().account();
     library.set({ account });
+    await bringBack();
   } catch (e) {
     // A list that could not be read is not an empty one: say so, and keep what is there.
     library.set({ accountFailed: reasonOf(e) });
@@ -60,8 +60,68 @@ const put = (place: Place, change: (shelf: Shelf) => Shelf): void => {
   else library.set((s) => ({ mine: change(s.mine) }));
 };
 
-/** Names and folders in this list that still wait to be saved. */
-const waits = (place: Place): boolean => Object.values(library.get().changes).some((p) => p.group === (place.at === 'group' ? place.id : undefined));
+const groupAt = (place: Place): number | undefined => (place.at === 'group' ? place.id : undefined);
+
+// ---- what is only on this device -----------------------------------------------------------------
+
+interface Kept extends ListId {
+  files: FileNote[];
+  folders: FolderNote[];
+}
+
+/** On the device, without the keys of files: up to Hub 3.0.3 every app can read it. The files bring their keys along. */
+const toKept = (changes: Changes): Record<string, Kept> => Object.fromEntries(Object.entries(changes).map(([key, { owner, group, notes }]) => [key, { owner, group, files: [...notes.files.values()].map(({ key: _key, ...rest }) => rest), folders: [...notes.folders.values()] }]));
+const fromKept = (kept: Record<string, Kept> = {}): Changes => Object.fromEntries(Object.entries(kept).map(([key, { owner, group, files, folders }]) => [key, { owner, group, notes: notesOf(files, folders) }]));
+
+const both = (a: Changes, b: Changes): Changes => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((key) => [key, { ...(a[key] ?? b[key]), notes: join(a[key]?.notes ?? NO_NOTES, b[key]?.notes ?? NO_NOTES) }]));
+/** Without what the lists on QDN say, too. */
+const stillNew = (changes: Changes): Changes =>
+  Object.fromEntries(
+    Object.entries(changes).flatMap(([key, change]) => {
+      const notes = without(change.notes, theSource().saved(change));
+      return sizeOf(notes) ? [[key, { ...change, notes }]] : [];
+    }),
+  );
+
+/** Changes the device and the app in the same way. Another window may have put something there, too. */
+async function keep(change: (changes: Changes) => Changes): Promise<void> {
+  library.set((s) => ({ changes: change(s.changes) }));
+  const address = library.get().account?.address;
+  if (!address) return;
+  await device().update<Record<string, Kept>>(`changes ${address}`, (kept) => {
+    const next = change(fromKept(kept));
+    return Object.keys(next).length ? toKept(next) : undefined;
+  });
+}
+
+/** What waited on this device when the app was closed. */
+async function bringBack(): Promise<void> {
+  const address = library.get().account?.address;
+  if (!address) return;
+  const kept = fromKept(await device().get<Record<string, Kept>>(`changes ${address}`));
+  await keep((changes) => both(changes, kept));
+  for (const place of places()) put(place, (shelf) => (shelf.list ? { ...shelf, list: withChanges(place, shelf.list) } : shelf));
+}
+
+const places = (): Place[] => [{ at: 'mine' }, ...Object.keys(library.get().groups).map((id): Place => ({ at: 'group', id: Number(id) }))];
+
+/** The list as it was read, with what waits on this device. */
+const withChanges = (place: Place, list: Listing): Listing => withNotes(list, inPlace(join(...Object.values(library.get().changes).map((c) => c.notes)), groupAt(place)));
+
+/** Puts something into a list. It shows at once, stays on this device, and waits until the list is saved. */
+function touch(place: Place, list: ListId, files: readonly FileNote[], folders: readonly FolderNote[] = []): void {
+  const notes = notesOf(files, folders);
+  if (!sizeOf(notes)) return;
+  void keep((changes) => both({ [listKeyOf(list)]: { owner: list.owner, group: list.group, notes } }, changes));
+  put(place, (shelf) => (shelf.list ? { ...shelf, list: withChanges(place, shelf.list) } : shelf));
+}
+
+/** Lets go of everything that QDN knows by now. */
+export const letGo = (): Promise<void> => (Object.keys(library.get().changes).length ? keep(stillNew) : Promise.resolve());
+
+export const countChanges = (changes: Changes): number => Object.values(changes).reduce((sum, c) => sum + sizeOf(c.notes), 0);
+
+// ---- reading -------------------------------------------------------------------------------------
 
 /** What opened files turned out to be, by key: a list that is read again doesn't know it. */
 const learned = new Map<string, string>();
@@ -76,13 +136,15 @@ async function read(place: Place, ask: (onPart: (list: Listing) => void) => Prom
   readings.set(key, run);
   const newest = () => readings.get(key) === run;
   put(place, (shelf) => ({ ...shelf, failed: null, reading: true }));
-  // What was read takes the place of the list, unless changes in the list from before would get lost.
   const show = (list: Listing) => {
-    if (newest()) put(place, (shelf) => ({ ...shelf, list: shelf.list && waits(place) ? shelf.list : withLearned(list) }));
+    if (newest()) put(place, (shelf) => ({ ...shelf, list: withChanges(place, withLearned(list)) }));
   };
   try {
     show(await ask(show));
-    if (newest()) put(place, (shelf) => ({ ...shelf, reading: false, at: Date.now() }));
+    if (!newest()) return;
+    put(place, (shelf) => ({ ...shelf, reading: false, at: Date.now() }));
+    // Another device may have saved the same, or the answer to a saving got lost.
+    await letGo();
   } catch (e) {
     if (newest()) put(place, (shelf) => ({ ...shelf, reading: false, failed: reasonOf(e) }));
   }
@@ -101,31 +163,34 @@ export async function load(place: Place, fresh = 0): Promise<void> {
 
 export const shelfOf = (s: Library, place: Place): Shelf => (place.at === 'group' ? (s.groups[place.id] ?? UNREAD) : s.mine);
 
+/** When one's groups couldn't be read, it may be one of them. */
+const isIn = (s: Library, group: number): boolean => !s.account?.groups || s.account.groups.some((g) => g.id === group);
+
+/** Into a group one isn't in, nothing can be added: it would show there as from somebody who has left. */
+export const canAddTo = (s: Library, place: Place): boolean => place.at === 'mine' || (place.at === 'group' && isIn(s, place.id));
+
+/** A folder in a group belongs to a name, so the names have to be known. */
+export const canMakeFolder = (s: Library, place: Place): boolean => place.at === 'mine' || (place.at === 'group' && !!s.account?.names.length && isIn(s, place.id));
+
 export const groupOf = (s: Library, id: number | undefined): Group | undefined => (id === undefined ? undefined : (s.account?.groups?.find((g) => g.id === id) ?? s.groups[id]?.list?.about));
 
+// ---- changing ------------------------------------------------------------------------------------
+
 const placeOfFile = (file: FileEntry): Place => (file.group === undefined ? { at: 'mine' } : { at: 'group', id: file.group });
+/** Files in a group stand in the list of the name that published them, all others in one's own. */
+export const listOf = ({ owner, group }: Pick<FileEntry, 'owner' | 'group'>): ListId => (group === undefined ? MY_LIST : { owner, group });
+/** A folder others see stands in the list of whoever made it, any other in one's own. */
+const listOfFolder = (group: number | undefined, { owner }: Folder): ListId => (group === undefined || !owner ? MY_LIST : { owner, group });
 
-const listOf = ({ owner, group }: FileEntry): ListId => ({ owner, group });
-const listKey = ({ owner, group }: ListId): string => `${group ?? 'mine'}/${owner}`;
-/** Folders are in the list of the first name. */
-const folderList = (place: Place): ListId => ({ owner: library.get().account?.names[0] ?? '', group: place.at === 'group' ? place.id : undefined });
+/** Later than what was there, also when the clock of another device is ahead. */
+const later = (before = 0): number => Math.max(Date.now(), before + 1);
 
-/** One more change that is only on this device, for each of these. */
-export function count(lists: readonly ListId[]): void {
-  library.set((s) => {
-    const changes = { ...s.changes };
-    for (const { owner, group } of lists) {
-      const key = listKey({ owner, group });
-      changes[key] = { owner, group, count: (changes[key]?.count ?? 0) + 1 };
-    }
-    return { changes };
-  });
-}
+const said = ({ service, owner, id, group, changed }: FileEntry, what: Pick<Partial<FileNote>, 'name' | 'folder'>): FileNote => ({ service, owner, id, name: '', type: '', size: 0, ...(group === undefined ? {} : { group }), ...what, changed: later(changed) });
+const folderNote = (group: number | undefined, folder: Folder, what: Partial<FolderNote>): FolderNote => ({ ...folder, ...(group === undefined ? {} : { group }), ...what, changed: later(folder.changed) });
 
-/** Changes one shelf; `touched` are the lists in which it still has to be saved to QDN, one for each change. */
-function change(place: Place, fn: (list: Listing) => Listing, touched: readonly ListId[] = []): void {
+/** Changes only what is shown. */
+function change(place: Place, fn: (list: Listing) => Listing): void {
   put(place, (shelf) => (shelf.list ? { ...shelf, list: fn(shelf.list) } : shelf));
-  if (touched.length) count(touched);
 }
 
 /** What came to light when a file was opened: a private file without a name is a picture, a text … */
@@ -135,96 +200,123 @@ export function learnType(file: FileEntry, type: string): void {
   change(placeOfFile(file), withLearned);
 }
 
-/** A file that is on QDN now. */
+/** A file that is on QDN now. Its place and its name wait here until its list is there, too. */
 export function addFile(file: FileEntry): void {
-  change(placeOfFile(file), (list) => (list.files.some((f) => keyOf(f) === keyOf(file)) ? list : { ...list, files: [file, ...list.files] }));
+  const place = placeOfFile(file);
+  change(place, (list) => (list.files.some((f) => keyOf(f) === keyOf(file)) ? list : { ...list, files: [file, ...list.files] }));
+  touch(place, listOf(file), [noteOf(file)]);
 }
 
 export function renameFile(file: FileEntry, name: string): void {
-  if (name === file.name) return;
-  change(placeOfFile(file), (list) => ({ ...list, files: list.files.map((f) => (keyOf(f) === keyOf(file) ? { ...f, name } : f)) }), [listOf(file)]);
+  if (name !== file.name) touch(placeOfFile(file), listOf(file), [said(file, { name })]);
 }
 
+/** A folder in a group shows for all members, unless it lies in one that only oneself sees. */
 export function createFolder(place: Place, name: string, parent: string | null): Folder {
-  const folder: Folder = { id: newFolderId(), name, parent };
-  change(place, (list) => ({ ...list, folders: [...list.folders, folder] }), [folderList(place)]);
+  const group = groupAt(place);
+  const above = parent ? shelfOf(library.get(), place).list?.folders.find((f) => f.id === parent) : undefined;
+  const owner = group === undefined || (above && !above.owner) ? undefined : library.get().account?.names[0];
+  const folder: Folder = { id: owner ? folderIn(owner, newFolderId()) : newFolderId(), name, parent, ...(owner ? { owner } : {}) };
+  touch(place, listOfFolder(group, folder), [], [folderNote(group, folder, {})]);
   return folder;
 }
 
 export function renameFolder(place: Place, folder: Folder, name: string): void {
-  if (name === folder.name) return;
-  change(place, (list) => ({ ...list, folders: list.folders.map((f) => (f.id === folder.id ? { ...f, name } : f)) }), [folderList(place)]);
+  const group = groupAt(place);
+  if (name !== folder.name) touch(place, listOfFolder(group, folder), [], [folderNote(group, folder, { name })]);
 }
 
 export function moveItems(place: Place, files: readonly FileEntry[], folders: readonly Folder[], to: string | null): number {
+  const group = groupAt(place);
   const moved = files.filter((f) => f.folder !== to);
-  const keys = new Set(moved.map(keyOf));
-  const ids = new Set(folders.filter((f) => f.parent !== to && f.id !== to).map((f) => f.id));
-  const touched = [...moved.map(listOf), ...[...ids].map(() => folderList(place))];
-  if (touched.length) {
-    change(
-      place,
-      (list) => ({
-        ...list,
-        files: list.files.map((f) => (keys.has(keyOf(f)) ? { ...f, folder: to } : f)),
-        folders: list.folders.map((f) => (ids.has(f.id) ? { ...f, parent: to } : f)),
-      }),
-      touched,
-    );
-  }
-  return touched.length;
+  const down = folders.filter((f) => f.parent !== to && f.id !== to);
+  for (const file of moved) touch(place, listOf(file), [said(file, { folder: to })]);
+  for (const folder of down) touch(place, listOfFolder(group, folder), [], [folderNote(group, folder, { parent: to })]);
+  return moved.length + down.length;
 }
 
-/** Only the folder goes. What lies in it moves up, and keeps its own name even if it is taken there. */
+/** Only the folder goes. What lies in it moves up, and one whose name is taken there gets a free one. */
 export function deleteFolder(place: Place, folder: Folder): void {
-  change(
-    place,
-    (list) => {
-      const up = folder.parent;
-      const names = list.folders.filter((f) => f.parent === up && f.id !== folder.id).map((f) => f.name);
-      return {
-        ...list,
-        files: list.files.map((f) => (f.folder === folder.id ? { ...f, folder: up } : f)),
-        folders: list.folders.filter((f) => f.id !== folder.id).map((f) => (f.parent === folder.id ? { ...f, parent: up, name: freeName(f.name, names) } : f)),
-      };
-    },
-    [folderList(place)],
-  );
+  const group = groupAt(place);
+  const all = shelfOf(library.get(), place).list?.folders ?? [];
+  const names = all.filter((f) => f.parent === folder.parent && f.id !== folder.id).map((f) => f.name);
+  touch(place, listOfFolder(group, folder), [], [folderNote(group, folder, { gone: true })]);
+  for (const child of all.filter((f) => f.parent === folder.id && canChangeFolder(f))) {
+    const name = freeName(child.name, names);
+    names.push(name);
+    if (name !== child.name) renameFolder(place, { ...child, parent: folder.parent }, name);
+  }
 }
+
+/** Only whoever made a folder in a group can change it. */
+export const canChangeFolder = (folder: Folder): boolean => !folder.owner || !!library.get().account?.names.includes(folder.owner);
 
 /** Off QDN first, off the list after. When it fails, everything is as it was. */
 export async function deleteFiles(files: readonly FileEntry[]): Promise<void> {
   await theSource().remove([...files]);
   files.forEach(forgetContent);
   const gone = new Set(files.map(keyOf));
-  const places = new Map(files.map((f) => [f.group ?? -1, placeOfFile(f)]));
-  for (const place of places.values()) change(place, (list) => ({ ...list, files: list.files.filter((f) => !gone.has(keyOf(f))) }));
+  const of = new Map(files.map((f) => [f.group ?? -1, placeOfFile(f)]));
+  for (const place of of.values()) change(place, (list) => ({ ...list, files: list.files.filter((f) => !gone.has(keyOf(f))) }));
 }
 
-/** The lists these files belong to, with what waits in each. */
-export function changesFor(files: readonly FileEntry[]): Changes {
+// ---- saving --------------------------------------------------------------------------------------
+
+/**
+ * The lists that go along with these files: what is said about them, and what waits in the same lists
+ * anyway. A folder they lie in can wait in another one, that goes along, too: else they would lie
+ * nowhere for everybody else.
+ */
+export function listsFor(files: readonly Pick<FileEntry, 'owner' | 'group' | 'folder'>[], changes: Changes = library.get().changes): ToSave[] {
+  const lists = new Map<string, ToSave>();
+  const take = (id: ListId) => {
+    const key = listKeyOf(id);
+    if (!lists.has(key)) lists.set(key, { ...id, notes: changes[key]?.notes ?? NO_NOTES });
+  };
+  files.forEach((file) => take(listOf(file)));
+  for (const [key, change] of Object.entries(changes)) {
+    const above = files.flatMap((f) => pathTo([...change.notes.folders.values()], f.folder));
+    if (above.length && !lists.has(key)) take(change);
+  }
+  return [...lists.values()];
+}
+
+/** The same lists with what is to be said about new files. */
+export const withFiles = (lists: readonly ToSave[], files: readonly FileEntry[]): ToSave[] =>
+  lists.map((list) => ({ ...list, notes: join(notesOf(files.filter((f) => listKeyOf(listOf(f)) === listKeyOf(list)).map(noteOf)), list.notes) }));
+
+/** These lists were sent. What is on QDN waits no longer. */
+export async function sent(lists: readonly ToSave[]): Promise<void> {
+  await letGo();
+  // The first list takes along everything 0.2.7 knew.
+  const mine = lists.find((l) => l.group === undefined);
+  if (mine && !sizeOf(without(mine.notes, theSource().saved(mine)))) change({ at: 'mine' }, (list) => ({ ...list, notes: list.notes?.filter((n) => n !== 'onlyHere') }));
+}
+
+/** Saves everything that waits, or only one's own list: with it goes all an earlier Q-Manager knew. */
+export async function saveLists(onlyMine = false): Promise<void> {
   const { changes } = library.get();
-  return Object.fromEntries(files.map(listOf).map((id) => [listKey(id), changes[listKey(id)] ?? { ...id, count: 0 }]));
-}
-
-export const toSave = (changes: Changes): ToSave[] =>
-  Object.values(changes).flatMap(({ owner, group }) => {
-    const { list } = shelfOf(library.get(), group === undefined ? { at: 'mine' } : { at: 'group', id: group });
-    return list ? [{ owner, group, list }] : [];
-  });
-
-/** These are on QDN. What was changed while they were on their way still waits. */
-export function forget(saved: Changes): void {
-  library.set((s) => ({ changes: Object.fromEntries(Object.entries(s.changes).flatMap(([key, p]) => (p.count > (saved[key]?.count ?? 0) ? [[key, { ...p, count: p.count - (saved[key]?.count ?? 0) }]] : []))) }));
-}
-
-export async function saveLists(): Promise<void> {
-  const { changes } = library.get();
+  const lists = onlyMine ? [changes[listKeyOf(MY_LIST)] ?? { ...MY_LIST, notes: NO_NOTES }] : Object.values(changes);
   library.set({ saving: true });
   try {
-    await theSource().saveLists(toSave(changes));
-    forget(changes);
+    await theSource().saveLists(lists);
+    await sent(lists);
+  } catch (e) {
+    // Of two lists, one may have got there.
+    await letGo();
+    throw e;
   } finally {
     library.set({ saving: false });
   }
 }
+
+/** Files that are added while a list is being saved wait for it: else it would be paid twice. */
+export const whenSaved = (): Promise<void> =>
+  new Promise((go) => {
+    if (!library.get().saving) return go();
+    const stop = library.watch(() => {
+      if (library.get().saving) return;
+      stop();
+      go();
+    });
+  });

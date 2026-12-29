@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { setSource } from '../source/current';
+import { device } from '../device/device';
+import { setSource, theSource } from '../source/current';
 import { madeUpSource } from '../source/madeUp';
-import { Problem, type Source } from '../source/source';
-import { createFolder, deleteFiles, deleteFolder, library, loadAccount, loadGroup, loadMine, moveItems, renameFile, saveLists, type Place } from './library';
+import { Problem, type Source, type ToSave } from '../source/source';
+import { countChanges, createFolder, deleteFiles, deleteFolder, library, loadAccount, loadGroup, loadMine, moveItems, renameFile, renameFolder, saveLists, type Place } from './library';
 
 const MINE: Place = { at: 'mine' };
 const made = (change: Partial<Source> = {}) => setSource({ ...madeUpSource({ pause: 0 }), ...change });
@@ -22,7 +23,14 @@ const folder = (name: string) => {
   return f;
 };
 
-const waiting = () => Object.values(library.get().changes).map((c) => c.count);
+/** How many changes wait in each list. */
+const waiting = () => Object.fromEntries(Object.entries(library.get().changes).map(([key, c]) => [key, countChanges({ [key]: c })]));
+/** What is on the device, and what a person sees after a new start. */
+const kept = () => device().get<Record<string, { files: object[]; folders: object[] }>>(`changes ${library.get().account?.address}`);
+const startAgain = async () => {
+  library.reset();
+  await Promise.all([loadAccount(), loadMine()]);
+};
 
 beforeEach(async () => {
   made();
@@ -77,26 +85,41 @@ describe('a node that does not answer', () => {
 
 describe('names and folders', () => {
   it('count as changes until the list is saved, all for one payment', async () => {
-    const asked: number[] = [];
-    made({ saveLists: async (lists) => void asked.push(lists.length) });
     renameFile(file('Garden plan.pdf'), 'Garden 2027.pdf');
     const trip = createFolder(MINE, 'Sailing', null);
     expect(moveItems(MINE, [file('Garden 2027.pdf')], [folder('Papers')], trip.id)).toBe(2);
-    expect(waiting()).toEqual([4]);
+    // One file and two folders, however often each of them was changed.
+    expect(waiting()).toEqual({ mine: 3 });
+    const before = (await theSource().account()).balance ?? 0;
     await saveLists();
-    expect(asked).toEqual([1]);
+    expect((await theSource().account()).balance).toBeCloseTo(before - 0.01);
     expect(library.get()).toMatchObject({ changes: {}, saving: false });
     expect(file('Garden 2027.pdf').folder).toBe(trip.id);
   });
 
-  it('of two names are two lists', async () => {
-    const asked: string[] = [];
-    made({ saveLists: async (lists) => void asked.push(...lists.map((l) => l.owner)) });
+  it('files of all one’s names stand in one list', async () => {
+    const asked: ToSave[] = [];
+    made({ saveLists: async (lists) => void asked.push(...lists) });
     renameFile(file('Garden plan.pdf'), 'Garden 2027.pdf');
     renameFile(file('Under the red sail.jpg'), 'Red sail.jpg');
-    expect(waiting()).toEqual([1, 1]);
+    expect(waiting()).toEqual({ mine: 2 });
     await saveLists();
-    expect(asked).toEqual(['Mara Lind', 'Mara Fotos']);
+    expect(asked.map((l) => [l.owner, l.group, [...l.notes.files.values()].map((f) => f.name).sort()])).toEqual([['', undefined, ['Garden 2027.pdf', 'Red sail.jpg']]]);
+  });
+
+  it('in a group stand in the list of the name that made them', async () => {
+    const place: Place = { at: 'group', id: 812 };
+    await loadGroup(812);
+    const here = () => library.get().groups[812].list;
+    const [walk, maps] = ['Walk in March', 'Maps'].map((name) => here()?.folders.find((f) => f.name === name));
+    const mine = here()?.files.find((f) => f.name === 'Red sail.jpg');
+    if (!walk || !maps || !mine) throw new Error('not there');
+    renameFolder(place, walk, 'Walk in April');
+    expect(createFolder(place, 'Songs', walk.id)).toMatchObject({ owner: 'Mara Lind', id: expect.stringMatching(/^Mara Lind\/f_/) });
+    // One's own file can lie in the folder of somebody else.
+    moveItems(place, [mine], [], maps.id);
+    expect(waiting()).toEqual({ '812/Mara Lind': 3 });
+    expect(here()?.folders.map((f) => f.name).sort()).toEqual(['Maps', 'Songs', 'Walk in April']);
   });
 
   it('stay waiting when saving fails, also when the files are read again', async () => {
@@ -105,21 +128,53 @@ describe('names and folders', () => {
     await expect(saveLists()).rejects.toMatchObject({ reason: 'declined' });
     expect(library.get().saving).toBe(false);
     await loadMine();
-    expect(waiting()).toEqual([1]);
+    expect(waiting()).toEqual({ mine: 1 });
     expect(folder('Sailing')).toBeTruthy();
   });
 
   it('what is changed while the list is on its way still waits', async () => {
-    made({ saveLists: async () => void createFolder(MINE, 'Skiing', null) });
+    const real = theSource();
+    made({ saved: real.saved, saveLists: async (lists) => (createFolder(MINE, 'Skiing', null), real.saveLists(lists)) });
     createFolder(MINE, 'Sailing', null);
     await saveLists();
-    expect(waiting()).toEqual([1]);
+    expect([...library.get().changes.mine.notes.folders.values()].map((f) => f.name)).toEqual(['Skiing']);
+  });
+
+  it('are still there after the app was closed, without any key', async () => {
+    createFolder(MINE, 'Sailing', null);
+    renameFile(file('Reading list.md'), 'Books.md');
+    await startAgain();
+    expect(folder('Sailing')).toBeTruthy();
+    expect(file('Books.md')).toBeTruthy();
+    expect(waiting()).toEqual({ mine: 2 });
+    await saveLists();
+    expect(await kept()).toBeUndefined();
+  });
+
+  it('a file’s key stays out of what lies on the device', async () => {
+    library.set((s) => ({ mine: { ...s.mine, list: { ...list(), files: [{ ...file('Reading list.md'), seal: { for: 'me', key: 'the key', iv: 'the start' } }] } } }));
+    const { addFile } = await import('./library');
+    addFile({ ...file('Reading list.md'), id: 'qmp_new' });
+    await saveLists().catch(() => undefined);
+    createFolder(MINE, 'Sailing', null);
+    addFile({ ...file('Reading list.md'), id: 'qmp_newer' });
+    await expect.poll(kept).toBeTruthy();
+    expect(JSON.stringify(await kept())).not.toContain('the key');
+  });
+
+  it('what another device saved meanwhile is not undone, and waits no longer', async () => {
+    renameFile(file('Garden plan.pdf'), 'Garden 2027.pdf');
+    const [note] = [...library.get().changes.mine.notes.files.values()];
+    // The same change is on QDN already, for example because the answer to a saving got lost.
+    made({ saved: () => ({ files: new Map([[`${note.service}/${note.owner}/${note.id}`, note]]), folders: new Map() }) });
+    await loadMine();
+    expect(library.get().changes).toEqual({});
   });
 
   it('the same name or the same place is no change', () => {
     renameFile(file('Garden plan.pdf'), 'Garden plan.pdf');
     expect(moveItems(MINE, [file('Garden plan.pdf')], [], null)).toBe(0);
-    expect(waiting()).toEqual([]);
+    expect(waiting()).toEqual({});
   });
 });
 
