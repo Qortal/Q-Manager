@@ -2,12 +2,12 @@
 /**
  * Clicks through the built app in every size and in Hub's light and dark, and takes the pictures.
  *
- *   npm run build && node e2e/screens.mjs [--sizes tab,phone] [--modes dark] [--only states] [--electron <program>] [--out folder]
+ *   npm run build && node e2e/screens.mjs [--sizes tab,phone] [--modes dark] [--languages de,ar] [--only states] [--electron <program>] [--out folder]
  *
  * It serves dist/ the way Core does (a deep address, Core's rules for what a page may load) and
  * lets nothing else through: a request to any other address fails the check. On every screen it
- * looks for errors, sideways scrolling, targets that are too small to hit, tiny text and problems
- * for screen readers (axe).
+ * looks for errors, sideways scrolling, words that are cut off, targets that are too small to hit,
+ * tiny text and problems for screen readers (axe).
  *
  * Needs a Chromium: the one in CHROMIUM, or the newest headless shell Playwright has installed.
  */
@@ -15,6 +15,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { BASE, openBrowser, root, serve } from './browser.mjs';
 import { smallTargets } from './targets.mjs';
+import { escape, like, locale, speak, t } from './words.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
@@ -55,6 +56,9 @@ const SIZES = {
 };
 const sizes = option('sizes', Object.keys(SIZES).join()).split(',');
 const modes = option('modes', 'dark,light').split(',');
+const languages = option('languages', 'en').split(',');
+/** The one that is being looked at. */
+let language = 'en';
 
 const problems = [];
 let pictures = 0;
@@ -65,7 +69,7 @@ async function openApp(size, mode, search = SIZES[size].search) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, locale: 'en-GB', acceptDownloads: true });
   // Patient, because the computer may be busy with something else.
   context.setDefaultTimeout(20_000);
-  const where = `${size} ${mode}`;
+  const where = `${size} ${mode} ${language}`;
   const fail = (text) => problems.push(`${where}: ${text}`);
   await context.route((url) => url.origin !== origin && !['blob:', 'data:'].includes(url.protocol), (route) => {
     fail(`asks for ${route.request().url()}`);
@@ -74,7 +78,7 @@ async function openApp(size, mode, search = SIZES[size].search) {
   const page = await context.newPage();
   page.on('pageerror', (e) => fail(`error: ${e.message}`));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && fail(`console: ${m.text().slice(0, 240)}`));
-  await page.goto(`${origin}${BASE}?theme=${mode}${search ? `&${search}` : ''}`);
+  await page.goto(`${origin}${BASE}?theme=${mode}&lang=${language}${search ? `&${search}` : ''}`);
 
   const check = async (name) => {
     const found = await page.evaluate(() => {
@@ -90,10 +94,25 @@ async function openApp(size, mode, search = SIZES[size].search) {
         const r = el.getBoundingClientRect();
         return r.width > 2 && (r.right > window.innerWidth + 1 || r.left < -1) && !el.closest('[role=group], [aria-hidden=true]');
       });
-      return { wide, tiny: [...tiny], cut: cut.map((el) => (el.getAttribute('aria-label') || el.textContent).slice(0, 40)) };
+      // The app's own words have to be there whole. A name may end in "…" (dir="auto", or in a row of several things): it is shown whole elsewhere.
+      const half = new Set();
+      const line = document.createRange();
+      for (const el of document.querySelectorAll('body *')) {
+        const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+        if (!own.length || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || el.closest('[dir=auto], .sr-only, [aria-hidden=true], [role=dialog] main, script, style') || el.textContent.includes(' · ')) continue;
+        line.setStart(own[0], 0);
+        line.setEnd(own.at(-1), own.at(-1).length);
+        const words = line.getBoundingClientRect();
+        const around = (el.closest('button, [role=button], [role=menuitem]') ?? document.body).getBoundingClientRect();
+        const box = el.getBoundingClientRect();
+        const hides = getComputedStyle(el).overflowX !== 'visible';
+        if ((hides && (words.right > box.right + 1 || words.left < box.left - 1 || words.bottom > box.bottom + 8)) || (!el.closest('[role=group]') && (words.right > around.right + 1 || words.left < around.left - 1))) half.add(el.textContent.trim().slice(0, 40));
+      }
+      return { wide, tiny: [...tiny], half: [...half], cut: cut.map((el) => (el.getAttribute('aria-label') || el.textContent).slice(0, 40)) };
     });
     if (found.wide > 0) fail(`${name}: ${found.wide} px wider than the window`);
     if (found.tiny.length) fail(`${name}: tiny text: ${found.tiny.join(' | ')}`);
+    if (found.half.length) fail(`${name}: words cut off: ${found.half.join(' | ')}`);
     if (found.cut.length) fail(`${name}: outside the window: ${found.cut.join(' | ')}`);
     const little = await page.evaluate(smallTargets, touch ? 44 : 40);
     if (little.length) fail(`${name}: too small to hit: ${little.join(' | ')}`);
@@ -107,13 +126,15 @@ async function openApp(size, mode, search = SIZES[size].search) {
   const shot = async (name, { still = true, deep = true } = {}) => {
     if (still) await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
     await check(name);
-    await page.screenshot({ path: path.join(out, `${size}-${mode}-${name}.png`) });
+    await page.screenshot({ path: path.join(out, `${[size, mode, ...(language === 'en' ? [] : [language]), name].join('-')}.png`) });
     pictures += 1;
     if (deep) await readers(name);
   };
   const button = (name, exact = true) => page.getByRole('button', { name, exact });
   const press = (name, exact) => button(name, exact).first().click();
-  return { page, context, shot, button, press, fail, size, mode, phone: width < 600, narrow: width < 900 };
+  /** The button that says where one is, and opens the other places. */
+  const here = (name) => page.getByRole('button', { name: new RegExp(`^${escape(name)}\\s*${escape(t('comma').trim())}`) });
+  return { page, context, shot, button, press, here, fail, size, mode, phone: width < 600, narrow: width < 900 };
 }
 
 /** Adds the four files; the third one doesn't get through the first time. */
@@ -123,55 +144,55 @@ async function addFiles(a, prefix) {
   await page.getByRole('dialog').waitFor();
   await page.waitForTimeout(150);
   await shot(`${prefix}1-ask`);
-  await press('Publish 4 files');
-  await page.getByText(/^Publishing \d of 4$/).waitFor();
+  await press(t('publishFiles', { n: 4 }));
+  await page.getByRole('status').filter({ hasText: like('queueRunning', { i: /\d/, all: 4 }) }).waitFor();
   await page.waitForTimeout(700);
   await shot(`${prefix}2-on-the-way`, { still: false, deep: false });
-  await page.getByText('3 of 4 published, 1 is missing').waitFor({ timeout: 9000 });
-  await press('Show the files');
+  await page.getByText(t('queueStuck', { done: 3, all: 4, n: 1 })).waitFor({ timeout: 9000 });
+  await press(t('showQueue'));
   await shot(`${prefix}3-one-missing`);
-  await press('Go on');
-  await page.getByText('4 files are published').waitFor({ timeout: 9000 });
-  const names = await page.getByRole('button', { name: /^Open / }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
-  for (const f of FILES) if (names.filter((n) => n === `Open ${f.name}`).length !== 1) fail(`"${f.name}" is ${names.filter((n) => n === `Open ${f.name}`).length} times in the list`);
-  if (!names.includes('Open Harbour at dusk (2).jpg')) fail('the second "Harbour at dusk.jpg" got no name of its own');
-  if (await page.getByText('only on this device').count()) fail('the list was paid for with the files, but still counts as not saved');
+  await press(t('goOn'));
+  await page.getByText(t('queueDone', { n: 4 })).waitFor({ timeout: 9000 });
+  const names = await page.getByRole('button', { name: like('openFile') }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+  for (const f of FILES) if (names.filter((n) => n === t('openFile', { name: f.name })).length !== 1) fail(`"${f.name}" is ${names.filter((n) => n === t('openFile', { name: f.name })).length} times in the list`);
+  if (!names.includes(t('openFile', { name: 'Harbour at dusk (2).jpg' }))) fail('the second "Harbour at dusk.jpg" got no name of its own');
+  if (await page.getByText(like('changes')).count()) fail('the list was paid for with the files, but still counts as not saved');
   await shot(`${prefix}4-published`, { deep: false });
-  await page.getByRole('region', { name: 'Files on their way' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('region', { name: t('queue') }).getByRole('button', { name: t('close') }).click();
 }
 
 /** Puts a newer photo in the place of one that was added before. */
 async function replaceOne(a, prefix) {
   const { page, shot, press, phone, fail } = a;
   const size = () => page.locator('li', { has: button }).first().innerText();
-  const button = page.getByRole('button', { name: 'Open Shells.jpg', exact: true });
+  const button = page.getByRole('button', { name: t('openFile', { name: 'Shells.jpg' }), exact: true });
   const before = await size();
-  await press('More about Shells.jpg');
-  await page.getByRole(phone ? 'button' : 'menuitem', { name: 'Replace with a newer version…' }).click();
-  await page.getByRole('dialog', { name: 'Replace with a newer version' }).waitFor();
+  await press(t('more', { name: 'Shells.jpg' }));
+  await page.getByRole(phone ? 'button' : 'menuitem', { name: t('replace') }).click();
+  await page.getByRole('dialog', { name: t('replaceTitle') }).waitFor();
   await page.waitForTimeout(300);
   await shot(`${prefix}5-replace`);
   await page.getByTestId('pick-newer').setInputFiles({ ...FILES[0], name: 'Shells and a red boat.jpg' });
-  await page.getByRole('region', { name: 'The new version' }).locator('img').waitFor();
+  await page.getByRole('region', { name: t('replaceNew') }).locator('img').waitFor();
   await page.waitForTimeout(150);
   await shot(`${prefix}6-newer`);
-  await press('Replace');
-  await page.getByText('1 file is published').waitFor({ timeout: 9000 });
+  await press(t('replaceButton'));
+  await page.getByText(t('queueDone', { n: 1 })).waitFor({ timeout: 9000 });
   if ((await button.count()) !== 1) fail('the newer version is not in the place of the old one');
   if ((await size()) === before) fail('the newer version has the size of the old one in the list');
   await shot(`${prefix}7-replaced`, { deep: false });
-  await page.getByRole('region', { name: 'Files on their way' }).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('region', { name: t('queue') }).getByRole('button', { name: t('close') }).click();
 }
 
 async function openPictureAndPdf(a, picture, pdf) {
   const { page, shot, press, fail } = a;
-  await press(`Open ${picture}`);
+  await press(t('openFile', { name: picture }));
   await page.waitForFunction(() => document.querySelector('[role=dialog] main img')?.naturalWidth > 0);
   await page.waitForTimeout(100);
   await shot('5-picture');
-  await press('Zoom in');
-  await press('Close');
-  await press(`Open ${pdf}`);
+  await press(t('zoomIn'));
+  await press(t('close'));
+  await press(t('openFile', { name: pdf }));
   // F32: this browser has no PDF window of its own, the app draws the pages itself.
   // The page is on its canvas once some of it has a colour (looked at in a small copy, so the page's own canvas stays as it is).
   await page.waitForFunction(() => [...document.querySelectorAll('canvas')].some((c) => {
@@ -183,7 +204,7 @@ async function openPictureAndPdf(a, picture, pdf) {
   await page.waitForTimeout(200);
   if (!(await page.getByText('1 / ').count())) fail('the PDF says no page number');
   await shot('6-pdf');
-  await press('Close');
+  await press(t('close'));
 }
 
 /** Chooses files and deletes them. `others` are from somebody else: they are chosen too, and stay. */
@@ -191,7 +212,7 @@ async function deleteSome(a, names, { prefix = '', others = [] } = {}) {
   const { page, shot, press, phone, fail } = a;
   const chosen = [...names, ...others];
   for (const [i, name] of chosen.entries()) {
-    const row = page.getByRole('button', { name: `Open ${name}`, exact: true });
+    const row = page.getByRole('button', { name: t('openFile', { name }), exact: true });
     if (phone && !i) {
       // A finger that stays on a row chooses it, the next ones only need a tap.
       const box = await row.boundingBox();
@@ -200,16 +221,16 @@ async function deleteSome(a, names, { prefix = '', others = [] } = {}) {
       await row.dispatchEvent('pointerup', { pointerType: 'touch' });
     } else await row.click(i ? {} : { modifiers: ['Control'] });
   }
-  await page.getByText(new RegExp(`^${chosen.length} selected`)).first().waitFor();
+  await page.getByText(like('selected', { n: chosen.length })).first().waitFor();
   await shot(`${prefix}7-chosen`);
-  await press('Delete');
+  await press(t('remove'));
   await page.getByRole('dialog').waitFor();
-  if (others.length) await page.getByText(/from somebody else and stays/).waitFor();
+  if (others.length) await page.getByText(t('deleteNotYours', { n: 1 })).waitFor();
   await shot(`${prefix}8-delete`);
-  await press(`Delete ${names.length} files`);
-  await page.getByText(`${names.length} files are deleted`).waitFor();
-  for (const name of names) if (await page.getByRole('button', { name: `Open ${name}`, exact: true }).count()) fail(`"${name}" is still in the list`);
-  for (const name of others) if (!(await page.getByRole('button', { name: `Open ${name}`, exact: true }).count())) fail(`"${name}" is from somebody else and is gone`);
+  await press(t('deleteButton', { n: names.length }));
+  await page.getByText(t('deleted', { n: names.length })).waitFor();
+  for (const name of names) if (await page.getByRole('button', { name: t('openFile', { name }), exact: true }).count()) fail(`"${name}" is still in the list`);
+  for (const name of others) if (!(await page.getByRole('button', { name: t('openFile', { name }), exact: true }).count())) fail(`"${name}" is from somebody else and is gone`);
   await shot(`${prefix}9-deleted`, { deep: false });
   // As long as a person needs to read it: the next tap then takes the message away.
   await page.waitForTimeout(1000);
@@ -219,84 +240,84 @@ async function deleteSome(a, names, { prefix = '', others = [] } = {}) {
 async function mine(size, mode) {
   const a = await openApp(size, mode);
   const { page, shot, press, phone, narrow, fail } = a;
-  await page.getByRole('button', { name: 'Open Harbour at dusk.jpg' }).waitFor();
+  await page.getByRole('button', { name: t('openFile', { name: 'Harbour at dusk.jpg' }) }).waitFor();
   await shot('1-my-files');
-  await press('Open the folder Trips');
-  await press('Open the folder Norway');
+  await press(t('openFolder', { name: 'Trips' }));
+  await press(t('openFolder', { name: 'Norway' }));
   if (phone) {
-    await press('Order and filter');
+    await press(t('viewOptions'));
     await page.waitForTimeout(300);
     await shot('2-order');
-    await press('Tiles');
-  } else await press('Show as tiles');
+    await press(t('asTiles'));
+  } else await press(t('showAsTiles'));
   await page.waitForTimeout(300);
   await shot('2-folder-tiles');
   if (phone) {
-    await press('Back');
-    await press('Order and filter');
-    await press('List');
-    await press('Back');
+    await press(t('back'));
+    await press(t('viewOptions'));
+    await press(t('asList'));
+    await press(t('back'));
   } else {
-    await press('Show as a list');
-    await press('My files');
+    await press(t('showAsList'));
+    await press(t('myFiles'));
   }
-  if (narrow) await press('Search');
-  await page.getByRole('textbox', { name: 'Search in My files' }).fill('harbour');
+  if (narrow) await press(t('search'));
+  await page.getByRole('textbox', { name: t('searchIn', { place: t('myFiles') }) }).fill('harbour');
   await shot('2-search', { deep: false });
-  await press('Clear the search');
+  await press(t('clearSearch'));
   await page.waitForTimeout(300);
   await openPictureAndPdf(a, 'Harbour at dusk.jpg', 'Garden plan.pdf');
   await deleteSome(a, ['Reading list.md', 'Boat insurance.pdf']);
-  await press('More about Garden plan.pdf');
+  await press(t('more', { name: 'Garden plan.pdf' }));
   await page.waitForTimeout(300);
   await shot('3-menu');
-  await page.getByRole(phone ? 'button' : 'menuitem', { name: 'Rename' }).click();
-  await page.getByRole('textbox', { name: 'Name' }).fill('Garden plan for next year.pdf');
+  await page.getByRole(phone ? 'button' : 'menuitem', { name: t('rename') }).click();
+  await page.getByRole('textbox', { name: t('name') }).fill('Garden plan for next year.pdf');
   await shot('3-rename', { deep: false });
-  await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: t('rename') }).click();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  await press('More about Garden plan for next year.pdf');
-  await page.getByRole(phone ? 'button' : 'menuitem', { name: 'Details' }).click();
-  await page.getByText('On QDN').waitFor();
+  await press(t('more', { name: 'Garden plan for next year.pdf' }));
+  await page.getByRole(phone ? 'button' : 'menuitem', { name: t('details') }).click();
+  await page.getByText(t('onQdn'), { exact: true }).waitFor();
   await page.waitForTimeout(300);
   await shot('3-details');
-  await press(phone ? 'Back' : 'Close');
+  await press(t(phone ? 'back' : 'close'));
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   await shot('3-renamed', { deep: false });
   // A new folder, and the file into it.
-  await press(phone ? 'Add files' : 'New folder');
-  if (phone) await page.getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Name' }).fill('Garden');
+  await press(t(phone ? 'addFiles' : 'newFolder'));
+  if (phone) await page.getByRole('button', { name: t('newFolder') }).click();
+  await page.getByRole('textbox', { name: t('name') }).fill('Garden');
   await page.waitForTimeout(300);
   await shot('4-new-folder');
-  await press('Create');
+  await press(t('create'));
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  await press('More about Garden plan for next year.pdf');
-  await page.getByRole(phone ? 'button' : 'menuitem', { name: 'Move to…' }).click();
+  await press(t('more', { name: 'Garden plan for next year.pdf' }));
+  await page.getByRole(phone ? 'button' : 'menuitem', { name: t('moveTo') }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Garden', exact: true }).click();
   await page.waitForTimeout(300);
   await shot('4-move');
-  await press('Move here');
+  await press(t('moveHere'));
   await page.getByRole('dialog').waitFor({ state: 'detached' });
-  if (await page.getByRole('button', { name: 'Open Garden plan for next year.pdf' }).count()) fail('a moved file is still in its old place');
+  if (await page.getByRole('button', { name: t('openFile', { name: 'Garden plan for next year.pdf' }) }).count()) fail('a moved file is still in its old place');
   await shot('4-moved', { deep: false });
   // With the mouse: into a folder, and out of it onto the path at the top. A finger scrolls instead.
   if ((!phone || fingers) && (await page.locator('li[draggable=true]').count()) > 0 === phone) fail(phone ? 'a finger would drag files' : 'the mouse can not drag files');
   if (!phone) {
-    const tune = page.getByRole('button', { name: 'Open Morning tune.wav', exact: true });
-    const [from, onto] = [await tune.boundingBox(), await page.getByRole('button', { name: 'Open the folder Garden', exact: true }).boundingBox()];
+    const tune = page.getByRole('button', { name: t('openFile', { name: 'Morning tune.wav' }), exact: true });
+    const [from, onto] = [await tune.boundingBox(), await page.getByRole('button', { name: t('openFolder', { name: 'Garden' }), exact: true }).boundingBox()];
     await page.mouse.move(from.x + 60, from.y + 20);
     await page.mouse.down();
     await page.mouse.move(onto.x + 60, onto.y + 40, { steps: 6 });
     await page.waitForTimeout(150);
     await shot('4-dragging', { deep: false });
     await page.mouse.up();
-    await page.getByText('1 item moved').first().waitFor();
+    await page.getByText(t('moved', { n: 1 })).first().waitFor();
     if (await tune.count()) fail('a file dragged into a folder is still in its old place');
-    await press('Open the folder Garden');
-    await tune.dragTo(page.getByRole('navigation', { name: 'Folders' }).getByRole('button').first());
+    await press(t('openFolder', { name: 'Garden' }));
+    await tune.dragTo(page.getByRole('navigation', { name: t('folders') }).getByRole('button').first());
     await tune.waitFor({ state: 'detached' });
-    await page.getByRole('navigation', { name: 'Folders' }).getByRole('button').first().click();
+    await page.getByRole('navigation', { name: t('folders') }).getByRole('button').first().click();
     await tune.waitFor();
     await page.waitForTimeout(1000);
   }
@@ -309,23 +330,23 @@ async function mine(size, mode) {
     await page.dispatchEvent('main', 'dragenter', { dataTransfer: held });
     await shot('4-drop');
     await page.dispatchEvent('main', 'drop', { dataTransfer: held });
-    await page.getByRole('dialog', { name: 'Add 1 file' }).waitFor();
-    await press('Close');
+    await page.getByRole('dialog', { name: t('addTitle', { n: 1 }) }).waitFor();
+    await press(t('close'));
     await page.getByRole('dialog').waitFor({ state: 'detached' });
   }
   await addFiles(a, 'a');
   await replaceOne(a, 'a');
   // Somewhere else and back: what was added is still there, what was deleted isn't.
-  if (narrow) await page.getByRole('button', { name: /^My files ?, / }).click();
-  await page.getByRole('button', { name: 'From other apps' }).click();
-  await page.getByRole('button', { name: /^Open / }).first().waitFor();
+  if (narrow) await a.here(t('myFiles')).click();
+  await page.getByRole('button', { name: t('otherApps') }).click();
+  await page.getByRole('button', { name: like('openFile') }).first().waitFor();
   await shot('b1-other-apps');
-  if (narrow) await page.getByRole('button', { name: /^From other apps ?, / }).click();
-  await page.getByRole('button', { name: 'My files', exact: true }).last().click();
-  await page.getByRole('button', { name: 'Open Shells.jpg' }).waitFor();
-  if (await page.getByRole('button', { name: 'Open Boat insurance.pdf' }).count()) fail('a deleted file is back');
-  await press('Open the folder Garden');
-  if (!(await page.getByRole('button', { name: 'Open Garden plan for next year.pdf' }).count())) fail('a new name or folder is forgotten');
+  if (narrow) await a.here(t('otherApps')).click();
+  await page.getByRole('button', { name: t('myFiles'), exact: true }).last().click();
+  await page.getByRole('button', { name: t('openFile', { name: 'Shells.jpg' }) }).waitFor();
+  if (await page.getByRole('button', { name: t('openFile', { name: 'Boat insurance.pdf' }) }).count()) fail('a deleted file is back');
+  await press(t('openFolder', { name: 'Garden' }));
+  if (!(await page.getByRole('button', { name: t('openFile', { name: 'Garden plan for next year.pdf' }) }).count())) fail('a new name or folder is forgotten');
   await a.context.close();
 }
 
@@ -333,7 +354,7 @@ async function mine(size, mode) {
 async function group(size, mode) {
   const a = await openApp(size, mode, 'groupId=812');
   const { page, shot, press, phone, narrow, fail } = a;
-  await page.getByRole('button', { name: 'Open Everyone at the pier.jpg' }).waitFor();
+  await page.getByRole('button', { name: t('openFile', { name: 'Everyone at the pier.jpg' }) }).waitFor();
   await shot('g1-group');
   if (narrow && !phone) {
     await page.getByRole('button', { name: /^Harbour walk/ }).click();
@@ -342,19 +363,19 @@ async function group(size, mode) {
     await page.keyboard.press('Escape');
   }
   if (phone) {
-    await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Groups' }).click();
+    await page.getByRole('navigation', { name: t('places') }).getByRole('button', { name: t('groups') }).click();
     await page.getByRole('button', { name: /Garden club/ }).waitFor();
     await shot('g2-groups');
     await page.getByRole('button', { name: /Harbour walk/ }).click();
   }
   if (size !== 'tab') await openPictureAndPdf(a, 'Everyone at the pier.jpg', 'Route to the lighthouse.pdf');
-  await press('Open Who brings which cake.md');
+  await press(t('openFile', { name: 'Who brings which cake.md' }));
   await page.getByRole('table').waitFor();
   await shot('g3-text');
-  await press('Close');
+  await press(t('close'));
   if (fingers && a.size.startsWith('phone')) {
     // F45: a finger on a row scrolls the list.
-    const box = await page.getByRole('button', { name: 'Open Tide times.txt' }).boundingBox();
+    const box = await page.getByRole('button', { name: t('openFile', { name: 'Tide times.txt' }) }).boundingBox();
     const cdp = await a.context.newCDPSession(page);
     const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: box.x + 60, y }] });
     await touch('touchStart', box.y + 20);
@@ -368,12 +389,12 @@ async function group(size, mode) {
   await addFiles(a, 'g4');
   await deleteSome(a, ['Harbour at dusk (2).jpg', 'Shells.jpg'], { prefix: 'g', others: ['Tide times.txt'] });
   // From the group to one's own files.
-  if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'My files' }).click();
+  if (phone) await page.getByRole('navigation', { name: t('places') }).getByRole('button', { name: t('myFiles') }).click();
   else {
     if (narrow) await page.getByRole('button', { name: /^Harbour walk/ }).click();
-    await page.getByRole('button', { name: 'My files', exact: true }).last().click();
+    await page.getByRole('button', { name: t('myFiles'), exact: true }).last().click();
   }
-  await page.getByRole('button', { name: 'Open Garden plan.pdf', exact: true }).waitFor();
+  await page.getByRole('button', { name: t('openFile', { name: 'Garden plan.pdf' }), exact: true }).waitFor();
   await shot('g10-my-files');
   // Hub's own switch, while the app is open.
   const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -385,7 +406,7 @@ async function group(size, mode) {
 
 /** When something is missing or empty. */
 async function states(size, mode) {
-  for (const [name, search, text] of [['s1-not-read', 'made-up=mine', 'Your files could not be read'], ['s2-nothing-yet', 'made-up=nothing', 'No files yet'], ['s3-some-missing', 'made-up=some&groupId=812', /could not be read just now/]]) {
+  for (const [name, search, text] of [['s1-not-read', 'made-up=mine', t('notReadMine')], ['s2-nothing-yet', 'made-up=nothing', t('emptyMine')], ['s3-some-missing', 'made-up=some&groupId=812', like('notReadSome')]]) {
     const a = await openApp(size, mode, search);
     await a.page.getByText(text).waitFor();
     await a.shot(name);
@@ -394,46 +415,50 @@ async function states(size, mode) {
   // The names can't be read: the window for adding opens all the same, says why it has to wait and tries again.
   const a = await openApp(size, mode, 'made-up=names');
   await a.page.getByTestId('pick').setInputFiles({ name: 'Tent.txt', mimeType: 'text/plain', buffer: Buffer.from('sleeps four') });
-  await a.page.getByText(/Your names could not be read/).waitFor();
+  await a.page.getByText(t('notReadNames')).waitFor();
   await a.shot('s4-no-names');
-  await a.press('Try again');
-  await a.page.getByRole('button', { name: 'Publish 1 file' }).waitFor();
+  await a.press(t('tryAgain'));
+  await a.page.getByRole('button', { name: t('publishFiles', { n: 1 }) }).waitFor();
   // More than Hub takes at once, and a film nobody can take the place out of.
-  await a.press(a.phone ? 'Back' : 'Close');
+  await a.press(t(a.phone ? 'back' : 'close'));
   await a.page.getByRole('dialog').waitFor({ state: 'detached' });
   await a.page.getByTestId('pick').setInputFiles([FILES[0], { name: 'Boat trip.mov', mimeType: 'video/quicktime', buffer: Buffer.from('no real film') }, ...Array.from({ length: 28 }, (_, i) => ({ name: `Page ${i + 1}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`the text of page ${i + 1}`) }))]);
-  await a.page.getByText(/Hub asks you 2 times/).waitFor();
+  await a.page.getByText(t('approvals', { n: 2, most: 25 })).waitFor();
   await a.page.waitForTimeout(150);
   await a.shot('s5-many');
-  await a.page.getByText(/can say where and when it was taken/).scrollIntoViewIfNeeded();
+  await a.page.getByText(like('photoDataKept')).scrollIntoViewIfNeeded();
   await a.shot('s5-many-below', { deep: false });
-  await a.press('Show all 30 files');
+  await a.press(t('allFiles', { n: 30 }));
   if ((await a.page.getByRole('dialog').getByRole('listitem').count()) !== 30) a.fail('not all 30 files show');
   await a.context.close();
   // Folders of 0.2.7 that lie only here: one tap, and nobody asks any more.
   const b = await openApp(size, mode, 'made-up=old');
-  await b.page.getByText(/Folders and names from your earlier Q-Manager are only on this device/).waitFor();
+  await b.page.getByText(t('noteOnlyHere')).waitFor();
   await b.shot('s6-old-folders');
-  await b.press('Save for 0.01 QORT');
-  await b.page.getByText('Your list is saved to QDN').waitFor();
+  await b.press(t('saveList', { qort: (0.01).toLocaleString(locale(), { minimumFractionDigits: 2 }) }));
+  await b.page.getByText(t('listSaved')).waitFor();
   await b.shot('s6-saved', { deep: false });
-  if (await b.page.getByText(/only on this device/).count()) b.fail('it still offers to save the old folders');
+  if (await b.page.getByText(t('noteOnlyHere')).count() || await b.page.getByText(like('changes')).count()) b.fail('it still offers to save the old folders');
   await b.context.close();
 }
 
-const jobs = sizes.flatMap((size) => modes.flatMap((mode) => [...(SIZES[size].search ? [] : [mine]), group, ...(['tab', 'narrow', 'phone'].includes(size) ? [states] : [])].map((run) => ({ name: `${size} ${mode} ${run.name}`, run: () => run(size, mode) })))).filter((job) => job.name.includes(option('only', '')));
+const work = () => sizes.flatMap((size) => modes.flatMap((mode) => [...(SIZES[size].search ? [] : [mine]), group, ...(['tab', 'narrow', 'phone'].includes(size) ? [states] : [])].map((run) => ({ name: `${size} ${mode} ${run.name}`, run: () => run(size, mode) })))).filter((job) => job.name.includes(option('only', '')));
 const started = Date.now();
-await Promise.all(
-  Array.from({ length: Number(option('at-once', '4')) }, async () => {
-    for (let job = jobs.shift(); job; job = jobs.shift()) {
-      try {
-        await job.run();
-      } catch (e) {
-        problems.push(`${job.name}: STOPPED: ${String(e.message ?? e).split('\n').slice(0, 4).join(' ')}`);
+for (language of languages) {
+  await speak(language);
+  const jobs = work();
+  await Promise.all(
+    Array.from({ length: Number(option('at-once', '4')) }, async () => {
+      for (let job = jobs.shift(); job; job = jobs.shift()) {
+        try {
+          await job.run();
+        } catch (e) {
+          problems.push(`${job.name} ${language}: STOPPED: ${String(e.message ?? e).split('\n').slice(0, 4).join(' ')}`);
+        }
       }
-    }
-  }),
-);
+    }),
+  );
+}
 await browser.close();
 closeServer();
 console.log(`${pictures} pictures in ${out}, ${Math.round((Date.now() - started) / 1000)} s`);
