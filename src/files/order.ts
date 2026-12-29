@@ -69,12 +69,14 @@ export function sections(files: readonly FileEntry[], by: Sort, now: number = Da
   const rest = files.filter((f) => !f.pinned);
   const out: Section[] = pinned.length ? [{ title: t('pinned'), files: pinned }] : [];
   if (by !== 'date') return rest.length ? [...out, { title: pinned.length ? t('moreFiles') : '', files: rest }] : out;
-  let month = '';
+  // Newest first: a month ends with the first file from before it.
+  let begins = Infinity;
   for (const f of rest) {
-    const day = new Date(f.at);
-    const its = `${day.getFullYear()} ${day.getMonth()}`;
-    if (its !== month) out.push({ title: formatMonth(f.at, now), files: [] });
-    month = its;
+    if (f.at < begins) {
+      const day = new Date(f.at);
+      begins = new Date(day.getFullYear(), day.getMonth()).getTime();
+      out.push({ title: formatMonth(f.at, now), files: [] });
+    }
     out[out.length - 1].files.push(f);
   }
   return out;
