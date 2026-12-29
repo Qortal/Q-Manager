@@ -8,7 +8,7 @@
  *
  * Nothing here reaches a node or a Hub.
  */
-import { answerHub, GARDEN, HARBOUR, makeWorld, ME, textOf } from '../src/test/world.ts';
+import { answerHub, GARDEN, HARBOUR, makeWorld, ME, openLink, textOf } from '../src/test/world.ts';
 import { device as openDevice, runJobs, startChecks } from './browser.mjs';
 
 const HOME = 'node.home';
@@ -41,6 +41,8 @@ const thing = (qdn, begins) => qdn.things.filter((x) => x.id.startsWith(begins))
 const studio = await check.browser.newPage({ viewport: { width: 640, height: 400 } });
 await studio.setContent('<body style="margin:0;background:linear-gradient(90deg,#c33 50%,#36c 50%)">');
 const plain = await studio.screenshot({ type: 'jpeg', quality: 90 });
+await studio.setContent('<body style="margin:0;background:#2a4">');
+const green = { name: 'Harbour, greener.jpg', mimeType: 'image/jpeg', buffer: await studio.screenshot({ type: 'jpeg', quality: 90 }) };
 await studio.close();
 const exif = [0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, ...Buffer.from('GPS 60 23 N BERGEN')];
 const photo = { name: 'Harbour.jpg', mimeType: 'image/jpeg', buffer: Buffer.concat([plain.subarray(0, 2), Buffer.from([0xff, 0xe1, 0, exif.length + 8, ...Buffer.from('Exif\0\0'), ...exif]), plain.subarray(2), Buffer.from('BERGEN')]) };
@@ -93,6 +95,54 @@ const jobs = {
     await open(page, 'Packing.txt').waitFor();
     await page.waitForFunction(small);
     await a.close();
+  },
+  'a newer version opens from the links that are out, here and on another device': async (name) => {
+    const qdn = world();
+    const a = await device(name, qdn);
+    const page = await a.visit();
+    await page.getByRole('button', { name: 'Add files' }).first().waitFor();
+    await pick(page, [photo, text('Packing.txt', 'Tent, stove, rope')]);
+    await publish(page, 2);
+    await page.evaluate(() => void (navigator.clipboard.writeText = async (link) => void (window.copied = link)));
+    const menu = async (file, what) => {
+      await page.getByRole('button', { name: `More about ${file}` }).click();
+      await page.getByRole('menuitem', { name: what }).click();
+    };
+    const replace = async (file, newer) => {
+      await menu(file, 'Replace with a newer version…');
+      await page.getByTestId('pick-newer').setInputFiles(newer);
+      await page.getByRole('region', { name: 'The new version' }).getByText(newer.name).waitFor();
+      await page.getByRole('button', { name: 'Replace', exact: true }).click();
+      await page.getByText('1 file is published', { exact: true }).waitFor();
+    };
+    await menu('Packing.txt', 'Copy link');
+    const link = await (await page.waitForFunction(() => window.copied)).jsonValue();
+    if (openLink(qdn, link).content !== 'Tent, stove, rope') a.fail('the link opens something else from the start');
+    await replace('Packing.txt', text('Packing, short.txt', 'Only the rope this time'));
+    if (openLink(qdn, link).content !== 'Only the rope this time') a.fail('the link that is out doesn’t open the newer version');
+    await reads(page, 'Packing.txt', 'Only the rope this time');
+
+    // The small picture changes with it, without opening the file.
+    const colour = () => {
+      const img = document.querySelector('main li img');
+      if (!img?.naturalWidth) return '';
+      const pen = new OffscreenCanvas(1, 1).getContext('2d');
+      pen.drawImage(img, 0, 0, 1, 1);
+      const [red, greenish] = pen.getImageData(0, 0, 1, 1).data;
+      return greenish > 1.5 * red ? 'green' : 'other';
+    };
+    if ((await (await page.waitForFunction(colour)).jsonValue()) !== 'other') a.fail('the photo is green from the start');
+    await replace('Harbour.jpg', green);
+    await page.waitForFunction(`(${colour})() === 'green'`);
+    if (thing(qdn, 'qmp_').length !== 2) a.fail('there are more or fewer than two files');
+    await a.close();
+
+    const b = await device(`${name}, the other one`, qdn);
+    const other = await b.visit();
+    await reads(other, 'Packing.txt', 'Only the rope this time');
+    await open(other, 'Harbour.jpg').click();
+    await other.waitForFunction(() => document.querySelector('[role=dialog] main img')?.naturalWidth === 640);
+    await b.close();
   },
   'a public photo goes out without its place': async (name) => {
     const qdn = world();

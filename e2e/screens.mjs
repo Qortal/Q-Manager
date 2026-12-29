@@ -140,6 +140,29 @@ async function addFiles(a, prefix) {
   await page.getByRole('region', { name: 'Files on their way' }).getByRole('button', { name: 'Close' }).click();
 }
 
+/** Puts a newer photo in the place of one that was added before. */
+async function replaceOne(a, prefix) {
+  const { page, shot, press, phone, fail } = a;
+  const size = () => page.locator('li', { has: button }).first().innerText();
+  const button = page.getByRole('button', { name: 'Open Shells.jpg', exact: true });
+  const before = await size();
+  await press('More about Shells.jpg');
+  await page.getByRole(phone ? 'button' : 'menuitem', { name: 'Replace with a newer version…' }).click();
+  await page.getByRole('dialog', { name: 'Replace with a newer version' }).waitFor();
+  await page.waitForTimeout(300);
+  await shot(`${prefix}5-replace`);
+  await page.getByTestId('pick-newer').setInputFiles({ ...FILES[0], name: 'Shells and a red boat.jpg' });
+  await page.getByRole('region', { name: 'The new version' }).locator('img').waitFor();
+  await page.waitForTimeout(150);
+  await shot(`${prefix}6-newer`);
+  await press('Replace');
+  await page.getByText('1 file is published').waitFor({ timeout: 9000 });
+  if ((await button.count()) !== 1) fail('the newer version is not in the place of the old one');
+  if ((await size()) === before) fail('the newer version has the size of the old one in the list');
+  await shot(`${prefix}7-replaced`, { deep: false });
+  await page.getByRole('region', { name: 'Files on their way' }).getByRole('button', { name: 'Close' }).click();
+}
+
 async function openPictureAndPdf(a, picture, pdf) {
   const { page, shot, press, fail } = a;
   await press(`Open ${picture}`);
@@ -291,6 +314,7 @@ async function mine(size, mode) {
     await page.getByRole('dialog').waitFor({ state: 'detached' });
   }
   await addFiles(a, 'a');
+  await replaceOne(a, 'a');
   // Somewhere else and back: what was added is still there, what was deleted isn't.
   if (narrow) await page.getByRole('button', { name: /^My files ?, / }).click();
   await page.getByRole('button', { name: 'From other apps' }).click();
