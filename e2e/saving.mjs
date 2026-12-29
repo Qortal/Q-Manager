@@ -30,6 +30,11 @@ const reads = async (page, name, content) => {
   await page.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('dialog').waitFor({ state: 'detached' });
 };
+/** As when a tab in Hub is closed: the app hears of it. */
+const leave = async (page) => {
+  await page.goto('about:blank');
+  await page.close();
+};
 const thing = (qdn, begins) => qdn.things.filter((x) => x.id.startsWith(begins));
 
 /** A photo as a camera makes it: with its place, turned by a quarter. */
@@ -138,13 +143,12 @@ const jobs = {
     await pick(page, [text('One.txt', 'the first one'), text('Two.txt', 'the second one')]);
     await page.getByRole('button', { name: 'Publish 2 files' }).click();
     await isAsked;
-    await page.goto('about:blank');
-    await page.close();
+    await leave(page);
 
     // Hub hasn't got to it yet when the app is opened again.
     page = await a.visit();
     await page.getByText('0 of 2 published, 2 are missing').waitFor();
-    await page.close();
+    await leave(page);
     go();
     await isDone;
     page = await a.visit();
@@ -186,9 +190,10 @@ const jobs = {
     const film = Buffer.alloc(17 * 1024 * 1024, 'film and sound ');
     await pick(page, [{ name: 'Film.txt', mimeType: 'text/plain', buffer: film }, text('Packing.txt', 'Tent, stove, rope')]);
     await publish(page, 2);
-    const large = qdn.things.find((x) => x.data.length === film.length);
-    if (!large) a.fail('it was not sealed while it was sent');
-    else if (textOf(Uint8Array.from(large.data.slice(0, 5000))).includes('film')) a.fail('it can be read on QDN');
+    // The windows of an Electron know no touch, and what isn't a phone seals larger files as a whole.
+    const phone = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+    if (phone && !qdn.things.some((x) => x.data.length === film.length)) a.fail('it was not sealed while it was sent');
+    if (qdn.things.some((x) => textOf(Uint8Array.from(x.data.slice(0, 5000))).includes('film'))) a.fail('it can be read on QDN');
     await a.close();
     const b = await device(`${name}, the other one`, qdn, { width: 390, height: 844, touch: true, host: HOME });
     const other = await b.visit();

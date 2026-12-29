@@ -104,6 +104,7 @@ export async function openBrowser(electron, args = []) {
     const open = async () => {
       const [page] = await Promise.all([app.waitForEvent('window'), app.evaluate(({ BrowserWindow }, o) => void new BrowserWindow(o).loadURL('about:blank'), options)]);
       page.setDefaultTimeout(patience);
+      await page.waitForLoadState();
       for (const rule of rules) await page.route(...rule);
       pages.push(page);
       return page;
