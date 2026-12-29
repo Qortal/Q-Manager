@@ -3,12 +3,21 @@ export type Kind = 'picture' | 'video' | 'sound' | 'document' | 'page' | 'other'
 /** Who can open a file: everybody, only its owner (and holders of the link), or a group's members. */
 export type Access = 'public' | 'private' | 'group';
 
+/** What opens a sealed file, as far as a list knows it. */
+interface Keys {
+  /** the file's own key */
+  key?: string;
+  /** Hub sealed it while it was sent: where that began, and the checksum of what was inside */
+  iv?: string;
+  sum?: string;
+}
+
 /** With whose key a file is sealed. */
 export type Seal =
-  /** one's own account; `key` is the file's own key and `by` who sealed it, if a list knows them */
-  | { for: 'me'; key?: string; by?: string }
+  /** one's own account; `by` is who sealed it */
+  | ({ for: 'me'; by?: string } & Keys)
   /** a group; which one is missing for some of the oldest files */
-  | { for: 'group'; group?: number };
+  | ({ for: 'group'; group?: number } & Keys);
 
 export interface FileEntry {
   service: string;
@@ -39,19 +48,25 @@ export interface FileEntry {
   pinned?: boolean;
   /** a small picture that came with a list (a data address) */
   small?: string;
+  /** when its name or folder was last changed, in ms */
+  changed?: number;
 }
 
 export interface Folder {
   id: string;
   name: string;
   parent: string | null;
+  /** In a group: the member who made it, and everybody sees it. Without one, only oneself does. */
+  owner?: string;
+  changed?: number;
 }
 
 /**
- * What is missing in a list, to be said above the files: some files could not be read, folders saved
- * on QDN could not be read, or there are files of an earlier Q-Manager and nobody knows their folders.
+ * What is to be said above the files: some files could not be read, folders saved on QDN could not be
+ * read, there are files of an earlier Q-Manager and nobody knows their folders, or folders and names
+ * of an earlier Q-Manager are only on this device.
  */
-export type Note = 'someFiles' | 'savedFolders' | 'noFolders';
+export type Note = 'someFiles' | 'savedFolders' | 'noFolders' | 'onlyHere';
 
 export interface Listing {
   files: FileEntry[];
@@ -63,11 +78,14 @@ export interface Listing {
   about?: Group;
 }
 
-/** Which list on QDN: every name has one of its own, and another one in each of its groups. */
+/** Which list on QDN: one's own, whose `owner` is '', or that of one's name in a group. */
 export interface ListId {
   owner: string;
   group?: number;
 }
+
+export const MY_LIST: ListId = { owner: '' };
+export const listKeyOf = ({ owner, group }: ListId): string => (group === undefined ? 'mine' : `${group}/${owner}`);
 
 export interface Group {
   id: number;
