@@ -14,6 +14,25 @@ export function from64(text: string): Bytes {
   return to === out.length ? out : out.slice(0, to);
 }
 
+/** Base64 of something small. */
+export function to64(bytes: Bytes): string {
+  let text = '';
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+}
+
+/** Base64 of something that may be large: the browser makes it. */
+export const as64 = (blob: Blob): Promise<string> =>
+  new Promise((done, stop) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result);
+      done(url.slice(url.indexOf(',') + 1));
+    };
+    reader.onerror = () => stop(reader.error ?? new Error('not read'));
+    reader.readAsDataURL(blob);
+  });
+
 export const startOf = (bytes: Bytes, letters: number): string => String.fromCharCode(...bytes.subarray(0, letters));
 
 const at = (bytes: Bytes, place: number): number => bytes[place] ?? 0;

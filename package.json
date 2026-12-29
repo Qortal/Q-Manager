@@ -12,13 +12,15 @@
     "lint": "eslint src e2e --max-warnings 0",
     "test": "vitest run",
     "screens": "node e2e/screens.mjs",
-    "old-data": "node e2e/old-data.mjs"
+    "old-data": "node e2e/old-data.mjs",
+    "saving": "node e2e/saving.mjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
     "@mui/icons-material": "9.4.0",
     "@mui/material": "9.4.0",
+    "@noble/ciphers": "2.4.0",
     "pdfjs-dist": "6.4.299",
     "react": "19.3.0",
     "react-dom": "19.3.0"
