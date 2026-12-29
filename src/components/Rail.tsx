@@ -66,8 +66,9 @@ export function PlaceList({ notes = false, onPick }: { notes?: boolean; onPick?:
   const account = library.use((s) => s.account);
   const failed = library.use((s) => s.accountFailed);
   const groups = account?.groups ?? NO_GROUPS;
-  // No groups and unknown groups look the same, so the second is said.
-  const missing = account ? (account.groups ? '' : t('notReadGroups')) : failed ? t(failed === 'signIn' ? REASON_TEXT[failed] : 'notReadGroups') : '';
+  const place = view.use((v) => v.place);
+  // No groups and unknown groups look the same, so the second is said. Whose account it is, the page itself asks, but for a group it doesn't.
+  const missing = account ? (account.groups ? '' : t('notReadGroups')) : !failed ? '' : failed !== 'signIn' ? t('notReadGroups') : place.at === 'group' ? t(REASON_TEXT[failed]) : '';
   return (
     <>
       <PlaceRow place={{ at: 'mine' }} icon={<FolderSharedOutlinedIcon />} label={t('myFiles')} onPick={onPick} />
