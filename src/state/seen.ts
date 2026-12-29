@@ -1,5 +1,5 @@
 /** What was read once on this device and needn't be said again. */
-const KEY = 'q-manager-seen';
+const KEY = 'q-manager-2-seen';
 
 function all(): string[] {
   try {

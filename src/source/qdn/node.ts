@@ -44,20 +44,21 @@ export const address = (parts: readonly (string | number)[], values: Parameters<
 interface Limits {
   signal?: AbortSignal;
   ms?: number;
+  headers?: Record<string, string>;
 }
 
 /**
  * One request; `read` takes its answer apart. Both together are stopped after `ms` or by `signal`. No
  * connection, no time left, an answer without sense or a node in trouble: Problem('node').
  */
-export async function fromNode<T>(url: string, read: (answer: Response) => T | Promise<T>, { signal, ms = LIMIT_MS }: Limits = {}): Promise<T> {
+export async function fromNode<T>(url: string, read: (answer: Response) => T | Promise<T>, { signal, ms = LIMIT_MS, headers }: Limits = {}): Promise<T> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), ms);
   const pass = () => stop.abort();
   signal?.addEventListener('abort', pass);
   try {
     signal?.throwIfAborted();
-    const answer = await fetch(url, { signal: stop.signal });
+    const answer = await fetch(url, { signal: stop.signal, headers });
     if (answer.status >= 500) throw new Problem('node');
     if (!answer.ok) throw new NodeAnswer(answer.status);
     return await read(answer);

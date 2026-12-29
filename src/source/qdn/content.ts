@@ -92,16 +92,19 @@ async function readAll(answer: Response, size: number, signal: AbortSignal, onPa
   }
 }
 
-/** The bytes on QDN, sealed or not. */
-async function load(file: Where & { size: number }, signal: AbortSignal, onPart?: OnPart): Promise<Blob> {
+/** Asks the node for a file that is there. */
+async function ask<T>(file: Where, read: (answer: Response) => T | Promise<T>, signal: AbortSignal, headers?: Record<string, string>): Promise<T> {
   try {
-    return await readAll(await fromNode(fileAddress(file), (answer) => answer, { signal, ms: BUILD_MS }), file.size, signal, onPart);
+    return await fromNode(fileAddress(file), read, { signal, ms: BUILD_MS, headers });
   } catch (e) {
     // 400: the node wants to know which of the files. Else it lost a part of it since a moment ago.
     if (e instanceof NodeAnswer) throw new Problem(e.status === 400 ? 'several' : 'waiting');
     throw e;
   }
 }
+
+/** The bytes on QDN, sealed or not. */
+const load = async (file: Where & { size: number }, signal: AbortSignal, onPart?: OnPart): Promise<Blob> => readAll(await ask(file, (answer) => answer, signal), file.size, signal, onPart);
 
 /** Who may help to open sealed files: one's own public key, and the private groups one is in. */
 export interface Opener {
@@ -143,6 +146,26 @@ async function firstOf<T>(ways: readonly (() => Promise<T>)[]): Promise<T> {
 }
 
 const looksSealed = (start: string): boolean => start.startsWith('qortalGroupEncryptedData') || start.startsWith('qortalEncryptedData');
+
+/** Whether a file that is there is sealed. Only its first letters are read, however large it is. */
+export const isSealed = (file: Where, signal: AbortSignal): Promise<boolean> =>
+  ask(
+    file,
+    async (answer) => {
+      const reader = answer.body?.getReader();
+      let start = '';
+      while (reader && start.length < 30) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        start += startOf(value, 30);
+      }
+      // A node that sends all of it anyway is stopped here.
+      void reader?.cancel().catch(() => undefined);
+      return looksSealed(start);
+    },
+    signal,
+    { range: 'bytes=0-47' },
+  );
 
 /** Opens sealed bytes with Hub, whatever they were sealed with. The first letters tell how, not the id (F35). */
 export async function unseal(data64: string, seal: Seal | undefined, who: Opener): Promise<{ bytes: Bytes; key?: string }> {

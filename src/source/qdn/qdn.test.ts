@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FileEntry, Listing } from '../../files/types';
-import { folder, oldFile, oldList, oldPrivate } from '../../test/oldList';
-import { GARDEN, HARBOUR, keyNo, ME, seal, standIn, type Thing, type World } from '../../test/qdn';
+import { standIn } from '../../test/qdn';
+import { folder, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, seal, type Thing, type World } from '../../test/world';
 import { qdnSource } from './index';
 
 const NOW = Date.UTC(2026, 10, 3);
@@ -332,15 +332,26 @@ describe('opening', () => {
   });
 
   it('F34: public films play from the node, without being loaded whole', async () => {
-    const { source, qdn } = mine({ things: [thing('VIDEO', 'q-manager-858-aB3dE5gH7j', LONG), thing('VIDEO', 'pub-q-manager-boat #1/2', LONG, { files: ['boat.mp4'] }), thing('VIDEO_PRIVATE', 'p-q-manager-858-bB3dE5gH7j', seal.withKey(LONG, keyNo(1)))] });
+    const film = (id: string, data: Thing['data'], more: Partial<Thing> = {}) => thing('VIDEO', id, data, more);
+    const { source, qdn } = mine({
+      things: [
+        film('pub-q-manager-boat #1/2', LONG, { files: ['boat.mp4'] }),
+        film('q-manager-858-aB3dE5gH7j', LONG, { files: ['pier.mp4'] }),
+        film('q-manager-858-bB3dE5gH7j', seal.forMe(LONG), { files: ['sealed.mp4'] }),
+        thing('VIDEO_PRIVATE', 'p-q-manager-858-cB3dE5gH7j', seal.withKey(LONG.repeat(20), keyNo(1))),
+      ],
+    });
     const all = await source.mine();
-    const signal = new AbortController().signal;
-    const before = qdn.asked.length;
-    expect(await source.stream?.(find(all, 'boat.mp4'), signal)).toBe('/arbitrary/VIDEO/Mara%20Lind/pub-q-manager-boat%20%231%2F2');
-    expect(qdn.asked.slice(before)).toHaveLength(1);
-    // Sealed ones have to be opened first, and one of the oldest may be sealed.
-    expect(source.stream?.(find(all, 'Private file'), signal)).toBeNull();
-    expect(source.stream?.(find(all, 'q-manager-858-aB3dE5gH7j'), signal)).toBeNull();
+    const address = async (name: string) => {
+      const before = qdn.asked.length;
+      const answer = await source.asItIs?.(find(all, name), new AbortController().signal);
+      return [answer, qdn.asked.length - before];
+    };
+    expect(await address('boat.mp4')).toEqual(['/arbitrary/VIDEO/Mara%20Lind/pub-q-manager-boat%20%231%2F2', 1]);
+    // Neither the id nor the place of the oldest files tells whether they are sealed, their first letters do.
+    expect(await address('pier.mp4')).toEqual(['/arbitrary/VIDEO/Mara%20Lind/q-manager-858-aB3dE5gH7j', 2]);
+    expect(await address('sealed.mp4')).toEqual([null, 2]);
+    expect(await address('Private file')).toEqual([null, 0]);
   });
 
   it('a closed window stops the loading', async () => {

@@ -1,6 +1,5 @@
 import { kindOf } from '../files/kinds';
 import type { FileEntry } from '../files/types';
-import { maybeSealed } from '../source/qdn/ids';
 import { Problem } from '../source/source';
 
 type Ask = (request: Record<string, unknown>, timeout?: number) => Promise<unknown>;
@@ -57,8 +56,8 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** Hub fetches a public file from the node by itself, however large it is. Its address is built without care for these signs. */
-export const hubCanFetch = (file: FileEntry): boolean => inHub() && !file.seal && !maybeSealed(file.id) && !/[#?%/\\]/.test(file.owner + file.id);
+/** Hub fetches a file that isn't sealed by itself, however large it is, but puts its address together without care for these signs. */
+export const hubCanFetch = (file: FileEntry): boolean => inHub() && !/[#?%/\\]/.test(file.owner + file.id);
 
 export const saveFromQdn = (file: FileEntry): Promise<unknown> => askHub({ action: 'SAVE_FILE', filename: file.name, mimeType: file.type || 'application/octet-stream', location: { service: file.service, name: file.owner, ...(file.id ? { identifier: file.id } : {}) } }, 60 * 60_000);
 

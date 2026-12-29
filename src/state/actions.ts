@@ -6,7 +6,7 @@ import { reasonOf } from '../source/source';
 import { t } from '../text';
 import { library } from './library';
 import { REASON_TEXT } from './reasons';
-import { toast } from './toasts';
+import { dismissToast, toast } from './toasts';
 
 /** Only the name that published a file can change or delete it. */
 export function isMine(file: FileEntry): boolean {
@@ -30,16 +30,27 @@ export async function copyLink(file: FileEntry): Promise<void> {
   else toast(`${t('linkNotCopied')} ${link}`, { kind: 'error', ms: 0 });
 }
 
+/** After this long somebody wants to know that a file is on its way. */
+const SLOW_MS = 700;
+
 export async function saveToDisk(files: readonly FileEntry[]): Promise<void> {
   for (const file of files) {
+    let note = 0;
+    const slow = setTimeout(() => (note = toast(t('fetching', { name: file.name }), { ms: 0 })), SLOW_MS);
+    const arrived = () => {
+      clearTimeout(slow);
+      if (note) dismissToast(note);
+    };
     try {
-      if (hubCanFetch(file)) await saveFromQdn(file);
-      else {
-        const blob = await contentOf(file);
-        await saveBlob(blob, withEnding(file.name, blob.type));
-      }
+      // Hub's own saving breaks off when the node doesn't have the file yet, so it is waited for here.
+      const address = hubCanFetch(file) ? await theSource().asItIs?.(file, new AbortController().signal) : null;
+      const blob = address ? null : await contentOf(file);
+      arrived();
+      if (blob) await saveBlob(blob, withEnding(file.name, blob.type));
+      else await saveFromQdn(file);
       toast(t('saved', { name: file.name }), { kind: 'success' });
     } catch (e) {
+      arrived();
       const reason = reasonOf(e);
       // Whoever said no in Hub knows it already.
       if (reason !== 'declined') toast([t('notSaved', { name: file.name }), reason === 'unknown' ? '' : t(REASON_TEXT[reason])].filter(Boolean).join(' '), { kind: 'error' });

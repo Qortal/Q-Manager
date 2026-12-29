@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folder, oldFile, oldList, oldPrivate } from '../../test/oldList';
+import { folder, oldFile, oldList, oldPrivate } from '../../test/world';
 import { joinOldLists, readOldList, type Known, type OldList } from './oldLists';
 
 const read = (raw: unknown): OldList => {

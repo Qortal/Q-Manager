@@ -6,10 +6,10 @@ import { setSource } from './source/current';
 import { qdnSource } from './source/qdn';
 import { load, loadAccount } from './state/library';
 import { startPlace, view } from './state/view';
-import { folder, oldFile, oldList, oldPrivate } from './test/oldList';
 import { dialogGone, file, type User } from './test/openApp';
-import { HARBOUR, keyNo, ME, seal, standIn, type StandIn, type Thing, type World } from './test/qdn';
+import { standIn, type StandIn } from './test/qdn';
 import { setWidth } from './test/setup';
+import { folder, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, seal, type Thing, type World } from './test/world';
 
 const thing = (service: string, id: string, data: Thing['data'], more: Partial<Thing> = {}): Thing => ({ service, owner: 'Mara Lind', id, data, ...more });
 const LONG = 'a text that is longer than anything that was deleted';
@@ -90,6 +90,31 @@ describe('the app on QDN', () => {
     expect(await (hub[2].blob as Blob).text()).toBe('# The plan');
   });
 
+  it('F31: a file that takes a while to save says so, and one nobody has says why', async () => {
+    let status = 'DOWNLOADING';
+    const { user, hub } = await open({ things: [thing('DOCUMENT', 'pub-q-manager-far', LONG, { files: ['far.txt'], status: () => ({ status }) })] });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const save = async () => {
+      await user.click(screen.getByRole('button', { name: 'More about far.txt' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Save' }));
+    };
+    await save();
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.getByText('Getting far.txt from QDN…')).toBeVisible();
+    status = 'READY';
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(screen.queryByText('Getting far.txt from QDN…')).toBeNull();
+    expect(screen.getByText('far.txt is saved')).toBeVisible();
+    expect(hub.at(-1)).toMatchObject({ action: 'SAVE_FILE', filename: 'far.txt' });
+
+    status = 'MISSING_DATA';
+    await save();
+    await act(() => vi.advanceTimersByTimeAsync(48_000));
+    expect(screen.getByText('far.txt could not be saved. Nobody who has it could be reached. Try again later.')).toBeVisible();
+    expect(hub.filter((r) => r.action === 'SAVE_FILE')).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
   it('C9: a private file in no list says so, and its kind shows once it was opened', async () => {
     const { user } = await open(world);
     expect(screen.getByText(/folders of your earlier Q-Manager were not found here/)).toBeVisible();
@@ -111,7 +136,7 @@ describe('the app on QDN', () => {
     const { user } = await open(world);
     await user.click(within(screen.getByText(/were not found here/).closest('[role=alert]') as HTMLElement).getByRole('button', { name: 'Close' }));
     expect(screen.queryByText(/were not found here/)).toBeNull();
-    expect(JSON.parse(localStorage.getItem('q-manager-seen') ?? '')).toEqual(['noFolders']);
+    expect(JSON.parse(localStorage.getItem('q-manager-2-seen') ?? '')).toEqual(['noFolders']);
   });
 
   it('C17 F37: from a group’s chat it starts in that group, with everybody’s files', async () => {

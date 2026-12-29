@@ -193,6 +193,7 @@ export const en = {
   linkNotCopied: 'The link could not be copied. Here it is:',
   linkPrivate: 'Link copied. Whoever has it can open this private file.',
   linkGroup: 'Link copied. It opens for members of the group.',
+  fetching: 'Getting {name} from QDN…',
   saved: '{name} is saved',
   notSaved: '{name} could not be saved.',
   remove: 'Delete',

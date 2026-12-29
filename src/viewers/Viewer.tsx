@@ -69,7 +69,7 @@ const MAY_PASS: readonly Reason[] = ['node', 'waiting', 'unknown'];
 function Loaded({ file, look, onSave }: { file: FileEntry; look: Look; onSave: () => void }) {
   const [part, setPart] = useState(0);
   const [state, retry] = useTask(keyOf(file), async (signal): Promise<Blob | string> => {
-    const address = look === 'film' || look === 'sound' ? await theSource().stream?.(file, signal, setPart) : null;
+    const address = look === 'film' || look === 'sound' ? await theSource().asItIs?.(file, signal, setPart) : null;
     return address ?? contentOf(file, setPart, signal);
   });
 

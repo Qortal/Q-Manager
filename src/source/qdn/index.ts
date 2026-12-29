@@ -2,7 +2,7 @@ import { typeOf } from '../../files/kinds';
 import { keyOf, type Group, type Listing, type Note, type Seal } from '../../files/types';
 import { Problem, type Source } from '../source';
 import { askMe, balanceOf, groupsOf, groupWith, namesOf, whoLeft, type Me } from './account';
-import { arrive, fileAddress, openFile, type Opener } from './content';
+import { arrive, fileAddress, isSealed, openFile, type Opener } from './content';
 import { entryOf, groupOfHit, maybeDeleted, sealOf, type Title } from './entries';
 import { maybeSealed, OLD_BACKUPS, readId } from './ids';
 import { queueOf } from './node';
@@ -267,7 +267,11 @@ export function qdnSource(): Source {
       return blob;
     },
 
-    stream: (file, signal, onPart) => (file.seal || maybeSealed(file.id) ? null : arrive(file, signal, onPart).then(() => fileAddress(file))),
+    async asItIs(file, signal, onPart) {
+      if (file.seal) return null;
+      await arrive(file, signal, onPart);
+      return maybeSealed(file.id) && (await isSealed(file, signal)) ? null : fileAddress(file);
+    },
 
     smallPicture: pictures.of,
     drawSmall: pictures.draw,

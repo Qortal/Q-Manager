@@ -70,8 +70,8 @@ export interface Source {
   /** the files of all members of a group */
   group(id: number, onPart?: (list: Listing) => void): Promise<Listing>;
   content(file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void): Promise<Blob>;
-  /** Where a player can read a file bit by bit while it plays, once the node has it. null: load it whole. */
-  stream?(file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void): Promise<string> | null;
+  /** The address of a file that isn't sealed, once the node has all of it, for a player or for Hub. null: it has to be opened first. */
+  asItIs?(file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void): Promise<string | null>;
   /** The address of a small picture. null: there is none, undefined: `drawSmall` has to make it first. */
   smallPicture(file: FileEntry): string | null | undefined;
   /** Makes the small picture of a file somebody has in front of them. */
