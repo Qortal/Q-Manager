@@ -563,6 +563,19 @@ describe('a newer version', () => {
     expect(JSON.stringify(world.things.filter((x) => x.id === id).map(({ title, description, files: filename }) => [title, description, filename]))).not.toContain('route');
   });
 
+  it('of a sealed file with its name next to it doesn’t show the name any more, and the list keeps it', async () => {
+    const id = 'grp-q-manager_0_group_812_eB3dE5gH7j';
+    const { world } = standIn({ groups: [HARBOUR], things: [{ service: 'IMAGE', owner: MARA, id, data: seal.forGroup(LONG, 812), files: ['Everyone at the pier.jpg'], type: 'image/jpeg' }] });
+    const source = qdnSource();
+    const [before] = (await source.group(812)).files;
+    expect(before).toMatchObject({ name: 'Everyone at the pier.jpg', type: 'image/jpeg' });
+    await send(source, [next(before, NEWER)]);
+    const [after] = (await qdnSource().group(812)).files;
+    expect(after).toMatchObject({ name: 'Everyone at the pier.jpg', type: 'image/jpeg', size: NEWER.length });
+    expect(after.nameless).toBeUndefined();
+    expect(JSON.stringify(world.things.map((x) => ({ ...x, data: textOf(bytes(x)) })))).not.toContain('pier');
+  });
+
   it('counts by the clock of the node: it says when the newest one came', async () => {
     const { world } = standIn({ things: [{ service: 'DOCUMENT', owner: MARA, id: 'pub-q-manager-fjord', data: LONG, files: ['fjord.txt'], type: 'text/plain', at: 5000 }] });
     const source = qdnSource();

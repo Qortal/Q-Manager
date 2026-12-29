@@ -44,6 +44,8 @@ export interface FileEntry {
   seal?: Seal;
   /** nobody knows what it was called: `name` only says what it is */
   nameless?: boolean;
+  /** its name lies in the open next to a sealed file: a newer version leaves it out, so the list has to say it */
+  openName?: boolean;
   /** stands above the others in its folder */
   pinned?: boolean;
   /** a small picture that came with a list (a data address) */

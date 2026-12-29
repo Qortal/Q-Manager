@@ -71,6 +71,7 @@ export function entryOf(hit: Hit, known: Notes, title?: Title | null): FileEntry
   if (note?.changed) entry.changed = note.changed;
   if (seal) entry.seal = seal;
   if (!name) entry.nameless = true;
+  if (seal && entry.from === 'old' && !note?.name && title?.name) entry.openName = true;
   if (note?.pinned) entry.pinned = true;
   // Of a newer version the list says when it was published: the old picture is that of another content.
   if (note?.small && !note.at) entry.small = note.small;

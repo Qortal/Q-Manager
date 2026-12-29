@@ -124,7 +124,7 @@ export function settle({ files, folders }: Notes): Notes {
 export function noteOf(file: FileEntry): FileNote {
   const { service, owner, id, name, type, size, folder, at, group, seal } = file;
   // Of a newer version only that is new: a name or a move from another device isn't undone.
-  if (file.before) return { service, owner, id, name: '', type: '', size, at, ...(group === undefined ? {} : { group }), changed: file.changed ?? at };
+  if (file.before) return { service, owner, id, name: file.openName ? name : '', type: file.openName ? type : '', size, at, ...(group === undefined ? {} : { group }), changed: file.changed ?? at };
   const note: FileNote = { service, owner, id, name, type, size, folder, at, changed: file.changed ?? at };
   if (group !== undefined) note.group = group;
   if (seal) {
