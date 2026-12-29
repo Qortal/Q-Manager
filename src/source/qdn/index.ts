@@ -1,3 +1,4 @@
+import { device } from '../../device/device';
 import { cutBytes, diskName } from '../../files/names';
 import { typeOf } from '../../files/kinds';
 import { keyOf, listKeyOf, MY_LIST, type FileEntry, type Folder, type Group, type Listing, type ListId, type Note, type Seal } from '../../files/types';
@@ -17,6 +18,7 @@ import { joinOldLists, readOldList, type OldList } from './oldLists';
 import { smallPictures } from './pictures';
 import { roomFor, sendBatch } from './publish';
 import { labelForGroup, labelForMe, makeKey, newIv, newKey, sealForGroup, sealForMe, sumOf, wholeUpTo, type OwnKey } from './seal';
+import { vaultOf, type KnownList, type Remembered, type SeenGroup, type Vault } from './vault';
 import { askName, filesOf, filesOfGroup, formerFilesOf, listsOfGroup, myListOf, newestOf, newFilesOf, NOTHING_FOUND, oddFilesOf, titlesOf, together, type Found, type Hit } from './search';
 
 const MB = 1024 * 1024;
@@ -29,6 +31,8 @@ const NAMES_STEP = 40;
 /** With many files, drawing up the list takes a moment: while names come in, this often is enough. */
 const TELL_MS = 500;
 const NAMES_MAX = 600;
+/** Of so many groups the files are kept for the next start. */
+const GROUPS_KEPT = 6;
 const HUB_MS = 10 * 60_000;
 /** "D": the one byte that other apps, too, put in the place of a deleted file. */
 const GONE = 'RA==';
@@ -55,16 +59,7 @@ interface ReadyList {
   saved: () => void;
 }
 
-/** What the newest version of a list says, word for word. */
-interface KnownList {
-  id: ListId;
-  version: string;
-  at: number;
-  notes: Notes;
-  /** when it was saved here, as long as the node hasn't listed it */
-  here?: number;
-}
-
+/** Saved here a moment ago, so it can be newer than what the node lists. */
 const isNew = ({ here = 0 }: KnownList): boolean => Date.now() - here < SURE_MS;
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -88,15 +83,20 @@ async function twice<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The files on QDN: what one's names and groups have there, with the folders and names from the new lists and from those of 0.2.7. */
-export function qdnSource(): Source {
+/**
+ * The files on QDN: what one's names and groups have there, with the folders and names from the new
+ * lists and from those of 0.2.7. What is known is noted down on the device, `later` after the last news.
+ */
+export function qdnSource({ later = 2000 } = {}): Source {
+  const here = device();
   let signIn: Promise<Me> | null = null;
   let own: Promise<Own> | null = null;
-  let groups: { mine: Set<number>; sealed: number[] } | null = null;
+  /** `old`: as it was at the last start */
+  let groups: { mine: Set<number>; sealed: number[]; old?: true } | null = null;
   /** The new lists on QDN, by where they lie: one's own can lie under two names. */
   const lists = new Map<string, KnownList>();
-  /** Lists nobody knows about: they are on QDN and couldn't be read. */
-  const unreadLists = new Set<string>();
+  /** Lists of which nobody knows what they say now, by where they lie: not read yet, or they can't be read. */
+  const unreadLists = new Map<string, string>();
   /** all places in which one's own lists can lie were looked at */
   let searched = false;
   /** Names and keys that stand sealed next to files. They only count where no list says anything. */
@@ -114,6 +114,11 @@ export function qdnSource(): Source {
   /** With these a file is sealed, at every try with the same ones. */
   const making = new Map<string, { own?: OwnKey; key?: Bytes; iv?: Bytes }>();
   const looking = queueOf(3);
+  /** What was last known about one's own files, and whether that is from now. */
+  let last: Own | null = null;
+  let fresh = false;
+  /** The groups that were looked at, the last one at the end. */
+  const seen = new Map<number, SeenGroup & { old?: true }>();
 
   /** Asked once. Declined or failed: the next one who needs it asks again. */
   const me = (): Promise<Me> => {
@@ -131,7 +136,7 @@ export function qdnSource(): Source {
   };
 
   /** Only when it is sure that a group is open, something may lie there open. */
-  const isPrivate = async (id: number): Promise<boolean> => (groups?.mine.has(id) ? groups.sealed.includes(id) : !(await groupWith(id)).open);
+  const isPrivate = async (id: number): Promise<boolean> => (groups && !groups.old && groups.mine.has(id) ? groups.sealed.includes(id) : !(await groupWith(id)).open);
 
   const opener = async (): Promise<Opener> => ({ publicKey: signIn ? await signIn.then((m) => m.publicKey, () => '') : '', groups: groups?.sealed ?? [] });
 
@@ -223,16 +228,19 @@ export function qdnSource(): Source {
 
   /** Reads a new list, if that version of it isn't known yet. In a private group one that lies there open is from somebody who has no key. */
   const readList = async (hit: Hit, id: ListId, seal?: Seal): Promise<void> => {
-    const there = lists.get(keyOf(hit));
-    // What was saved here a moment ago can be newer than what the node lists.
-    if (there && (there.version === versionOf(hit) || (there.at > hit.at && isNew(there)))) return;
-    unreadLists.add(listKeyOf(id));
+    const place = keyOf(hit);
+    const there = lists.get(place);
+    if (there && (there.version === versionOf(hit) || (there.at > hit.at && isNew(there)))) {
+      unreadLists.delete(place);
+      return;
+    }
+    unreadLists.set(place, listKeyOf(id));
     const { blob, bare } = await twice(() => open(hit, seal, PATIENCE.list));
     const notes = seal?.for === 'group' && bare ? NO_NOTES : await unpack(new Uint8Array(await blob.arrayBuffer()), id);
     // One byte is what is left of a deleted one.
     if (!notes && blob.size > 1) throw new Problem('list');
-    lists.set(keyOf(hit), { id, version: versionOf(hit), at: hit.at, notes: notes ?? NO_NOTES });
-    unreadLists.delete(listKeyOf(id));
+    lists.set(place, { id, version: versionOf(hit), at: hit.at, notes: notes ?? NO_NOTES });
+    unreadLists.delete(place);
   };
 
   /** The way a list is written: with the keys that came to light, and without files that are gone. */
@@ -282,9 +290,80 @@ export function qdnSource(): Source {
       parcel: { ...where, name, filename: seal ? 'list.sealed' : 'list.json.gz', data64 },
       saved: () => {
         lists.set(place, { id, version: '', at, notes: all, here: Date.now() });
-        unreadLists.delete(listKeyOf(id));
+        // A copy that can't be read doesn't keep what was just saved waiting.
+        for (const [other, key] of unreadLists) if (key === listKeyOf(id)) unreadLists.delete(other);
       },
     };
+  };
+
+  // ---- what is known at the start ----------------------------------------------------------------
+
+  let vault: Vault | null = null;
+  let opening: Promise<void> | null = null;
+
+  /** What was in the vault counts until something newer is known. */
+  const takeOver = (known: Remembered): void => {
+    if (searched) return;
+    groups ??= { mine: new Set(known.groups.mine), sealed: known.groups.sealed, old: true };
+    for (const [place, list] of known.lists) {
+      if (lists.has(place)) continue;
+      lists.set(place, list);
+      unreadLists.set(place, listKeyOf(list.id));
+    }
+    const add = <T>(to: Map<string, T>, from: Iterable<readonly [string, T]>) => [...from].forEach(([key, value]) => to.has(key) || to.set(key, value));
+    add(labels, known.labels.files);
+    add(titles, known.titles);
+    add(deleted, known.deleted);
+    for (const [id, group] of known.seen) if (!seen.has(id)) seen.set(id, { ...group, old: true });
+    if (!fresh) last = { hits: known.hits, old: known.old, notes: [], blind: known.blind };
+  };
+
+  /** Opens the vault, once. Whatever goes wrong with it: then the files are read as if there were none. */
+  const remembered = (): Promise<void> =>
+    (opening ??= me()
+      .then(async (who) => {
+        vault = vaultOf(here, who.address);
+        const known = await vault.open();
+        if (known) takeOver(known);
+      })
+      .catch(() => {
+        opening = null;
+      }));
+
+  /** Only what is about files that are shown: the rest would pile up. */
+  const allKnown = (): Remembered => {
+    const groupsKept = [...seen].slice(-GROUPS_KEPT);
+    const { hits = [], old = NO_NOTES, blind = false } = last ?? {};
+    const shown = [...hits, ...groupsKept.flatMap(([, group]) => group.hits)];
+    const files = new Set(shown.map(keyOf));
+    const versions = new Set(shown.map(versionOf));
+    const places = new Set(groupsKept.map(([id]) => id));
+    const mine = new Set(hits.map((h) => h.owner));
+    return {
+      hits,
+      old,
+      blind,
+      groups: { mine: [...(groups?.mine ?? [])], sealed: groups?.sealed ?? [] },
+      seen: groupsKept.map(([id, { hits: there, left, about }]) => [id, { hits: there, left, about }]),
+      lists: [...lists].filter(([, { id }]) => id.group === undefined || places.has(id.group) || mine.has(id.owner)),
+      labels: { files: new Map([...labels].filter(([key]) => files.has(key))), folders: NO_NOTES.folders },
+      titles: [...titles].filter(([version]) => versions.has(version)),
+      deleted: [...deleted].flatMap(([version, is]) => (is !== null && versions.has(version) ? [[version, is] as [string, boolean]] : [])),
+    };
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Notes down what is known, for the next start. Not at once: with many files it takes a moment, and more may come. */
+  const noteDown = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const note = async () => {
+        await remembered();
+        // Half of the files would be less than what is there.
+        if (last && !last.notes.includes('someFiles')) await vault?.put(allKnown());
+      };
+      note().catch(() => undefined);
+    }, later);
   };
 
   // ---- one's own files ---------------------------------------------------------------------------
@@ -292,23 +371,27 @@ export function qdnSource(): Source {
   /** Reads everything one's own names have. `tell` gets the first view, before the slow answers are in. */
   const readOwn = async (tell: (own: Own) => void): Promise<Own> => {
     const who = await me();
-    const [names] = await Promise.all([namesOf(who), groups ? null : readGroups(who).catch(() => null)]);
-    if (!names.length) return { hits: [], old: NO_NOTES, notes: [], blind: false };
-    const [device, first] = await Promise.all([readOldDevice(who.address, names), filesOf(names)]);
+    const [names] = await Promise.all([namesOf(who), groups && !groups.old ? null : readGroups(who).catch(() => null)]);
+    if (!names.length) {
+      fresh = true;
+      return (last = { hits: [], old: NO_NOTES, notes: [], blind: false });
+    }
+    // What the vault knows about a list needn't be loaded and opened once more.
+    const [onDevice, first] = await Promise.all([readOldDevice(who.address, names), filesOf(names), Promise.race([remembered(), pause(FOR_FOLDERS_MS)])]);
     if (first.missing === first.asked) throw new Problem('node');
 
     let found: Found = first;
     let unread = false;
     let blind = false;
     const backups: OldList[] = [];
-    const old = () => joinOldLists([...device, ...backups]);
+    const old = () => joinOldLists([...onDevice, ...backups]);
     const mine = () => onQdn(MY_LIST);
     const state = (complete: boolean): Own => {
       const notes: Note[] = [];
       if (found.missing || blind) notes.push('someFiles');
       if (unread) notes.push('savedFolders');
       else if (!sizeOf(old()) && !sizeOf(mine()) && found.hits.some((h) => readId(h.service, h.id).is === 'mine' && !isFresh(h))) notes.push('noFolders');
-      else if (complete && onlyHere(joinOldLists(device), join(mine(), joinOldLists(backups)))) notes.push('onlyHere');
+      else if (complete && onlyHere(joinOldLists(onDevice), join(mine(), joinOldLists(backups)))) notes.push('onlyHere');
       return { hits: found.hits, old: old(), notes, blind: blind || !complete };
     };
 
@@ -328,10 +411,21 @@ export function qdnSource(): Source {
       }),
     );
     await Promise.race([Promise.all([reading, look(first.hits, known(old()))]), pause(FOR_FOLDERS_MS)]);
+    fresh = true;
     tell(state(false));
 
     await reading;
     searched = !first.missing;
+    if (searched) {
+      // A list the node doesn't have any more, like one under a name that was sold, says nothing.
+      const there = new Set(first.hits.map(keyOf));
+      for (const place of [...unreadLists.keys()]) {
+        const list = lists.get(place);
+        if (!list || there.has(place) || !(list.id.group === undefined || names.includes(list.id.owner))) continue;
+        if (!isNew(list)) lists.delete(place);
+        unreadLists.delete(place);
+      }
+    }
     // Files in places only a list knows, and files of names that are no longer one's own.
     const files = [...join(mine(), old()).files.values()];
     const now = new Set(names);
@@ -342,7 +436,7 @@ export function qdnSource(): Source {
       former.length ? formerFilesOf([...new Set(former.map((f) => f.owner))], [...new Set(former.map((f) => f.service))]) : NOTHING_FOUND,
     ]);
     found = together(first, odd, { ...others, hits: others.hits.filter((h) => formerFiles.has(keyOf(h))) });
-    return state(true);
+    return (last = state(true));
   };
 
   /** Everything that isn't shown in a group one is in. A group one has left has no place of its own any more. */
@@ -361,7 +455,7 @@ export function qdnSource(): Source {
   };
 
   /** The files of a group: everybody's, with the folders of all members. */
-  const listOfGroup = (id: number, { hits, missing }: Found, mine: Own | null, unread: ReadonlySet<string>, left: ReadonlySet<string>, about?: Group): Listing => {
+  const listOfGroup = (id: number, { hits, missing }: { hits: readonly Hit[]; missing: number }, mine: Own | null, unread: ReadonlySet<string>, left: ReadonlySet<string>, about?: Group): Listing => {
     const all = known(mine?.old);
     // The oldest ids don't say which group they belong to, the lists do.
     const here = new Map([...(mine?.hits ?? []), ...hits].filter((hit) => groupOfHit(hit, all) === id).map((hit) => [keyOf(hit), hit]));
@@ -428,13 +522,18 @@ export function qdnSource(): Source {
     async mine(onPart = () => undefined) {
       const run = readOwn((part) => onPart(listOfMine(part)));
       own = run;
-      const all = await run.catch((e: unknown) => {
+      const before = remembered().then(() => last && !fresh && onPart(listOfMine(last)));
+      const all = await run.catch(async (e: unknown) => {
         if (own === run) own = null;
+        await Promise.race([before, pause(FOR_FOLDERS_MS)]);
         throw e;
       });
       const tell = () => onPart(listOfMine(all));
       tell();
+      // Asking for many names takes a while, and nobody has to wait for it.
+      noteDown();
       await Promise.all([look(all.hits, known(all.old)).then(tell), askTitles(all.hits, all.old, tell)]);
+      noteDown();
       return listOfMine(all);
     },
 
@@ -445,8 +544,16 @@ export function qdnSource(): Source {
         if (own === run) own = null;
         return null;
       });
+      let begun = false;
+      const before = remembered().then(() => {
+        const group = seen.get(id);
+        if (group?.old && !begun) onPart(listOfGroup(id, { hits: group.hits, missing: 0 }, last, NOBODY, new Set(group.left), group.about));
+      });
       const [first, there, soon] = await Promise.all([filesOfGroup(id), listsOfGroup(id), Promise.race([mine, pause(FOR_FOLDERS_MS).then(() => null)])]);
-      if (first.missing === first.asked) throw new Problem('node');
+      if (first.missing === first.asked) {
+        await Promise.race([before, pause(FOR_FOLDERS_MS)]);
+        throw new Problem('node');
+      }
       let found: Found = { ...first, missing: first.missing + there.missing, hits: first.hits.filter((hit) => groupOfHit(hit, NO_NOTES) === id) };
       const unread = new Set<string>();
 
@@ -458,6 +565,7 @@ export function qdnSource(): Source {
         if (said.length) found = together(found, await newFilesOf([...new Set(said.map((f) => f.owner))], [...new Set(said.map((f) => f.service))]));
       })();
       await Promise.race([Promise.all([reading, look(found.hits, known(soon?.old))]), pause(FOR_FOLDERS_MS)]);
+      begun = true;
       onPart(listOfGroup(id, found, soon, unread, NOBODY));
 
       const all = await mine;
@@ -469,6 +577,9 @@ export function qdnSource(): Source {
       const tell = () => onPart(now());
       tell();
       await Promise.all([look(hits, notes).then(tell), askTitles(hits, all?.old ?? NO_NOTES, tell)]);
+      seen.delete(id);
+      if (!found.missing) seen.set(id, { hits, left: [...left], about });
+      noteDown();
       return now();
     },
 
@@ -529,9 +640,16 @@ export function qdnSource(): Source {
         const item = step.state === 'done' ? going.find((i) => keyOf(i.entry) === step.id) : undefined;
         // Right now it is in memory. Later it would have to be opened first.
         if (item?.entry.type.startsWith('image/')) pictures.keep(item.entry, item.file.slice(0, item.file.size, item.entry.type));
+        if (item && last) {
+          const { service, owner, id, at } = item.entry;
+          const hit: Hit = { service, owner, id, size: item.file.size, at };
+          last = { ...last, hits: [...last.hits.filter((h) => keyOf(h) !== step.id), hit] };
+          deleted.set(versionOf(hit), false);
+        }
         onStep(step);
       };
       await sendBatch({ publicKey, lists: ready.map((r) => r.parcel), items: going.map((item) => ({ id: keyOf(item.entry), prepare: () => parcelOf(item) })), onStep: tell, onWait, onLists: () => ready.forEach((r) => r.saved()) });
+      noteDown();
     },
 
     async isPublished({ service, owner, id }: FileEntry) {
@@ -551,6 +669,7 @@ export function qdnSource(): Source {
       await roomFor(ready.length, publicKey, () => undefined);
       const { failed, unsure } = await publishAll(ready.map((r) => r.parcel));
       ready.filter(({ parcel }) => !failed.has(parcel) && !unsure.has(parcel)).forEach((r) => r.saved());
+      noteDown();
       if (failed.size) throw new Problem('unknown', [...failed.values()][0]);
       if (unsure.size) throw new Problem('late');
     },
@@ -559,7 +678,7 @@ export function qdnSource(): Source {
       const key = listKeyOf(list);
       const read = [...lists.values()].filter((l) => listKeyOf(l.id) === key);
       // What was saved here long ago may never have got there: only the node can tell.
-      if (unreadLists.has(key) || !(searched || read.length) || read.some((l) => l.here && !isNew(l))) return undefined;
+      if ([...unreadLists.values()].includes(key) || !(searched || read.length) || read.some((l) => l.here && !isNew(l))) return undefined;
       const there = onQdn(list);
       // Nothing that is said about a deleted file waits any longer, also when another device deleted it.
       return gone.size ? { ...there, files: new Map([...there.files, ...[...gone].map((key) => [key, SAID] as const)]) } : there;
@@ -583,6 +702,7 @@ export function qdnSource(): Source {
         onStep(step);
       };
       await sendBatch({ publicKey, items: files.map((file) => ({ id: keyOf(file), prepare: () => parcel(file) })), onStep: tell, onWait });
+      noteDown();
     },
 
     async isDeleted(file) {

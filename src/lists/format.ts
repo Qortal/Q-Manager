@@ -80,11 +80,13 @@ async function through({ writable, readable }: CompressionStream | Decompression
 /** A list as bytes, packed: names and ids that repeat take a fifth of the room. */
 export const pack = (text: string): Promise<Uint8Array<ArrayBuffer>> => through(new CompressionStream('gzip'), new TextEncoder().encode(text));
 
-/** Reads bytes that are a list, packed or not. null: they are none, like the one byte left by a deletion. */
+/** The text in these bytes, packed or not. */
+export const textIn = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => new TextDecoder().decode(GZIP.every((b, i) => bytes[i] === b) ? await through(new DecompressionStream('gzip'), bytes) : bytes);
+
+/** Reads bytes that are a list. null: they are none, like the one byte left by a deletion. */
 export async function unpack(bytes: Uint8Array<ArrayBuffer>, id: ListId): Promise<Notes | null> {
   try {
-    const text = GZIP.every((b, i) => bytes[i] === b) ? await through(new DecompressionStream('gzip'), bytes) : bytes;
-    return readNotes(JSON.parse(new TextDecoder().decode(text)), id);
+    return readNotes(JSON.parse(await textIn(bytes)), id);
   } catch {
     return null;
   }

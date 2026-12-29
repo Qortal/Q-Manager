@@ -119,6 +119,9 @@ try {
   const reading = await busy(page);
   note('busy while everything is read', reading.all, 6000);
   note('the longest it was busy in one go', reading.longest, 1000);
+  // Two seconds later it notes down what it knows.
+  await page.waitForTimeout(2500);
+  note('busy with noting it down', (await busy(page)).all - reading.all, 1000);
   console.log(`${String(await page.evaluate(() => document.querySelectorAll('main *').length)).padStart(10)}  things on the page, ${await page.locator('main [aria-label^="Open "]').count()} files and folders drawn`);
 
   const box = () => document.querySelector('main input[type=checkbox]');
@@ -135,7 +138,18 @@ try {
   await page.close();
 
   page = await start();
-  note('the first files show at the second start', await firstRow(page), 4000);
+  note('the first files show at the second start', await firstRow(page), 2500);
+  await quiet();
+  note('busy while everything is read again', (await busy(page)).all, 6000);
+  await page.close();
+
+  // Far away or on the phone: until the node has listed anything, four seconds go by.
+  await a.context.route(/resources\/search/, async (route) => {
+    await new Promise((go) => setTimeout(go, 4000));
+    await route.continue().catch(() => undefined);
+  });
+  page = await start();
+  note('the first files show with a slow node', await firstRow(page), 2500);
   await page.close();
 } catch (e) {
   check.problems.push(`STOPPED: ${String(e.message ?? e).split('\n').slice(0, 5).join(' ')}`);

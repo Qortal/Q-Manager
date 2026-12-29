@@ -60,14 +60,30 @@ export interface OwnKey {
   slot: Bytes;
 }
 
-export async function makeKey(): Promise<OwnKey> {
-  const sealed64 = await hubText({ action: 'ENCRYPT_DATA_WITH_SHARING_KEY', data64: 'AA==' });
-  const sealed = from64(sealed64);
-  const inside = JSON.parse(new TextDecoder().decode(from64(await hubText({ action: 'DECRYPT_DATA', encryptedData: sealed64 })))) as { key?: unknown };
+/** A new key, and the same one as Hub has sealed it for one's own account. */
+export interface Lock {
+  lock: string;
+  key: Bytes;
+}
+
+export async function openLock(lock: string): Promise<Bytes> {
+  const inside = JSON.parse(new TextDecoder().decode(from64(await hubText({ action: 'DECRYPT_DATA', encryptedData: lock })))) as { key?: unknown };
   const key = typeof inside.key === 'string' ? from64(inside.key) : new Uint8Array();
+  if (key.length !== KEY) throw new Problem('unknown');
+  return key;
+}
+
+export async function makeLock(): Promise<Lock> {
+  const lock = await hubText({ action: 'ENCRYPT_DATA_WITH_SHARING_KEY', data64: 'AA==' });
+  return { lock, key: await openLock(lock) };
+}
+
+export async function makeKey(): Promise<OwnKey> {
+  const { lock, key } = await makeLock();
+  const sealed = from64(lock);
   const readers = sealed.subarray(-ONE.length);
   // Anything else, and the file could go out in a form that nobody opens again.
-  if (!isEnvelope(sealed) || key.length !== KEY || !ONE.every((b, i) => readers[i] === b)) throw new Problem('unknown');
+  if (!isEnvelope(sealed) || !ONE.every((b, i) => readers[i] === b)) throw new Problem('unknown');
   return { key, before: sealed.slice(HEAD, HEAD + BEFORE), slot: sealed.slice(-SLOT - ONE.length, -ONE.length) };
 }
 
