@@ -1,4 +1,4 @@
-import { kindOf } from '../files/kinds';
+import { kindOf, withEnding } from '../files/kinds';
 import type { FileEntry } from '../files/types';
 import { Problem } from '../source/source';
 
@@ -143,26 +143,42 @@ const pageLink = ({ service, owner, id }: FileEntry): string => `qortal://${serv
 /** Opens a website or an app in a tab of its own. */
 export const openPage = (file: FileEntry): Promise<unknown> => askHub({ action: 'OPEN_NEW_TAB', qortalLink: pageLink(file) });
 
-/** The link Hub 3.0.3, 3.1 and GO open: `ATTACHMENT` for every kind, `IMAGE` for pictures. */
-export function linkTo(file: FileEntry): string {
-  if (kindOf(file) === 'page') return pageLink(file);
-  const picture = file.type.startsWith('image/');
-  const parts = [
-    ['name', file.owner],
-    ['identifier', file.id],
-    ['service', file.service],
-    ['mimeType', file.type],
-    ['fileName', file.name],
-  ].filter(([, value]) => value);
-  return `qortal://use-embed/${picture ? 'IMAGE' : 'ATTACHMENT'}?${parts.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')}`;
+/** In an address nothing but letters, numbers and -_.~ stays as it is, so no chat cuts a link at a bracket. */
+const inLink = (value: string): string => encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+
+/** What a link says about a file, with the names Hub has for it. `key` is that of a private one. */
+function linkParts(file: FileEntry, key: string): { type: string; parts: Record<string, string> } {
+  const group = !key && file.seal?.for === 'group';
+  const all = {
+    name: file.owner,
+    identifier: file.id,
+    service: file.service,
+    mimeType: file.type,
+    fileName: withEnding(file.name, file.type),
+    encryptionType: key ? 'private' : group ? 'group' : '',
+    key,
+    // Hub leaves it out so far and takes the group on the screen. One that reads it can open the link anywhere (F28).
+    groupId: group && file.group !== undefined ? String(file.group) : '',
+  };
+  return { type: file.type.startsWith('image/') ? 'IMAGE' : 'ATTACHMENT', parts: Object.fromEntries(Object.entries(all).filter(([, value]) => value)) };
 }
 
-export async function copyText(text: string): Promise<boolean> {
+/** The link Hub 3.0.3, 3.1 and GO open: `ATTACHMENT` for every kind, `IMAGE` for pictures. */
+export function linkTo(file: FileEntry, key = ''): string {
+  if (kindOf(file) === 'page') return pageLink(file);
+  const { type, parts } = linkParts(file, key);
+  return `qortal://use-embed/${type}?${Object.entries(parts).map(([name, value]) => `${name}=${inLink(value)}`).join('&')}`;
+}
+
+/** Copies the link to a file. When the browser doesn't let the app, Hub does it from its own window. */
+export async function copyLinkTo(file: FileEntry, key = ''): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
+    await navigator.clipboard.writeText(linkTo(file, key));
     return true;
   } catch {
-    return false;
+    if (kindOf(file) === 'page' || !inHub()) return false;
+    const { type, parts } = linkParts(file, key);
+    return askHub({ action: 'CREATE_AND_COPY_EMBED_LINK', type, ...parts }).then(() => true, () => false);
   }
 }
 

@@ -3,8 +3,9 @@ import { planFiles, toPublish, type AddTo } from '../../files/plan';
 import { keyOf, MY_LIST, type FileEntry, type Listing } from '../../files/types';
 import { pack, unpack, writeNotes } from '../../lists/format';
 import { NO_NOTES, noteOf, notesOf, type FolderNote, type Notes } from '../../lists/notes';
+import { linkTo } from '../../qortal/hub';
 import { standIn } from '../../test/qdn';
-import { folder, from64, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, seal, textOf, unseal, unsealForGroup, type Resource, type Thing, type World } from '../../test/world';
+import { folder, from64, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, openLink, seal, textOf, unseal, unsealForGroup, type Resource, type Thing, type World } from '../../test/world';
 import type { Step, ToPublish, ToSave } from '../source';
 import { qdnSource } from './index';
 import { groupListId, MY_LIST_ID } from './ids';
@@ -89,6 +90,21 @@ describe('a private file', () => {
     expect(await read(source, find(all, 'Mühle 🏕.txt'))).toBe('a mill');
   });
 
+  it('F26: opens for others through its link, without being opened here first', async () => {
+    const { world } = standIn();
+    const items = files({ 'Boat insurance.pdf': LONG });
+    await send(qdnSource(), items);
+    const source = qdnSource();
+    const [entry] = (await source.mine()).files;
+    const link = linkTo(entry, source.linkKey(entry));
+    expect(openLink(world, link)).toMatchObject({ content: LONG, says: { fileName: 'Boat insurance.pdf', mimeType: 'application/pdf' } });
+    // Also when the list is lost: the label next to the file has the key, too.
+    world.things = world.things.filter((x) => x.id !== MY_LIST_ID);
+    const later = qdnSource();
+    const [again] = (await later.mine()).files;
+    expect(linkTo(again, later.linkKey(again))).toBe(link);
+  });
+
   it('that is large is sealed while Hub sends it, and opens again', async () => {
     const { world, sent } = standIn();
     const film = new Uint8Array(51 * 1024 * 1024).map((_, i) => i % 251);
@@ -106,6 +122,10 @@ describe('a private file', () => {
       return entry.name === 'Film.mp4' && back.length === film.length && back.every((b, i) => b === film[i]);
     };
     expect(await same(qdnSource())).toBe(true);
+    // No chat knows this form, so there is no link that would look good and open nothing.
+    const source = qdnSource();
+    const [film1] = (await source.mine()).files;
+    expect(() => source.linkKey(film1)).toThrow(expect.objectContaining({ reason: 'large' }));
     // Its key also lies next to the file, sealed.
     const lists = listed(world);
     world.things = [thing];

@@ -36,6 +36,10 @@ export type Reason =
   | 'closed'
   /** the app was closed before it was deleted */
   | 'stopped'
+  /** a sealed file so large that no chat opens it from a link */
+  | 'large'
+  /** sealed without a key of its own, so there is none for a link */
+  | 'noKey'
   /** nobody answered in time: nobody knows */
   | 'late'
   | 'noName'
@@ -91,6 +95,11 @@ export interface Source {
   content(file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void): Promise<Blob>;
   /** The address of a file that isn't sealed, once the node has all of it, for a player or for Hub. null: it has to be opened first. */
   asItIs?(file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void): Promise<string | null>;
+  /**
+   * What a link needs so that others can open a file: the key of a private one, '' for all that need
+   * none. undefined: only opening it tells. Throws a Problem when no link can open it.
+   */
+  linkKey(file: FileEntry): string | undefined;
   /** The address of a small picture. null: there is none, undefined: `drawSmall` has to make it first. */
   smallPicture(file: FileEntry): string | null | undefined;
   /** Makes the small picture of a file somebody has in front of them. */

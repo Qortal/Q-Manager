@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { dialogGone, file, openOnQdn as open } from './test/openApp';
 import { setWidth } from './test/setup';
-import { folder, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, seal, type Thing, type World } from './test/world';
+import { folder, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, openLink, seal, type Thing, type World } from './test/world';
 
 const thing = (service: string, id: string, data: Thing['data'], more: Partial<Thing> = {}): Thing => ({ service, owner: 'Mara Lind', id, data, ...more });
 const LONG = 'a text that is longer than anything that was deleted';
@@ -57,6 +57,32 @@ describe('the app on QDN', () => {
     expect(hub.map((r) => r.action)).toEqual(['GET_USER_ACCOUNT']);
   });
 
+  it('F26 F28: copies a link that opens, and says for whom', async () => {
+    known();
+    const qdn = await open({ ...world, things: [...things, thing('DOCUMENT_PRIVATE', 'pvt-q-manager-oFEaPTBMo4', seal.forMe(LONG))] });
+    const { user } = qdn;
+    const copy = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: `More about ${name}` }));
+      await user.click(screen.getByRole('menuitem', { name: 'Copy link' }));
+    };
+    await user.click(screen.getByRole('button', { name: 'Open the folder Papers' }));
+    await copy('plan.md');
+    expect(await screen.findByText('Link copied. Whoever has it can open this private file.')).toBeVisible();
+    expect(openLink(qdn.world, await navigator.clipboard.readText()).content).toBe('# The plan');
+
+    // Where the browser doesn't let the app, Hub copies it.
+    const refused = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('no'));
+    await user.click(screen.getByRole('button', { name: 'My files', current: false }));
+    await copy('Private file');
+    expect(await screen.findByText(/There is no link for “Private file”.*without a key of its own/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /^Harbour walk/ }));
+    await waitFor(() => expect(file('route.txt')).toBeVisible());
+    await copy('route.txt');
+    expect(await screen.findByText('Link copied. It opens in the chat of Harbour walk.')).toBeVisible();
+    expect(refused).toHaveBeenCalled();
+    expect(qdn.hub.at(-1)).toEqual({ action: 'CREATE_AND_COPY_EMBED_LINK', type: 'ATTACHMENT', name: 'Lea Brandt', identifier: 'grp-q-manager_0_group_812_aB3dE5gH7j', service: 'DOCUMENT', mimeType: 'text/plain', fileName: 'route.txt', encryptionType: 'group', groupId: '812' });
+  });
+
   it('F33: saving lets Hub fetch a public file, and hands over a sealed one opened', async () => {
     known();
     const { user, hub } = await open(world);
@@ -104,7 +130,6 @@ describe('the app on QDN', () => {
     const { user } = await open(world);
     expect(screen.getByText(/folders of your earlier Q-Manager were not found here/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'More about Private file' }));
-    expect(screen.queryByRole('menuitem', { name: 'Copy link' })).toBeNull();
     await user.click(screen.getByRole('menuitem', { name: 'Details' }));
     expect(within(await screen.findByRole('dialog')).getByText(/Not known here/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Close' }));

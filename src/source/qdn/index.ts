@@ -87,6 +87,8 @@ export function qdnSource(): Source {
   const labels = new Map<string, FileNote>();
   /** keys that were made here, or came to light when files were opened */
   const keys = new Map<string, Keys>();
+  /** What opening a file showed: the key that really fits, or that it isn't sealed at all. */
+  const opened = new Map<string, { key?: string; bare?: boolean; large?: boolean }>();
   /** What QDN calls files that are in no list. null: it doesn't know either. */
   const titles = new Map<string, Title | null>();
   /** Which versions of files are gone: one byte, or what was there before it. null: couldn't be looked at. */
@@ -437,8 +439,9 @@ export function qdnSource(): Source {
 
     async content(file, signal, onPart) {
       const seal = file.seal ? { ...keys.get(keyOf(file)), ...file.seal } : undefined;
-      const { blob, key } = await openFile({ ...file, seal }, opener, signal, onPart);
+      const { blob, key, bare, label } = await openFile({ ...file, seal }, opener, signal, onPart);
       if (key) keys.set(keyOf(file), { ...keys.get(keyOf(file)), key });
+      opened.set(keyOf(file), { key, bare, large: !!label?.iv });
       pictures.keep(file, blob);
       return blob;
     },
@@ -447,6 +450,20 @@ export function qdnSource(): Source {
       if (file.seal) return null;
       await arrive(file, signal, onPart);
       return maybeSealed(file.id) && (await isSealed(file, signal)) ? null : fileAddress(file);
+    },
+
+    linkKey(file) {
+      const { seal } = file;
+      if (!seal && !maybeSealed(file.id)) return '';
+      const known = { ...keys.get(keyOf(file)), ...seal };
+      const found = opened.get(keyOf(file));
+      if (known.iv || found?.large) throw new Problem('large');
+      if (seal?.for === 'group' || found?.bare) return '';
+      // The new ones were sealed here. The list of an old one can have a key that doesn't fit (F10).
+      if (known.key && 'fresh' in readId(file.service, file.id)) return known.key;
+      // Publishing it again with a new key would end all links that are out already (F27).
+      if (found && !found.key) throw new Problem('noKey');
+      return found?.key;
     },
 
     smallPicture: pictures.of,

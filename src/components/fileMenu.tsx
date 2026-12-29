@@ -8,7 +8,7 @@ import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
 import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { keyOf, type FileEntry, type Folder } from '../files/types';
-import { canArrange, canDelete, canLink, canSave, copyLink, saveToDisk } from '../state/actions';
+import { canArrange, canDelete, canSave, copyLink, saveToDisk } from '../state/actions';
 import { pinFile } from '../state/library';
 import { enter, openFile, show } from '../state/view';
 import { t } from '../text';
@@ -19,7 +19,7 @@ export function fileMenu(file: FileEntry): ActionMenuItem[] {
   return [
     { key: 'open', label: t('open'), icon: <VisibilityOutlinedIcon />, onClick: () => openFile(keyOf(file)) },
     { key: 'details', label: t('details'), icon: <InfoOutlinedIcon />, onClick: () => show({ is: 'details', file }) },
-    ...(canLink(file) ? [{ key: 'link', label: t('copyLink'), icon: <LinkOutlinedIcon />, onClick: () => void copyLink(file) }] : []),
+    { key: 'link', label: t('copyLink'), icon: <LinkOutlinedIcon />, onClick: () => void copyLink(file) },
     ...(canSave(file) ? [{ key: 'save', label: t('save'), icon: <DownloadOutlinedIcon />, onClick: () => void saveToDisk([file]) }] : []),
     ...(canArrange(file)
       ? [

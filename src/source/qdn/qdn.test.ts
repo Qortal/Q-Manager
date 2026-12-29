@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FileEntry, Listing } from '../../files/types';
+import { MY_LIST, type FileEntry, type Listing } from '../../files/types';
+import { noteOf, notesOf } from '../../lists/notes';
+import { linkTo } from '../../qortal/hub';
 import { standIn } from '../../test/qdn';
-import { folder, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, seal, type Thing, type World } from '../../test/world';
+import { folder, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, openLink, seal, type Thing, type World } from '../../test/world';
 import { qdnSource } from './index';
 
 const NOW = Date.UTC(2026, 10, 3);
@@ -366,5 +368,57 @@ describe('opening', () => {
     const run = source.content(file, stop.signal);
     stop.abort();
     await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('links', () => {
+  const PRIVATE = 'pvt-q-manager-iFEaPTBMo4';
+  const sealed = (data: Thing['data'], more: Partial<Thing> = {}): Thing => thing('DOCUMENT_PRIVATE', PRIVATE, data, more);
+  /** The link as the app makes it: a private file is opened first when nothing else tells its key. */
+  const link = async (source: ReturnType<typeof qdnSource>, file: FileEntry): Promise<string> => {
+    if (source.linkKey(file) === undefined) await source.content(file, new AbortController().signal);
+    return linkTo(file, source.linkKey(file));
+  };
+
+  it('F26: to a private file open for whoever has them, whatever key the old list has (F10)', async () => {
+    const { qdn, source } = mine({ things: [sealed(seal.withKey(LONG, keyNo(1)))] });
+    onDevice(oldList({ private: [folder('Root', oldPrivate('Plan (2).txt', PRIVATE, { sharingKey: keyNo(9) }))] }));
+    const file = find(await source.mine(), 'Plan (2).txt');
+    expect(source.linkKey(file)).toBeUndefined();
+    expect(openLink(qdn.world, await link(source, file))).toMatchObject({ type: 'ATTACHMENT', content: LONG, says: { fileName: 'Plan (2).txt', mimeType: 'text/plain', key: keyNo(1) } });
+    // F27: nothing is published for it, so the links from before stay good.
+    expect(qdn.sent()).toEqual([]);
+  });
+
+  it('F27: a file without a key of its own gets none, and isn’t published again for it', async () => {
+    const { qdn, source } = mine({ things: [sealed(seal.forMe(LONG)), thing('DOCUMENT', 'pvt-q-manager-bFEaPTBMo4', seal.longAgo(LONG))] });
+    for (const file of (await source.mine()).files) await expect(link(source, file)).rejects.toMatchObject({ reason: 'noKey' });
+    expect(qdn.sent()).toEqual([]);
+  });
+
+  it('to the oldest files say whether they are sealed, which their id doesn’t', async () => {
+    const { qdn, source } = mine({ things: [thing('DOCUMENT', 'q-manager-858-aB3dE5gH7j', LONG), thing('DOCUMENT', 'q-manager-858-bB3dE5gH7j', seal.withKey(LONG, keyNo(4)))] });
+    const links = await Promise.all((await source.mine()).files.map((file) => link(source, file)));
+    expect(links.map((x) => openLink(qdn.world, x)).map(({ content, says }) => [content, says.key])).toEqual([[LONG, undefined], [LONG, keyNo(4)]]);
+  });
+
+  it('F28: to a file of a private group open where its chat is on the screen, and name the group', async () => {
+    const { qdn, source } = mine({ groups: [HARBOUR], members: { 812: [{ member: ME }] }, things: [thing('DOCUMENT', 'grp-q-manager_0_group_812_aB3dE5gH7j', seal.forGroup(LONG, 812), { files: ['route.txt'] })] });
+    const made = await link(source, (await source.group(812)).files[0]);
+    expect(openLink(qdn.world, made, 812)).toMatchObject({ content: LONG, says: { encryptionType: 'group', groupId: '812', fileName: 'route.txt' } });
+    expect(() => openLink(qdn.world, made, 640)).toThrow();
+  });
+
+  it('C10: links from before open as before, also when a file got another name and place', async () => {
+    const things = [sealed(seal.withKey(LONG, keyNo(1))), thing('DOCUMENT', 'pub-q-manager-notes', LONG, { files: ['notes.txt'] })];
+    const { qdn, source } = mine({ things });
+    onDevice(oldList({ private: [folder('Root', oldPrivate('Plan.txt', PRIVATE, { sharingKey: keyNo(1) }))] }));
+    // As Hub made them for 0.2.7.
+    const before = [`qortal://use-embed/ATTACHMENT?name=Mara%20Lind&service=DOCUMENT_PRIVATE&identifier=${PRIVATE}&encryptionType=private&key=${encodeURIComponent(keyNo(1))}&mimeType=text%2Fplain&fileName=Plan.txt`, 'qortal://use-embed/ATTACHMENT?name=Mara%20Lind&service=DOCUMENT&identifier=pub-q-manager-notes&mimeType=text%2Fplain&fileName=notes.txt'];
+    const files = (await source.mine()).files;
+    const trips = { id: 'f_trips', name: 'Trips', parent: null, changed: 5 };
+    await source.saveLists([{ ...MY_LIST, notes: notesOf(files.map((f) => ({ ...noteOf(f), name: `New ${f.name}`, folder: 'f_trips', changed: 9 })), [trips]) }]);
+    expect(qdn.sent().flat()).toHaveLength(1);
+    expect(before.map((x) => openLink(qdn.world, x).content)).toEqual([LONG, LONG]);
   });
 });

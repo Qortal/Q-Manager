@@ -5,7 +5,7 @@ import { formatDateTime, formatSize } from '../../files/format';
 import { kindOf, ONE_KIND_TEXT } from '../../files/kinds';
 import { pathTo } from '../../files/order';
 import type { FileEntry, Folder } from '../../files/types';
-import { canLink, copyLink } from '../../state/actions';
+import { copyLink } from '../../state/actions';
 import { groupOf, library } from '../../state/library';
 import { closeDialog } from '../../state/view';
 import { t } from '../../text';
@@ -34,11 +34,9 @@ export function DetailsDialog({ file, folders }: { file: FileEntry; folders: rea
       maxWidth="xs"
       title={t('details')}
       actions={
-        canLink(file) ? (
-          <Button startIcon={<LinkOutlinedIcon />} onClick={() => void copyLink(file)}>
-            {t('copyLink')}
-          </Button>
-        ) : undefined
+        <Button startIcon={<LinkOutlinedIcon />} onClick={() => void copyLink(file)}>
+          {t('copyLink')}
+        </Button>
       }
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>

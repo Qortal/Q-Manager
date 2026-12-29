@@ -1,10 +1,10 @@
 import type { FileEntry, Folder } from '../files/types';
 import { kindOf, withEnding } from '../files/kinds';
-import { copyText, hubCanFetch, linkTo, openPage, saveBlob, saveFromQdn } from '../qortal/hub';
+import { copyLinkTo, hubCanFetch, linkTo, openPage, saveBlob, saveFromQdn } from '../qortal/hub';
 import { contentOf, theSource } from '../source/current';
 import { reasonOf } from '../source/source';
 import { t } from '../text';
-import { library, moveItems, saveLists, type Place } from './library';
+import { groupOf, library, moveItems, saveLists, type Place } from './library';
 import { whyOf } from './reasons';
 import { dismissToast, toast } from './toasts';
 import { clearSelection } from './view';
@@ -34,26 +34,49 @@ export function moveTo(place: Place, files: readonly FileEntry[], folders: reado
 /** A website or an app is many files, and opens as a whole. */
 export const canSave = (file: FileEntry): boolean => kindOf(file) !== 'page';
 
-/** A link to a sealed file needs its key, and that comes with the links. */
-export const canLink = (file: FileEntry): boolean => !file.seal;
-
-export async function copyLink(file: FileEntry): Promise<void> {
-  const link = linkTo(file);
-  if (await copyText(link)) toast(t(file.access === 'private' ? 'linkPrivate' : file.access === 'group' ? 'linkGroup' : 'linkCopied'), { kind: 'success' });
-  else toast(`${t('linkNotCopied')} ${link}`, { kind: 'error', ms: 0 });
-}
-
 /** After this long somebody wants to know that a file is on its way. */
 const SLOW_MS = 700;
 
+/** Says that a file is on its way when it takes a while. Gives back what ends that. */
+function whileFetching({ name }: FileEntry): () => void {
+  let note = 0;
+  const slow = setTimeout(() => (note = toast(t('fetching', { name }), { ms: 0 })), SLOW_MS);
+  return () => {
+    clearTimeout(slow);
+    if (note) dismissToast(note);
+  };
+}
+
+/** The key others need to open a file. For an old private one it is only sure when it was opened with it. */
+async function linkKey(file: FileEntry): Promise<string> {
+  const known = theSource().linkKey(file);
+  if (known !== undefined) return known;
+  const arrived = whileFetching(file);
+  await contentOf(file).finally(arrived);
+  return theSource().linkKey(file) ?? '';
+}
+
+/** Who can open the link that was copied. */
+function linkSays(file: FileEntry, key: string): string {
+  if (key) return t('linkPrivate');
+  if (file.seal?.for !== 'group') return t('linkCopied');
+  const group = groupOf(library.get(), file.group)?.name ?? (file.group === undefined ? '' : t('groupNumber', { id: String(file.group) }));
+  return group ? t('linkGroup', { group }) : t('linkSomeGroup');
+}
+
+export async function copyLink(file: FileEntry): Promise<void> {
+  try {
+    const key = await linkKey(file);
+    if (await copyLinkTo(file, key)) toast(linkSays(file, key), { kind: 'success' });
+    else toast(`${t('linkNotCopied')} ${linkTo(file, key)}`, { kind: 'error', ms: 0 });
+  } catch (e) {
+    toast(`${t('noLink', { name: file.name })} ${whyOf(e)}`, { kind: 'error' });
+  }
+}
+
 export async function saveToDisk(files: readonly FileEntry[]): Promise<void> {
   for (const file of files) {
-    let note = 0;
-    const slow = setTimeout(() => (note = toast(t('fetching', { name: file.name }), { ms: 0 })), SLOW_MS);
-    const arrived = () => {
-      clearTimeout(slow);
-      if (note) dismissToast(note);
-    };
+    const arrived = whileFetching(file);
     try {
       // Hub's own saving breaks off when the node doesn't have the file yet, so it is waited for here.
       const address = hubCanFetch(file) ? await theSource().asItIs?.(file, new AbortController().signal) : null;

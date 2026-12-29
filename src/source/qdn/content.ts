@@ -206,7 +206,8 @@ async function unseal(raw: Blob, start: Bytes, file: Where & { seal?: Seal }, wh
   if (isEnvelope(start)) {
     if (mine?.key) {
       try {
-        return { content: unwrap(openEnvelope(new Uint8Array(await raw.arrayBuffer()), from64(mine.key))).bytes, key: mine.key };
+        const { bytes, key } = unwrap(openEnvelope(new Uint8Array(await raw.arrayBuffer()), from64(mine.key)));
+        return { content: bytes, key };
       } catch {
         // The list has a wrong key. The account may open it all the same.
       }

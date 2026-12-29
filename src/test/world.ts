@@ -265,12 +265,28 @@ export async function answerHub(world: World, request: Record<string, unknown>, 
       // Hub answers with a text, not with an Error.
       if (world.declines) throw 'User declined request';
       return { address: ME, publicKey: MY_KEY, ...(world.chosen ? { name: world.chosen, primaryName: world.primary } : {}) };
+    case 'CREATE_AND_COPY_EMBED_LINK':
+      if (!['type', 'name', 'service', 'identifier'].every((x) => request[x]) || (request.encryptionType === 'private' && !request.key)) throw new Error('Missing fields');
+      return 'the link';
     case 'SAVE_FILE':
     case 'OPEN_NEW_TAB':
       return true;
     default:
       throw new Error(`The stand-in Hub knows no ${String(request.action)}`);
   }
+}
+
+/** Opens a link the way the chats of Hub 3.0.3, 3.1 and GO do. `group` is the one whose chat is on the screen. */
+export function openLink(world: World, link: string, group = -1): { type: string; says: Record<string, string>; content: string } {
+  const [type, query = ''] = link.slice('qortal://use-embed/'.length).split('?');
+  const pairs = query.split('&').map((pair) => pair.split('='));
+  const says = Object.fromEntries(pairs.filter(([key, value]) => key && value).map(([key, value]) => [key, decodeURIComponent(value.replace(/<\/?[^>]+(>|$)/g, ''))]));
+  const thing = world.things.find((x) => x.service === says.service && x.owner === says.name && x.id === says.identifier);
+  if (!thing) throw new Error('This link leads nowhere');
+  const data = bytesOf(thing.data);
+  if (says.encryptionType === 'group') return { type, says, content: textOf(unsealForGroup(data, group)) };
+  if (says.encryptionType !== 'private') return { type, says, content: textOf(data) };
+  return { type, says, content: textOf(from64((JSON.parse(textOf(unseal(data, { key: says.key, to: 'somebody else' }))) as { data: string }).data)) };
 }
 
 // ---- lists as 0.2.7 writes them ------------------------------------------------------------------
