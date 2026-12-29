@@ -6,7 +6,7 @@ What goes wrong in the version that is on QDN now, each with the steps that show
 
 **The worst first:** F1, F3, F7, F8, F16 and F49 lose files, folders or money without a word.
 
-**In the new version so far:** with made-up files, a test covers F1–F9, F13, F14, F16, F23, F24, F26, F29–F33, F36–F38, F40, F41, F43–F45 and F47. The others come with the stage that builds their part ([PLAN.md](PLAN.md)).
+**In the new version so far:** a test covers F1–F9, F13, F14, F16, F17, F20, F21, F23, F24, F26, F29–F45 and F47. The others come with the stage that builds their part ([PLAN.md](PLAN.md)). Of the last part everything is covered except C10 (copied links, stage 4), C15 (GO, stage 5) and the offer in C1 to save the folders to QDN (stage 3).
 
 ## Adding files
 
@@ -110,7 +110,7 @@ Folders with a path at the top that files can be dropped on, choosing with Shift
 
 The new version goes out under the same name, so everybody who has the old one gets it in its place. Nobody may lose a folder, a file or a link by that. Each line gets a test, named by its number.
 
-*Tried* means: the published 0.2.7 made the data (or, for older shapes, they were made by hand), and a small page at the same address read it. The windows were built as Hub 3.0.3 builds them (a frame in Hub's own storage, Chromium 128) and as 3.1.0 does (a guest with a storage of its own, Chromium 152). The new app itself reads old data from stage 2 on.
+*Tried* means: the published 0.2.7 made the data (or, for older shapes, they were made by hand), and a small page at the same address read it. The windows were built as Hub 3.0.3 builds them (a frame in Hub's own storage, Chromium 128) and as 3.1.0 does (a guest with a storage of its own, Chromium 152). Since stage 2 the new app itself is tried: `npm test` with every old shape on a stand-in node and Hub, and `npm run old-data` in a real browser, with a storage the published 0.2.7 wrote itself (`e2e/old-data.json`). With `--old <folder of 0.2.7>` the old version is started once more afterwards and has to find everything as it left it, with `--electron <program>` it runs in the browser of an older Hub.
 
 | | Somebody comes with | The new version |
 |---|---|---|

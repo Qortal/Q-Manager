@@ -8,7 +8,7 @@
 
 The old app is one file of 5,600 lines in which reading, publishing, folders and windows hang together, without a test. Most of its 49 faults ([OLD-FAULTS.md](OLD-FAULTS.md)) have three roots: an id made from the name, a list that is changed before QDN has answered, and one tree per kind that only knows what this device published. Repairing them means changing nearly every line, so new code is less work, and it can be tested. It stays in this repo with the history, because it is an update of the same app: same name on QDN, same old files.
 
-TypeScript, React, MUI. The windows only know one door to the files (`src/source/source.ts`). The first version has made-up files behind it, stage 2 puts QDN there.
+TypeScript, React, MUI. The windows only know one door to the files (`src/source/source.ts`). Behind it stands QDN (`src/source/qdn`), or made-up files when the app is opened outside of Hub (`src/source/madeUp`).
 
 ## 2. Data on QDN
 
@@ -65,8 +65,8 @@ Hub's colours, changing with Hub at once. Three layouts by width: places at the 
 
 ## 7. Stages
 
-1. The faults, this plan, a first version with made-up files. *(now)*
-2. Reading everything: own, private, groups, old folders; opening every kind.
+1. The faults, this plan, a first version with made-up files. *(done)*
+2. Reading everything: own, private, groups, old folders; opening every kind. *(done)*
 3. Adding, folders, names, moving, saving the list.
 4. Deleting, links, 12 languages, 10,000 files without waiting.
 5. Only debugging, in Hub and GO, with old data; a review by somebody who didn't write it; the release.
