@@ -120,7 +120,7 @@ export const en = {
   notReadSome: { one: 'The files of {names} could not be read just now.', other: 'The files of {n} members could not be read just now.' },
   noteSomeFiles: 'Some files could not be read just now, so they are missing here.',
   noteSavedFolders: 'Your saved folders could not be read just now, so files may lie here that belong in one.',
-  noteNoFolders: 'The folders of your earlier Q-Manager were not found here, so your files stand in one list.',
+  noteNoFolders: 'The folders of your earlier Q-Manager were not found here, so your files stand in one list. If they still show on another device or with another node, save them there.',
   noteOnlyHere: 'Folders and names from your earlier Q-Manager are only on this device. Once they are saved to QDN, your other devices have them, too.',
   signIn: 'Which files are yours?',
   signInBody: 'To show them, Q-Manager needs to know your account. Hub asks you for it.',

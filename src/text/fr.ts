@@ -122,7 +122,7 @@ export const texts: Texts = {
   notReadSome: { only: 'Les fichiers de {names} n’ont pas pu être lus pour l’instant.', other: 'Les fichiers de {n} membres n’ont pas pu être lus pour l’instant.' },
   noteSomeFiles: 'Certains fichiers n’ont pas pu être lus pour l’instant, ils manquent donc ici.',
   noteSavedFolders: 'Vos dossiers enregistrés n’ont pas pu être lus pour l’instant, il peut donc y avoir ici des fichiers qui vont dans l’un d’eux.',
-  noteNoFolders: 'Les dossiers de votre ancien Q-Manager n’ont pas été trouvés ici, vos fichiers sont donc dans une seule liste.',
+  noteNoFolders: 'Les dossiers de votre ancien Q-Manager n’ont pas été trouvés ici, vos fichiers sont donc dans une seule liste. S’ils apparaissent encore sur un autre appareil ou avec un autre nœud, enregistrez-les là-bas.',
   noteOnlyHere: 'Les dossiers et les noms de votre ancien Q-Manager ne sont que sur cet appareil. Une fois enregistrés sur QDN, vos autres appareils les auront aussi.',
   signIn: 'Quels fichiers sont les vôtres\u00a0?',
   signInBody: 'Pour les afficher, Q-Manager doit connaître votre compte. Hub vous le demande.',

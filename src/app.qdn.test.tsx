@@ -128,7 +128,7 @@ describe('the app on QDN', () => {
 
   it('C9: a private file in no list says so, and its kind shows once it was opened', async () => {
     const { user } = await open(world);
-    expect(screen.getByText(/folders of your earlier Q-Manager were not found here/)).toBeVisible();
+    expect(screen.getByText(/were not found here.*If they still show on another device or with another node, save them there/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'More about Private file' }));
     await user.click(screen.getByRole('menuitem', { name: 'Details' }));
     expect(within(await screen.findByRole('dialog')).getByText(/Not known here/)).toBeVisible();

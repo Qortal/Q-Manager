@@ -122,7 +122,7 @@ export const texts: Texts = {
   notReadSome: { one: 'Nime {names} faile ei saanud praegu lugeda.', other: '{n} liikme faile ei saanud praegu lugeda.' },
   noteSomeFiles: 'Mõnda faili ei saanud praegu lugeda, seega on need siit puudu.',
   noteSavedFolders: 'Sinu salvestatud kaustu ei saanud praegu lugeda, seega võib siin olla faile, mis kuuluvad mõnda neist.',
-  noteNoFolders: 'Sinu varasema Q-Manageri kaustu siit ei leitud, seega on sinu failid ühes loendis.',
+  noteNoFolders: 'Sinu varasema Q-Manageri kaustu siit ei leitud, seega on sinu failid ühes loendis. Kui need on teises seadmes või teise sõlmega veel näha, salvesta need seal.',
   noteOnlyHere: 'Sinu varasema Q-Manageri kaustad ja nimed on ainult selles seadmes. Kui need on QDN-i salvestatud, on need ka sinu teistes seadmetes.',
   signIn: 'Millised failid on sinu omad?',
   signInBody: 'Nende näitamiseks peab Q-Manager teadma sinu kontot. Hub küsib seda sinult.',

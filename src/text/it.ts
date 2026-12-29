@@ -122,7 +122,7 @@ export const texts: Texts = {
   notReadSome: { one: 'I file di {names} non si sono potuti leggere in questo momento.', other: 'I file di {n} membri non si sono potuti leggere in questo momento.' },
   noteSomeFiles: 'Alcuni file non si sono potuti leggere in questo momento, quindi mancano qui.',
   noteSavedFolders: 'Le tue cartelle salvate non si sono potute leggere in questo momento, quindi qui possono esserci file che vanno in una di esse.',
-  noteNoFolders: 'Le cartelle del tuo Q-Manager precedente non sono state trovate qui, quindi i tuoi file stanno in un unico elenco.',
+  noteNoFolders: 'Le cartelle del tuo Q-Manager precedente non sono state trovate qui, quindi i tuoi file stanno in un unico elenco. Se compaiono ancora su un altro dispositivo o con un altro nodo, salvale lì.',
   noteOnlyHere: 'Cartelle e nomi del tuo Q-Manager precedente sono solo su questo dispositivo. Una volta salvati su QDN, li avranno anche i tuoi altri dispositivi.',
   signIn: 'Quali file sono tuoi?',
   signInBody: 'Per mostrarli, Q-Manager deve conoscere il tuo account. Hub te lo chiede.',

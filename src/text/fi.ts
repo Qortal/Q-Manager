@@ -122,7 +122,7 @@ export const texts: Texts = {
   notReadSome: { one: 'Nimen {names} tiedostoja ei voitu lukea juuri nyt.', other: '{n} jäsenen tiedostoja ei voitu lukea juuri nyt.' },
   noteSomeFiles: 'Joitakin tiedostoja ei voitu lukea juuri nyt, joten ne puuttuvat täältä.',
   noteSavedFolders: 'Tallennettuja kansioitasi ei voitu lukea juuri nyt, joten täällä voi olla tiedostoja, jotka kuuluvat johonkin niistä.',
-  noteNoFolders: 'Aiemman Q-Managerisi kansioita ei löytynyt täältä, joten tiedostosi ovat yhdessä luettelossa.',
+  noteNoFolders: 'Aiemman Q-Managerisi kansioita ei löytynyt täältä, joten tiedostosi ovat yhdessä luettelossa. Jos ne näkyvät vielä toisella laitteella tai toisella solmulla, tallenna ne siellä.',
   noteOnlyHere: 'Aiemman Q-Managerisi kansiot ja nimet ovat vain tällä laitteella. Kun ne on tallennettu QDN:ään, ne ovat myös muilla laitteillasi.',
   signIn: 'Mitkä tiedostot ovat sinun?',
   signInBody: 'Näyttääkseen ne Q-Managerin täytyy tietää tilisi. Hub kysyy sitä sinulta.',
