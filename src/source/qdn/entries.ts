@@ -1,8 +1,8 @@
 import { typeOf } from '../../files/kinds';
 import type { FileEntry, Seal } from '../../files/types';
+import { noteFor, type Notes } from '../../lists/notes';
 import { t } from '../../text';
 import { appOf, readId } from './ids';
-import { knownFile, type Known } from './oldLists';
 import { isFileService, type Hit } from './search';
 
 /** The name and kind QDN has for a file. */
@@ -12,18 +12,19 @@ export interface Title {
 }
 
 /** The group a file belongs to: its id says it, or for the oldest ones a list. */
-export function groupOfHit(hit: Hit, known: Known): number | undefined {
+export function groupOfHit(hit: Hit, known: Notes): number | undefined {
   const says = readId(hit.service, hit.id);
-  if (says.is === 'group') return says.group ?? knownFile(known, hit)?.group;
-  return says.is === 'other' ? knownFile(known, hit)?.group : undefined;
+  if (says.is === 'group') return says.group ?? noteFor(known, hit)?.group;
+  return says.is === 'other' ? noteFor(known, hit)?.group : undefined;
 }
 
-export function sealOf(hit: Hit, known: Known): Seal | undefined {
+export function sealOf(hit: Hit, known: Notes): Seal | undefined {
   const says = readId(hit.service, hit.id);
-  const old = knownFile(known, hit);
-  if (says.is === 'group') return says.sealed ? { for: 'group', group: says.group ?? old?.group } : undefined;
-  if (old?.sealed === 'group') return { for: 'group', group: old.group };
-  return old?.sealed === 'me' || (says.is === 'mine' && says.sealed) ? { for: 'me', key: old?.key, by: old?.by } : undefined;
+  const note = noteFor(known, hit);
+  const keys = { ...(note?.key ? { key: note.key } : {}), ...(note?.iv ? { iv: note.iv } : {}), ...(note?.sum ? { sum: note.sum } : {}) };
+  if (says.is === 'group' ? says.sealed : note?.sealed === 'group') return { for: 'group', group: (says.is === 'group' ? says.group : undefined) ?? note?.group, ...keys };
+  if (says.is === 'group') return undefined;
+  return note?.sealed === 'me' || (says.is === 'mine' && says.sealed) ? { for: 'me', ...(note?.by ? { by: note.by } : {}), ...keys } : undefined;
 }
 
 /**
@@ -31,7 +32,7 @@ export function sealOf(hit: Hit, known: Known): Seal | undefined {
  * says how much room it takes: 32 bytes for one byte, 80 sealed for a group, up to 600 for oneself.
  * 'no': surely not deleted. 'yes': no real picture, film or sound is that small. 'look': its content tells.
  */
-export function maybeDeleted(hit: Hit, known: Known): 'no' | 'yes' | 'look' {
+export function maybeDeleted(hit: Hit, known: Notes): 'no' | 'yes' | 'look' {
   const seal = sealOf(hit, known);
   if (hit.size > (!seal ? 32 : seal.for === 'group' ? 80 : 600)) return 'no';
   return seal || /^(FILE|FILES|ATTACHMENT|DOCUMENT)$/.test(hit.service) ? 'look' : 'yes';
@@ -41,31 +42,33 @@ export function maybeDeleted(hit: Hit, known: Known): 'no' | 'yes' | 'look' {
 const realType = (type: string): string => (type === 'application/octet-stream' ? '' : type);
 
 /** A file on QDN with everything that is known about it. null: nothing to show, like a list or a picture out of a chat. */
-export function entryOf(hit: Hit, known: Known, title?: Title | null): FileEntry | null {
+export function entryOf(hit: Hit, known: Notes, title?: Title | null): FileEntry | null {
   const says = readId(hit.service, hit.id);
-  const old = knownFile(known, hit);
+  const note = noteFor(known, hit);
   if (says.is === 'nothing') return null;
-  const foreign = says.is === 'other' && !old;
+  const foreign = says.is === 'other' && !note;
   if (foreign && (!isFileService(hit.service) || /^qchat_/.test(hit.id))) return null;
 
   const seal = sealOf(hit, known);
   // What an id still holds of a name has lost its ending and its capitals.
-  const name = old?.name || title?.name || (says.is === 'mine' || says.is === 'group' ? says.title : '');
+  const name = note?.name || title?.name || (says.is === 'mine' || says.is === 'group' ? says.title : '');
   const entry: FileEntry = {
     service: hit.service,
     owner: hit.owner,
     id: hit.id,
     name: name || (seal ? t(seal.for === 'group' ? 'groupFile' : 'privateFile') : hit.id || hit.owner),
-    type: realType(typeOf(name, old?.type || title?.type)),
-    size: old?.size || hit.size,
+    type: realType(typeOf(name, note?.type || title?.type)),
+    size: note?.size || hit.size,
     at: hit.at,
     access: !seal ? 'public' : seal.for === 'group' ? 'group' : 'private',
-    folder: old?.folder ?? null,
-    from: foreign ? { app: appOf(hit.id) } : 'old',
+    folder: note?.folder ?? null,
   };
+  if (foreign) entry.from = { app: appOf(hit.id) };
+  else if (!('fresh' in says)) entry.from = 'old';
+  if (note?.changed) entry.changed = note.changed;
   if (seal) entry.seal = seal;
   if (!name) entry.nameless = true;
-  if (old?.pinned) entry.pinned = true;
-  if (old?.small) entry.small = old.small;
+  if (note?.pinned) entry.pinned = true;
+  if (note?.small) entry.small = note.small;
   return entry;
 }

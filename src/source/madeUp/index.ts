@@ -1,6 +1,8 @@
 import { typeOf } from '../../files/kinds';
-import { keyOf, type FileEntry, type Listing } from '../../files/types';
-import { costOf, Problem, type Source, type Step, type ToPublish, type ToSave } from '../source';
+import { keyOf, listKeyOf, type FileEntry, type Listing } from '../../files/types';
+import { inPlace, join, NO_NOTES, sizeOf, without, withNotes, type Notes } from '../../lists/notes';
+import { contentToSend } from '../outgoing';
+import { costOf, Problem, reasonOf, type Source, type Step, type ToPublish, type ToSave } from '../source';
 import { asPhoto, asUrl, draw, type Scene } from './pictures';
 import { makeWorld, type World } from './world';
 
@@ -59,7 +61,16 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
     if (group === undefined) world.mine = copy(list);
     else world.byGroup[group] = copy(list);
   };
-  const save = (lists: ToSave[]): void => lists.forEach((l) => put(l.group, l.list));
+  /** The lists on it, as far as something in them was changed. */
+  const lists = new Map<string, Notes>();
+  const saved = (list: Parameters<typeof listKeyOf>[0]): Notes => lists.get(listKeyOf(list)) ?? NO_NOTES;
+  /** Pays only for those with something new in them. */
+  const save = (all: ToSave[]): void => {
+    const fresh = all.filter((l) => sizeOf(without(l.notes, saved(l))));
+    fresh.forEach((l) => lists.set(listKeyOf(l), join(l.notes, saved(l))));
+    balance -= costOf(fresh.length);
+  };
+  const read = (group?: number): Listing => withNotes(copy(listAt(group)), inPlace(join(...lists.values()), group));
 
   return {
     madeUp: true,
@@ -67,19 +78,19 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
     async account() {
       await wait(180 * pause);
       if (breaks('names')) throw new Problem('node');
-      return { names: world.names, groups: world.groups, balance };
+      return { address: 'QMadeUpAccount', names: world.names, groups: world.groups, balance };
     },
 
     async mine() {
       await wait(260 * pause);
       if (breaks('mine')) throw new Problem('node');
-      return copy(world.mine);
+      return read();
     },
 
     async group(id) {
       await wait(320 * pause);
       if (breaks('group')) throw new Problem('node');
-      const list = copy(listAt(id));
+      const list = read(id);
       if (!breaks('some')) return list;
       const unread = ['Lea Brandt', 'Tomas Reyes'];
       return { ...list, files: list.files.filter((f) => !unread.includes(f.owner)), unread };
@@ -106,10 +117,18 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
       return inside && 'scene' in inside ? drawing(inside.scene) : null;
     },
 
-    async publish(files: ToPublish[], lists: ToSave[], onStep: (step: Step) => void) {
-      save(lists);
+    async publish(files: ToPublish[], all: ToSave[], onStep: (step: Step) => void) {
+      save(all);
       const stumbles = !stumbled && files.length >= 3 ? files.length - 2 : -1;
-      for (const [i, { entry, file }] of files.entries()) {
+      for (const [i, item] of files.entries()) {
+        const { entry } = item;
+        let file: Blob;
+        try {
+          file = await contentToSend(item);
+        } catch (e) {
+          onStep({ id: entry.id, state: 'failed', reason: reasonOf(e) });
+          continue;
+        }
         for (let progress = 0; progress < 1; progress += 0.2) {
           onStep({ id: entry.id, state: 'sending', progress });
           await wait(150 * pause);
@@ -127,17 +146,16 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
         put(entry.group, { ...list, files: [entry, ...list.files] });
         onStep({ id: entry.id, state: 'done' });
       }
-      balance -= costOf(lists.length);
-      return { listsSaved: true };
     },
 
     isPublished: async (file) => added.has(file.id),
 
-    async saveLists(lists: ToSave[]) {
+    async saveLists(all: ToSave[]) {
       await wait(500 * pause);
-      save(lists);
-      balance -= costOf(lists.length);
+      save(all);
     },
+
+    saved,
 
     async remove(files: FileEntry[]) {
       await wait(700 * pause);

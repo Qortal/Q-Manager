@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import type { Notes } from '../../lists/notes';
 import { folder, oldFile, oldList, oldPrivate } from '../../test/world';
-import { joinOldLists, readOldList, type Known, type OldList } from './oldLists';
+import { joinOldLists, readOldList, type OldList } from './oldLists';
 
 const read = (raw: unknown): OldList => {
   const list = readOldList(raw);
   if (!list) throw new Error('not a list');
   return list;
 };
-const join = (...raw: unknown[]): Known => joinOldLists(raw.map(read));
+const join = (...raw: unknown[]): Notes => joinOldLists(raw.map(read));
 
 /** `Trips/Norway/fjord.txt` for every file, `Trips/` for every folder. */
-function drawn({ folders, files }: Known, group?: number): string[] {
-  const path = (id: string | null): string => {
-    const f = folders.find((x) => x.id === id);
+function drawn({ folders, files }: Notes, group?: number): string[] {
+  const path = (id: string | null | undefined): string => {
+    const f = folders.get(id ?? '');
     return f ? `${path(f.parent)}${f.name}/` : '';
   };
-  return [...folders.filter((f) => f.group === group).map((f) => path(f.id)), ...[...files.values()].filter((f) => f.group === group).map((f) => path(f.folder) + f.name)].sort();
+  return [...[...folders.values()].filter((f) => f.group === group).map((f) => path(f.id)), ...[...files.values()].filter((f) => f.group === group).map((f) => path(f.folder) + f.name)].sort();
 }
 
 const DAY = 86_400_000;
@@ -73,14 +74,14 @@ describe('a list of 0.2.7', () => {
       { public: [oldFile('fjord.txt'), folder('Trips', oldFile('fjord.txt')), folder('Trips', oldFile('boat.txt')), folder('a/b', oldFile('c.txt')), folder('a', folder('b', oldFile('d.txt'))), folder(' ', oldFile('e.txt')), null, 'x', { type: 'file', name: 'no id' }], private: [] },
     );
     expect(drawn(known)).toEqual(['Folder without a name/', 'Folder without a name/e.txt', 'Trips/', 'Trips/boat.txt', 'Trips/fjord.txt', 'a/', 'a/b/', 'a/b/', 'a/b/c.txt', 'a/b/d.txt'].sort());
-    expect(known.folders.filter((f) => f.name === 'b' || f.name === 'a/b')).toHaveLength(2);
+    expect([...known.folders.values()].filter((f) => f.name === 'b' || f.name === 'a/b')).toHaveLength(2);
   });
 
   it('the same folder has the same id on every device', () => {
     const list = oldList({ public: [folder('Root', folder('Trips', folder('Norway')))], group: { 812: [folder('Root', folder('Trips'))] } });
     const [one, two] = [join(list), join(oldList({ private: [folder('Root', folder('Trips', folder('Norway')))] }))];
-    expect(two.folders.map((f) => f.id)).toEqual(one.folders.filter((f) => !f.group).map((f) => f.id));
-    expect(new Set(one.folders.map((f) => f.id)).size).toBe(3);
+    expect([...two.folders.keys()]).toEqual([...one.folders.values()].filter((f) => !f.group).map((f) => f.id));
+    expect(one.folders.size).toBe(3);
   });
 
   it('C18: 2,000 files in 200 folders, and folders 3,000 deep, are read at once', () => {
@@ -91,6 +92,6 @@ describe('a list of 0.2.7', () => {
     const known = join(oldList({ public: [folder('Root', ...folders, deep)] }), oldList({ public: [folder('Root', ...folders)] }, NOW - DAY));
     expect(performance.now() - start).toBeLessThan(2000);
     expect(known.files.size).toBe(2000);
-    expect(known.folders).toHaveLength(3201);
+    expect(known.folders.size).toBe(3201);
   });
 });

@@ -1,6 +1,8 @@
 import type { FileEntry, Group, Listing, ListId } from '../files/types';
+import type { Notes } from '../lists/notes';
 
 export interface Account {
+  address: string;
   /** all names of the account; the first is the one to publish with unless another is chosen */
   names: string[];
   /** null when they could not be read */
@@ -26,30 +28,47 @@ export type Reason =
   | 'blocked'
   /** it holds several files */
   | 'several'
+  /** the list on QDN couldn't be read, so nothing is saved over it */
+  | 'list'
+  /** a photo from which place and camera couldn't be taken out */
+  | 'photo'
+  /** the app was closed before it was there, and the file is gone from memory */
+  | 'closed'
+  /** nobody answered in time: nobody knows */
+  | 'late'
+  | 'noName'
   | 'unknown';
 
+/** `said` is what Hub or the node said to it, where there is no better reason. */
 export class Problem extends Error {
-  constructor(readonly reason: Reason) {
-    super(reason);
+  constructor(
+    readonly reason: Reason,
+    readonly said = '',
+  ) {
+    super(said || reason);
   }
 }
 
 export const reasonOf = (e: unknown): Reason => (e instanceof Problem ? e.reason : 'unknown');
+export const wordsOf = (e: unknown): string => (e instanceof Problem ? e.said : '');
 
 export interface ToPublish {
   entry: FileEntry;
   file: Blob;
+  /** place, time and camera go out of it first */
+  clean?: boolean;
 }
 
+/** What is to go into a list on QDN, next to what is there. */
 export interface ToSave extends ListId {
-  list: Listing;
+  notes: Notes;
 }
 
 /** What happens to one file while a batch is published, by its id. */
 export type Step =
   | { id: string; state: 'sending'; progress: number }
   | { id: string; state: 'done' }
-  | { id: string; state: 'failed'; reason: Reason }
+  | { id: string; state: 'failed'; reason: Reason; said?: string }
   /** no answer in time: it may be on QDN or not */
   | { id: string; state: 'unsure' };
 
@@ -59,8 +78,8 @@ export type Step =
  */
 export interface Source {
   readonly madeUp: boolean;
-  /** it can only show files, not publish, change or delete anything */
-  readonly onlyLooks?: boolean;
+  /** it can add and change files, not delete them yet */
+  readonly keepsAll?: boolean;
   account(): Promise<Account>;
   /**
    * The files of one's own names; a name that could not be read is in `unread`. `onPart` gets what is
@@ -77,17 +96,23 @@ export interface Source {
   /** Makes the small picture of a file somebody has in front of them. */
   drawSmall?(file: FileEntry): Promise<string | null>;
   /**
-   * Publishes files, and with them the lists they belong to, with one approval. Reports every file,
-   * says at the end whether the lists went too, and throws when the whole batch did not start.
+   * Publishes files, and with them the lists they belong to: the lists go first, so that no file is
+   * there without its name. Large batches need several approvals. Tells about every file, and throws
+   * when nothing could begin. `onWait` says when it has to wait for a block.
    */
-  publish(files: ToPublish[], lists: ToSave[], onStep: (step: Step) => void): Promise<{ listsSaved: boolean }>;
+  publish(files: ToPublish[], lists: ToSave[], onStep: (step: Step) => void, onWait?: (waits: boolean) => void): Promise<void>;
   /** Looks a file up on QDN, also among waiting transactions. */
   isPublished(file: FileEntry): Promise<boolean>;
   /** Publishes only the lists, each for the price of a file. */
   saveLists(lists: ToSave[]): Promise<void>;
+  /** What this list on QDN says, as far as it was read or saved. */
+  saved(list: ListId): Notes;
   /** Puts the empty byte in the place of each file, under the name that published it. */
   remove(files: FileEntry[]): Promise<void>;
 }
+
+/** Core lets an account have this many publishes waiting for a block, and Hub asks for so many at once. */
+export const AT_ONCE = 25;
 
 /** What each publish costs. Counted in hundredths, so 3 files don't cost 0.030000000000000002. */
 export const costOf = (publishes: number): number => publishes / 100;

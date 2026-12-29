@@ -1,0 +1,389 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { planFiles, toPublish, type AddTo } from '../../files/plan';
+import { keyOf, MY_LIST, type FileEntry, type Listing } from '../../files/types';
+import { pack, writeNotes } from '../../lists/format';
+import { NO_NOTES, noteOf, notesOf, type FolderNote, type Notes } from '../../lists/notes';
+import { standIn } from '../../test/qdn';
+import { folder, from64, GARDEN, HARBOUR, ME, oldFile, oldList, oldPrivate, seal, textOf, unseal, unsealForGroup, type Resource, type Thing, type World } from '../../test/world';
+import type { Step, ToPublish, ToSave } from '../source';
+import { qdnSource } from './index';
+import { groupListId, MY_LIST_ID } from './ids';
+
+type Source = ReturnType<typeof qdnSource>;
+
+const MARA = 'Mara Lind';
+const LONG = 'a text that is longer than anything that was deleted';
+const names = (list: Listing): string[] => list.files.map((f) => f.name).sort();
+const files = (contents: Record<string, string | Uint8Array<ArrayBuffer>>, to: Partial<AddTo> = {}): ToPublish[] =>
+  toPublish(planFiles(Object.entries(contents).map(([name, content]) => new File([content], name)), []), { folder: null, access: 'private', owner: MARA, ...to });
+/** The lists that go along, as the library puts them together. */
+const listOf = (items: readonly ToPublish[], folders: readonly FolderNote[] = []): ToSave[] => {
+  const { group, owner } = items[0].entry;
+  return [{ ...(group === undefined ? MY_LIST : { owner, group }), notes: notesOf(items.map((i) => noteOf(i.entry)), folders) }];
+};
+async function send(source: Source, items: ToPublish[], lists = listOf(items)): Promise<Step[]> {
+  const steps: Step[] = [];
+  await source.publish(items, lists, (step) => steps.push(step));
+  return steps;
+}
+/** How it ended for each file, in the order they were added. */
+const ends = (items: readonly ToPublish[], steps: readonly Step[]): string[] => items.map(({ entry }) => steps.filter((s) => s.id === entry.id).at(-1)?.state ?? 'nothing');
+const read = async (source: Source, file: FileEntry): Promise<string> => textOf(new Uint8Array(await (await source.content(file, new AbortController().signal)).arrayBuffer()));
+const find = (list: Listing, name: string): FileEntry => {
+  const file = list.files.find((f) => f.name === name);
+  if (!file) throw new Error(`${name} is not there, but ${names(list).join(', ')}`);
+  return file;
+};
+const tree = ({ files: all, folders }: Listing): Record<string, string[]> => Object.fromEntries(folders.map((f) => [f.name, all.filter((x) => x.folder === f.id).map((x) => x.name)]));
+const bytes = (thing: Thing): Uint8Array => (typeof thing.data === 'string' ? new TextEncoder().encode(thing.data) : thing.data);
+const listed = (world: World, id: string = MY_LIST_ID): Thing[] => world.things.filter((x) => x.id === id);
+const trips: FolderNote = { id: 'f_trips', name: 'Trips', parent: null, changed: 5 };
+
+/** A list somebody published. */
+const published = async (notes: Notes, owner: string, group?: number, sealed = true): Promise<Thing> => {
+  const content = await pack(writeNotes(notes, { owner: group === undefined ? '' : owner, group }, 1));
+  return group === undefined ? { service: 'DOCUMENT_PRIVATE', owner, id: MY_LIST_ID, data: seal.forMe(content) } : { service: 'DOCUMENT', owner, id: groupListId(group), data: sealed ? seal.forGroup(content, group) : content };
+};
+
+afterEach(() => vi.useRealTimers());
+
+describe('a private file', () => {
+  it('goes out sealed, and nothing next to it says what it is', async () => {
+    const { world, sent } = standIn();
+    const items = files({ 'Boat insurance.pdf': LONG });
+    expect(ends(items, await send(qdnSource(), items))).toEqual(['done']);
+
+    expect(sent()).toHaveLength(1);
+    const [[list, file]] = sent();
+    expect(list).toMatchObject({ service: 'DOCUMENT_PRIVATE', name: MARA, identifier: MY_LIST_ID });
+    expect(file).toMatchObject({ service: 'FILE', name: MARA, identifier: items[0].entry.id, filename: 'private.sealed' });
+    expect((file.file as File).name).toBe('private.sealed');
+    const all = JSON.stringify(world.things.map((x) => ({ ...x, data: textOf(bytes(x)) })));
+    for (const word of ['Boat', 'insurance', 'pdf', LONG]) expect(all).not.toContain(word);
+    // It is the form Hub knows, so it opens there and through links as well.
+    const inside = JSON.parse(textOf(unseal(bytes(world.things[1])))) as { data: string; key: string };
+    expect(textOf(from64(inside.data))).toBe(LONG);
+    expect(from64(inside.key)).toHaveLength(32);
+  });
+
+  it('comes back on another device with name, folder and content', async () => {
+    standIn();
+    const items = files({ 'Boat insurance.pdf': LONG }, { folder: 'f_trips' });
+    await send(qdnSource(), items, listOf(items, [trips]));
+    const source = qdnSource();
+    const all = await source.mine();
+    expect(tree(all)).toEqual({ Trips: ['Boat insurance.pdf'] });
+    expect(find(all, 'Boat insurance.pdf')).toMatchObject({ access: 'private', type: 'application/pdf', size: LONG.length, seal: { for: 'me', key: expect.any(String) } });
+    expect(await read(source, find(all, 'Boat insurance.pdf'))).toBe(LONG);
+    expect(all.notes).toEqual([]);
+  });
+
+  it('keeps its name when the list is lost', async () => {
+    const { world } = standIn();
+    const items = files({ 'Boat insurance for the small one with the red sail 2027.pdf': LONG, 'Mühle 🏕.txt': 'a mill' });
+    await send(qdnSource(), items);
+    world.things = world.things.filter((x) => x.id !== MY_LIST_ID);
+    const source = qdnSource();
+    const all = await source.mine();
+    expect(names(all)).toEqual(['Boat insurance for the small one with the red sail 2027.pdf', 'Mühle 🏕.txt']);
+    expect(await read(source, find(all, 'Mühle 🏕.txt'))).toBe('a mill');
+  });
+
+  it('that is large is sealed while Hub sends it, and opens again', async () => {
+    const { world, sent } = standIn();
+    const film = new Uint8Array(51 * 1024 * 1024).map((_, i) => i % 251);
+    const items = files({ 'Film.mp4': film });
+    await send(qdnSource(), items);
+    const [, file] = sent()[0];
+    expect(file.encryption).toMatchObject({ encryptionType: 'streamed-v1' });
+    const [thing] = world.things.filter((x) => x.id === items[0].entry.id);
+    expect(bytes(thing)).toHaveLength(film.length);
+    expect(bytes(thing).slice(0, 40)).not.toEqual(film.slice(0, 40));
+
+    const same = async (source: Source) => {
+      const [entry] = (await source.mine()).files;
+      const back = new Uint8Array(await (await source.content(entry, new AbortController().signal)).arrayBuffer());
+      return entry.name === 'Film.mp4' && back.length === film.length && back.every((b, i) => b === film[i]);
+    };
+    expect(await same(qdnSource())).toBe(true);
+    // Its key also lies next to the file, sealed.
+    const lists = listed(world);
+    world.things = [thing];
+    expect(await same(qdnSource())).toBe(true);
+
+    // A byte that was changed on the way is noticed.
+    const broken = Uint8Array.from(bytes(thing));
+    broken[1000] ^= 1;
+    world.things = [...lists, { ...thing, data: broken }];
+    await expect(same(qdnSource())).rejects.toMatchObject({ reason: 'locked' });
+  }, 60_000);
+});
+
+describe('a public file', () => {
+  it('goes out as it is, with its name, in the place for its kind', async () => {
+    const { world, sent } = standIn();
+    const long = `${'Harvest plan for the garden '.repeat(6)}2027.txt`;
+    const items = files({ [long]: LONG, 'What? Who: me.jpg': 'no real picture, but larger than nothing' }, { access: 'public' });
+    await send(qdnSource(), items);
+    const [, plan, photo] = sent()[0];
+    expect(plan).toMatchObject({ service: 'DOCUMENT', identifier: expect.stringMatching(/^qmf_/) });
+    expect(photo).toMatchObject({ service: 'IMAGE', filename: 'What_ Who_ me.jpg', title: 'What? Who: me.jpg' });
+    expect((photo.file as File).type).toBe('image/jpeg');
+    expect(textOf(bytes(world.things[1]))).toBe(LONG);
+    expect(names(await qdnSource().mine())).toEqual([long, 'What? Who: me.jpg'].sort());
+    // Also without the list, as far as there is room for it.
+    world.things = world.things.slice(1);
+    expect(names(await qdnSource().mine())[0]).toMatch(/^Harvest plan for the garden .*\.txt$/);
+  });
+});
+
+describe('files in a group', () => {
+  const lea = { owner: 'Lea Brandt' };
+  const world = { groups: [HARBOUR, GARDEN], members: { 812: [{ member: ME }, { member: 'QLea', primaryName: 'Lea Brandt' }], 640: [{ member: ME }] } };
+  const [leas] = files({ 'Tent.txt': 'sleeps four' }, { access: 'group', group: 812, owner: 'Lea Brandt', folder: 'Lea Brandt/f_walk' });
+  const leasThing: Thing = { ...lea, service: 'FILE', id: leas.entry.id, data: seal.forGroup('sleeps four', 812), files: ['group.sealed'] };
+  const walk: FolderNote = { id: 'Lea Brandt/f_walk', name: 'Walk in March', parent: null, owner: 'Lea Brandt', group: 812, changed: 5 };
+
+  it('of a private one are sealed for its members, the list with them', async () => {
+    const { world: qdn, sent } = standIn(world);
+    const items = files({ 'Route.txt': LONG }, { access: 'group', group: 812 });
+    await send(qdnSource(), items);
+    const [[list, file]] = sent();
+    expect(list).toMatchObject({ service: 'DOCUMENT', name: MARA, identifier: 'grp-812-files-v1' });
+    expect(file).toMatchObject({ service: 'FILE', identifier: expect.stringMatching(/^qmg_/), filename: 'group.sealed' });
+    expect(textOf(unsealForGroup(bytes(qdn.things[1]), 812))).toBe(LONG);
+    expect(JSON.stringify(qdn.things.map((x) => ({ ...x, data: textOf(bytes(x)) })))).not.toContain('Route');
+    const source = qdnSource();
+    const all = await source.group(812);
+    expect(find(all, 'Route.txt')).toMatchObject({ access: 'group', group: 812, owner: MARA });
+    expect(await read(source, find(all, 'Route.txt'))).toBe(LONG);
+    // It stands in the group, not among one's own files as well.
+    expect((await source.mine()).files).toEqual([]);
+  });
+
+  it('of an open one lie there open', async () => {
+    const { sent } = standIn(world);
+    const items = files({ 'Seeds.txt': LONG }, { access: 'public', group: 640 });
+    await send(qdnSource(), items);
+    const [[, file]] = sent();
+    expect(file).toMatchObject({ service: 'DOCUMENT', identifier: expect.stringMatching(/^qmo_/), filename: 'Seeds.txt', title: 'Seeds.txt' });
+    expect(names(await qdnSource().group(640))).toEqual(['Seeds.txt']);
+    expect((await qdnSource().mine()).files).toEqual([]);
+  });
+
+  it('of others show with their folders, for every member', async () => {
+    standIn({ ...world, things: [leasThing, await published(notesOf([noteOf(leas.entry)], [walk]), 'Lea Brandt', 812)] });
+    const source = qdnSource();
+    const all = await source.group(812);
+    expect(tree(all)).toEqual({ 'Walk in March': ['Tent.txt'] });
+    expect(all.folders[0].owner).toBe('Lea Brandt');
+    expect(await read(source, find(all, 'Tent.txt'))).toBe('sleeps four');
+  });
+
+  it('nobody changes the folders or files of somebody else with a list of their own', async () => {
+    const [mine] = files({ 'Mine.txt': 'mine' }, { access: 'group', group: 812 });
+    const foreign: Notes = { files: new Map([[keyOf(leas.entry), { ...noteOf(leas.entry), name: 'Stolen.txt', changed: 99 }], [keyOf(mine.entry), { ...noteOf(mine.entry), owner: MARA }]]), folders: new Map([[walk.id, { ...walk, name: 'Taken over', changed: 99 }]]) };
+    standIn({ ...world, things: [leasThing, await published(notesOf([noteOf(leas.entry)], [walk]), 'Lea Brandt', 812), await published(foreign, 'Tomas Reyes', 812)] });
+    const all = await qdnSource().group(812);
+    expect(names(all)).toEqual(['Tent.txt']);
+    expect(all.folders.map((f) => [f.name, f.owner])).toEqual([['Walk in March', 'Lea Brandt'], ['Taken over', 'Tomas Reyes']]);
+    expect(find(all, 'Tent.txt').folder).toBe(walk.id);
+  });
+
+  it('a list that lies open in a private group is from nobody with a key, and doesn’t count', async () => {
+    standIn({ ...world, things: [leasThing, await published(notesOf([{ ...noteOf(leas.entry), name: 'Click me.txt' }], [walk]), 'Lea Brandt', 812, false)] });
+    const all = await qdnSource().group(812);
+    expect(all.folders).toEqual([]);
+    expect(names(all)).toEqual([]);
+  });
+
+  it('a list that can’t be read is said with its owner’s name', async () => {
+    const list = await published(notesOf([noteOf(leas.entry)], [walk]), 'Lea Brandt', 812);
+    standIn({ ...world, things: [leasThing, { ...list, status: 'BLOCKED' }] });
+    expect((await qdnSource().group(812)).unread).toEqual(['Lea Brandt']);
+  });
+});
+
+describe('a batch', () => {
+  const many = (n: number) => files(Object.fromEntries(Array.from({ length: n }, (_, i) => [`${i}.txt`, `content ${i}`])), { access: 'public' });
+
+  it('of 60 files takes three approvals, and the list goes first', async () => {
+    const { sent, world } = standIn();
+    const items = many(60);
+    expect(new Set(ends(items, await send(qdnSource(), items)))).toEqual(new Set(['done']));
+    expect(sent().map((s) => s.length)).toEqual([25, 25, 11]);
+    expect(sent()[0][0].identifier).toBe(MY_LIST_ID);
+    expect(listed(world)).toHaveLength(1);
+    expect((await qdnSource().mine()).files).toHaveLength(60);
+    expect(world.balance).toBeCloseTo(3.25 - 0.61);
+  });
+
+  it('waits for a block when too much is on its way already', async () => {
+    const { sent, world } = standIn({ waiting: 24 });
+    const source = qdnSource();
+    const items = many(3);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const waits: boolean[] = [];
+    const run = source.publish(items, listOf(items), () => undefined, (w) => waits.push(w));
+    await vi.waitFor(() => expect(waits).toEqual([true]));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sent()).toEqual([]);
+    world.waiting = 2;
+    await vi.advanceTimersByTimeAsync(11_000);
+    await run;
+    expect([waits, sent().length]).toEqual([[true, false], 1]);
+  });
+
+  it('F3: declined, nothing more is asked, and going on asks for the same ids', async () => {
+    const { sent, world } = standIn({ ends: 'declined' });
+    const source = qdnSource();
+    const items = many(30);
+    const steps = await send(source, items);
+    expect(new Set(steps.filter((s) => s.state === 'failed').map((s) => s.state === 'failed' && s.reason))).toEqual(new Set(['declined']));
+    expect(sent()).toHaveLength(1);
+    expect(world.things).toEqual([]);
+    world.ends = undefined;
+    await send(source, items);
+    expect(sent().slice(1).flat().map((r) => r.identifier)).toEqual([MY_LIST_ID, ...items.map((i) => i.entry.id)]);
+  });
+
+  it('F3: says which one didn’t get through, and pays the list only once', async () => {
+    const refuse = (r: Resource) => (r.filename === '1.txt' ? 'refused' : 'there');
+    const { sent, world } = standIn({ fate: refuse });
+    const source = qdnSource();
+    const items = many(3);
+    const steps = await send(source, items);
+    expect(ends(items, steps)).toEqual(['done', 'failed', 'done']);
+    expect(steps.find((s) => s.state === 'failed')).toMatchObject({ reason: 'unknown', said: 'The node refused the publish' });
+    expect(await source.isPublished(items[1].entry)).toBe(false);
+    world.fate = () => 'there';
+    await send(source, [items[1]], listOf(items));
+    expect(sent()[1].map((r) => r.identifier)).toEqual([items[1].entry.id]);
+  });
+
+  it('F3: what Hub calls failed can have got there, and nobody knows after a silence', async () => {
+    const { world } = standIn({ fate: (r) => (r.filename === '0.txt' ? 'thereAllTheSame' : 'there') });
+    const source = qdnSource();
+    const [first, ...others] = many(3);
+    expect(ends([first], await send(source, [first]))).toEqual(['failed']);
+    expect(await source.isPublished(first.entry)).toBe(true);
+    world.ends = 'late';
+    expect(ends(others, await send(source, others))).toEqual(['unsure', 'unsure']);
+    expect(await source.isPublished(others[0].entry)).toBe(true);
+  });
+
+  it('a file that can’t be made ready stops none of the others, and is not paid', async () => {
+    const { sent } = standIn();
+    const items = files({ 'No photo.jpg': 'this is a text', 'Tent.txt': 'sleeps four' }, { access: 'public', clean: true });
+    const steps = await send(qdnSource(), items);
+    expect(ends(items, steps)).toEqual(['failed', 'done']);
+    expect(steps.find((s) => s.state === 'failed')).toMatchObject({ reason: 'photo' });
+    expect(sent()[0].map((r) => r.filename)).toEqual(['list.sealed', 'Tent.txt']);
+  });
+});
+
+describe('the list on QDN', () => {
+  const save = (source: Source, notes: Notes) => source.saveLists([{ ...MY_LIST, notes }]);
+  const norway: FolderNote = { id: 'f_norway', name: 'Norway', parent: 'f_trips', changed: 7 };
+
+  it('F16 F49: what another device saved meanwhile stays', async () => {
+    const { world } = standIn();
+    const here = qdnSource();
+    await here.mine();
+    await save(qdnSource(), notesOf([], [trips]));
+    await save(here, notesOf([], [norway]));
+    expect((await qdnSource().mine()).folders.map((f) => f.name)).toEqual(['Norway', 'Trips']);
+    expect(listed(world)).toHaveLength(1);
+  });
+
+  it('the newest change of a name counts, whoever saves last', async () => {
+    standIn();
+    await save(qdnSource(), notesOf([], [{ ...trips, name: 'Journeys', changed: 20 }]));
+    await save(qdnSource(), notesOf([], [{ ...trips, name: 'Old name', changed: 10 }]));
+    expect((await qdnSource().mine()).folders.map((f) => f.name)).toEqual(['Journeys']);
+  });
+
+  it('that can’t be read is not replaced, and files go without it', async () => {
+    const kept = { ...(await published(notesOf([], [trips]), MARA)), status: 'BLOCKED' };
+    const { world, sent } = standIn({ things: [kept] });
+    const source = qdnSource();
+    expect((await source.mine()).notes).toEqual(['savedFolders']);
+    await expect(save(source, notesOf([], [norway]))).rejects.toMatchObject({ reason: 'list' });
+    expect(sent()).toEqual([]);
+    const items = files({ 'Tent.txt': 'sleeps four' });
+    expect(ends(items, await send(source, items))).toEqual(['done']);
+    expect(sent()[0]).toHaveLength(1);
+    expect(listed(world)).toEqual([kept]);
+    // Its name waits on the device, and stands sealed next to the file as well.
+    expect(source.saved(MY_LIST)).toEqual(NO_NOTES);
+  });
+
+  it('isn’t looked for when the node doesn’t answer, and nothing is saved over it', async () => {
+    const { world, sent } = standIn({ things: [await published(notesOf([], [trips]), MARA)] });
+    const source = qdnSource();
+    await source.mine();
+    world.fails = (url) => (url.includes(MY_LIST_ID) ? 500 : null);
+    await expect(save(source, notesOf([], [norway]))).rejects.toMatchObject({ reason: 'list' });
+    expect(sent()).toEqual([]);
+  });
+
+  it('stays under the name where it is, also when another one is chosen in Hub', async () => {
+    const { world } = standIn({ names: ['Mara Fotos', MARA], primary: 'Mara Fotos', things: [await published(notesOf([], [trips]), MARA)] });
+    await save(qdnSource(), notesOf([], [norway]));
+    expect(listed(world).map((x) => x.owner)).toEqual([MARA]);
+    expect((await qdnSource().mine()).folders.map((f) => f.name)).toEqual(['Norway', 'Trips']);
+  });
+
+  it('keeps what a later version wrote into it', async () => {
+    const later = { ...trips, more: { color: 'red' } };
+    const { world } = standIn({ things: [await published(notesOf([], [later]), MARA)] });
+    await save(qdnSource(), notesOf([], [{ ...trips, name: 'Journeys', changed: 9 }]));
+    const text = textOf(await gunzip(unsealList(listed(world)[0])));
+    expect(JSON.parse(text)).toMatchObject({ v: 1, folders: [{ id: 'f_trips', name: 'Journeys', color: 'red' }] });
+  });
+
+  it('costs nothing when nothing in it is new, or when somebody says no', async () => {
+    const { world, sent } = standIn();
+    const source = qdnSource();
+    await save(source, notesOf([], [trips]));
+    await save(source, notesOf([], [trips]));
+    expect(sent()).toHaveLength(1);
+    world.ends = 'declined';
+    await expect(save(source, notesOf([], [norway]))).rejects.toMatchObject({ reason: 'declined' });
+    expect(source.saved(MY_LIST).folders.size).toBe(1);
+  });
+
+  it('C1: the first one takes along everything 0.2.7 had only on this device', async () => {
+    const plan = 'pvt-q-manager-iFEaPTBMo4';
+    localStorage.setItem(`q-manager-filesystem-v1:${ME}`, JSON.stringify(oldList({ public: [folder('Root', folder('Trips', oldFile('fjord.txt', { pinned: true })))], private: [folder('Root', oldPrivate('plan.txt', plan))] })));
+    const things: Thing[] = [
+      { service: 'DOCUMENT', owner: MARA, id: 'pub-q-manager-fjord', data: LONG },
+      { service: 'DOCUMENT_PRIVATE', owner: MARA, id: plan, data: seal.forMe(LONG) },
+    ];
+    const { world } = standIn({ things });
+    const source = qdnSource();
+    expect((await source.mine()).notes).toEqual(['onlyHere']);
+    await save(source, NO_NOTES);
+
+    // Another device, without the old lists.
+    localStorage.clear();
+    const all = await qdnSource().mine();
+    expect(tree(all)).toEqual({ Trips: ['fjord.txt'] });
+    expect(names(all)).toEqual(['fjord.txt', 'plan.txt']);
+    expect(find(all, 'fjord.txt').pinned).toBe(true);
+    expect(all.notes).toEqual([]);
+    expect(world.things).toHaveLength(3);
+  });
+
+  it('C1: isn’t offered when the backup of 0.2.7 knows it all', async () => {
+    const list = oldList({ public: [folder('Root', folder('Trips', oldFile('fjord.txt')))] });
+    localStorage.setItem(`q-manager-filesystem-v1:${ME}`, JSON.stringify(list));
+    standIn({ things: [{ service: 'DOCUMENT', owner: MARA, id: 'pub-q-manager-fjord', data: LONG }, { service: 'DOCUMENT_PRIVATE', owner: MARA, id: 'q-manager-filesystem-v1', data: seal.forMe(JSON.stringify(list)) }] });
+    expect((await qdnSource().mine()).notes).toEqual([]);
+  });
+});
+
+const unsealList = (thing: Thing): Uint8Array => from64((JSON.parse(textOf(unseal(bytes(thing)))) as { data: string }).data);
+const gunzip = async (packed: Uint8Array): Promise<Uint8Array> => {
+  return new Uint8Array(await new Response(new Response(Uint8Array.from(packed)).body?.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+};

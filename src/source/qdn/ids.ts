@@ -1,12 +1,23 @@
+import { FILE_IDS } from '../../files/ids';
+
 /** The list 0.2.7 saves to QDN, and the one before it: DOCUMENT_PRIVATE, sealed for one's own account. */
 export const OLD_BACKUPS: readonly string[] = ['q-manager-filesystem-v1', 'qmgr-db-backup'];
 
+/** The new lists: one's own, sealed for one's own account, and that of one's name in a group. */
+export const MY_LIST_ID = 'qmf-list-v1';
+export const groupListId = (group: number): string => `grp-${group}-files-v1`;
+/** The group a list belongs to, undefined when it is none. */
+export const groupOfList = (id: string): number | undefined => {
+  const group = /^grp-([1-9]\d*)-files-v1$/.exec(id)?.[1];
+  return group === undefined ? undefined : Number(group);
+};
+
 /** What an id says about the thing behind it. */
 export type IdSays =
-  /** one's own file, from an earlier Q-Manager; `title` is what the id still holds of its name */
-  | { is: 'mine'; sealed: boolean; title: string }
-  /** a file for a group; the oldest ids don't say which */
-  | { is: 'group'; group?: number; sealed: boolean; title: string }
+  /** one's own file; `title` is what the id of an earlier Q-Manager still holds of its name */
+  | { is: 'mine'; sealed: boolean; title: string; fresh?: true }
+  /** a file for a group; the oldest ids and the new ones don't say which */
+  | { is: 'group'; group?: number; sealed: boolean; title: string; fresh?: true }
   /** a list, or a picture out of a chat in Hub */
   | { is: 'nothing' }
   /** another app's */
@@ -25,10 +36,15 @@ function titleIn(rest: string): string {
   return title === 'untitled' ? '' : title;
 }
 
-/** Reads the ids of every earlier Q-Manager. Core finds more than was asked for, so every hit goes through here. */
+const NEW_ID = new RegExp(`^(${Object.values(FILE_IDS).join('|')})[A-Za-z0-9]{26}$`);
+
+/** Reads the ids of this and every earlier Q-Manager. Core finds more than was asked for, so every hit goes through here. */
 export function readId(service: string, id: string): IdSays {
   const privateService = service.endsWith('_PRIVATE');
-  if (OLD_BACKUPS.includes(id) || CHAT_PICTURE.test(id)) return { is: 'nothing' };
+  if (OLD_BACKUPS.includes(id) || CHAT_PICTURE.test(id) || id === MY_LIST_ID || groupOfList(id) !== undefined) return { is: 'nothing' };
+
+  const now = NEW_ID.exec(id)?.[1];
+  if (now) return { is: now === FILE_IDS.public || now === FILE_IDS.private ? 'mine' : 'group', sealed: now === FILE_IDS.private || now === FILE_IDS.group, title: '', fresh: true };
 
   const own = /^(pub|pvt|p)-q-manager-(.*)$/.exec(id);
   if (own) return own[1] === 'pub' ? { is: 'mine', sealed: privateService, title: titleIn(own[2]) } : { is: 'mine', sealed: true, title: titleIn(own[2]) };

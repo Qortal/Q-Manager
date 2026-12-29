@@ -193,7 +193,7 @@ export function makeWorld(now: number = Date.now()): World {
     const type = row.type ?? typeOf(row.name);
     const access = row.access ?? (group && !group.open ? 'group' : 'public');
     const id = row.from === 'old' ? `pub-q-manager-made-up-${count}` : `qmf_madeUpFile${String(count).padStart(12, '0')}`;
-    const service = row.service ?? (access === 'private' ? 'FILE_PRIVATE' : access === 'group' ? 'FILE' : (SERVICE[type.split('/')[0]] ?? 'DOCUMENT'));
+    const service = row.service ?? (access !== 'public' ? 'FILE' : (SERVICE[type.split('/')[0]] ?? 'DOCUMENT'));
     const file: FileEntry = { service, owner: row.owner ?? 'Mara Lind', id, name: row.name, type, size: row.size, at: now - row.days * DAY - ((count * 37) % 9) * HOUR, access, folder: row.folder ?? null };
     if (group) file.group = group.id;
     if (row.from) file.from = row.from;
@@ -202,6 +202,8 @@ export function makeWorld(now: number = Date.now()): World {
     return file;
   };
   const folder = (id: string, name: string, parent: string | null = null): Folder => ({ id, name, parent });
+  /** Everybody in the group sees it, and only its owner can change it. */
+  const shared = (owner: string, id: string, name: string): Folder => ({ ...folder(`${owner}/${id}`, name), owner });
 
   const harbour: Group = { id: 812, name: 'Harbour walk', open: false, members: 6 };
   const garden: Group = { id: 640, name: 'Garden club', open: true, members: 31 };
@@ -236,7 +238,7 @@ export function makeWorld(now: number = Date.now()): World {
   const byGroup: Record<number, Listing> = {
     812: {
       unread: [],
-      folders: [folder('g_march', 'Walk in March'), folder('g_maps', 'Maps')],
+      folders: [shared('Mara Lind', 'f_march', 'Walk in March'), shared('Oskar Winter', 'f_maps', 'Maps')],
       files: [
         entry({ name: 'Everyone at the pier.jpg', size: 3.6 * MB, days: 0, inside: { scene: 'friends' }, owner: 'Lea Brandt' }, harbour),
         entry({ name: 'Route to the lighthouse.pdf', size: 612 * KB, days: 1, inside: { make: routePdf }, owner: 'Oskar Winter' }, harbour),
@@ -247,10 +249,10 @@ export function makeWorld(now: number = Date.now()): World {
         entry({ name: 'Horn of the ferry.wav', size: 98 * KB, days: 12, inside: { make: () => tune([[110, 1.4], [0, 0.4], [110, 1.6]]) }, owner: 'Tomas Reyes' }, harbour),
         entry({ name: 'Pier in the fog.jpg', size: 2.3 * MB, days: 36, inside: { scene: 'fog' }, owner: 'Rune Dahl', ownerLeft: true }, harbour),
         entry({ name: 'Ferry comes in.mp4', size: 48 * MB, days: 37, inside: { scene: 'fog' }, owner: 'Lea Brandt' }, harbour),
-        entry({ name: 'On the beach.jpg', size: 3.3 * MB, days: 62, inside: { scene: 'beach' }, owner: 'Lea Brandt', folder: 'g_march' }, harbour),
-        entry({ name: 'Buns at the bakery.jpg', size: 2.6 * MB, days: 62, inside: { scene: 'buns' }, owner: 'Oskar Winter', folder: 'g_march' }, harbour),
-        entry({ name: 'Red sail.jpg', size: 2.9 * MB, days: 63, inside: { scene: 'sail' }, folder: 'g_march' }, harbour),
-        entry({ name: 'Harbour map.pdf', size: 540 * KB, days: 90, inside: { make: routePdf }, owner: 'Oskar Winter', folder: 'g_maps' }, harbour),
+        entry({ name: 'On the beach.jpg', size: 3.3 * MB, days: 62, inside: { scene: 'beach' }, owner: 'Lea Brandt', folder: 'Mara Lind/f_march' }, harbour),
+        entry({ name: 'Buns at the bakery.jpg', size: 2.6 * MB, days: 62, inside: { scene: 'buns' }, owner: 'Oskar Winter', folder: 'Mara Lind/f_march' }, harbour),
+        entry({ name: 'Red sail.jpg', size: 2.9 * MB, days: 63, inside: { scene: 'sail' }, folder: 'Mara Lind/f_march' }, harbour),
+        entry({ name: 'Harbour map.pdf', size: 540 * KB, days: 90, inside: { make: routePdf }, owner: 'Oskar Winter', folder: 'Oskar Winter/f_maps' }, harbour),
       ],
     },
     640: {

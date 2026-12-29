@@ -1,4 +1,6 @@
 import { typeOf } from '../../files/kinds';
+import { keyOf } from '../../files/types';
+import { groupListId, MY_LIST_ID } from './ids';
 import { address, askNode } from './node';
 
 /** One thing on QDN, as the node lists it. */
@@ -59,7 +61,8 @@ export interface Found {
 
 export const NOTHING_FOUND: Found = { hits: [], missing: 0, asked: 0 };
 
-export const together = (...found: Found[]): Found => ({ hits: found.flatMap((f) => f.hits), missing: found.reduce((n, f) => n + f.missing, 0), asked: found.reduce((n, f) => n + f.asked, 0) });
+/** Two questions can find the same thing. */
+export const together = (...found: Found[]): Found => ({ hits: [...new Map(found.flatMap((f) => f.hits).map((h) => [keyOf(h), h])).values()], missing: found.reduce((n, f) => n + f.missing, 0), asked: found.reduce((n, f) => n + f.asked, 0) });
 
 /** Core compares without upper and lower case, so what comes back is compared once more (F21). */
 async function ofNames(names: readonly string[], services: readonly string[], more: { identifier?: string; includemetadata?: boolean } = {}): Promise<Found> {
@@ -70,9 +73,28 @@ async function ofNames(names: readonly string[], services: readonly string[], mo
   return { ...found, hits: found.hits.filter((h) => exactly.has(h.owner)) };
 }
 
-/** What the names have on QDN, without the odd places. */
+/** How the ids of the new files and of one's own lists begin, and that of the oldest backup, too. */
+const NEW = 'qm';
+
+/** What the names have on QDN, their lists with it, without the odd places. */
 export const filesOf = async (names: readonly string[]): Promise<Found> =>
-  together(...(await Promise.all([ofNames(names, FILES), ofNames(names, MIXED, { identifier: 'q-manager' }), ofNames(names, ['DOCUMENT_PRIVATE'], { identifier: 'qmgr-db-backup' })])));
+  together(...(await Promise.all([ofNames(names, FILES), ofNames(names, MIXED, { identifier: 'q-manager' }), ofNames(names, ['DOCUMENT', 'DOCUMENT_PRIVATE'], { identifier: NEW }), ofNames(names, ['DOCUMENT'], { identifier: '-files-v1' })])));
+
+/** The newest version of one's own list, under whichever of the names it lies. */
+export const myListOf = async (names: readonly string[]): Promise<Found> => {
+  const found = await ofNames(names, ['DOCUMENT_PRIVATE'], { identifier: MY_LIST_ID });
+  return { ...found, hits: found.hits.filter((h) => h.id === MY_LIST_ID).sort((a, b) => b.at - a.at) };
+};
+
+/** The lists of a group: everybody's, or only that of one name. */
+export const listsOfGroup = async (group: number, owner?: string): Promise<Found> => {
+  const identifier = groupListId(group);
+  const found = owner === undefined ? await ask([{ service: 'DOCUMENT', values: { identifier } }]) : await ofNames([owner], ['DOCUMENT'], { identifier });
+  return { ...found, hits: found.hits.filter((h) => h.id === identifier) };
+};
+
+/** New files of these names. Which of them belong to a group is only in their lists. */
+export const newFilesOf = (names: readonly string[], services: readonly string[]): Promise<Found> => ofNames(names, services, { identifier: NEW });
 
 /** The odd places, and those only an old list knows. */
 export const oddFilesOf = (names: readonly string[], known: readonly string[]): Promise<Found> => ofNames(names, [...new Set([...ODD, ...known])].filter((s) => !FILES.includes(s) && !MIXED.includes(s)), { identifier: 'q-manager' });
@@ -93,6 +115,8 @@ export async function askName({ service, owner, id }: Pick<Hit, 'service' | 'own
   const file = files.length === 1 ? files[0] : '';
   // A sealed file mostly lies there under a name the node made up. One with a real ending is its own.
   if (sealed) return typeOf(file) ? { name: file, type: typeOf(file) } : null;
-  const name = text(says?.title) || file;
+  // A long name is cut in the title, not in the name of the file.
+  const title = text(says?.title);
+  const name = title && !file.startsWith(title) ? title : file || title;
   return name ? { name, type: typeOf(file || name, text(says?.mimeType)) } : null;
 }

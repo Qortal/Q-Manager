@@ -15,7 +15,28 @@ const hub = (): Ask | null => (typeof qortalRequestWithTimeout === 'function' ? 
 export const inHub = (): boolean => hub() !== null;
 
 /** Hub and Core reject with a text or an object as often as with an Error. */
-const words = (e: unknown): string => (typeof e === 'string' ? e : typeof e === 'object' && e !== null ? [e as { message?: unknown }, e as { error?: unknown }].map((x) => String(('message' in x ? x.message : 'error' in x ? x.error : '') ?? '')).join(' ') : '');
+const words = (e: unknown): string => {
+  if (typeof e === 'string') return e;
+  if (typeof e !== 'object' || e === null) return '';
+  const { message, error, reason } = e as { message?: unknown; error?: unknown; reason?: unknown };
+  return words(message) || words(error) || words(reason);
+};
+
+/**
+ * Hub says no in the language of whoever uses it. Newer ones add a sign that is the same in all of
+ * them. "The node refused the publish" is something else, so only words for a person count.
+ */
+const DECLINED = /declin|abgelehnt|rechaz|keeldu|kieltäyt|refusé|rifiutat|recusou|отклонил|رفض|拒否|拒绝/i;
+/** Core's own words when nobody answered in time. */
+const TOO_LATE = /timed out|timeout/i;
+
+export function problemOf(e: unknown): Problem {
+  if (e instanceof Problem) return e;
+  const said = words(e).trim();
+  const code = typeof e === 'object' && e !== null ? String((e as { code?: unknown }).code ?? '') : '';
+  if (code === 'USER_DECLINED' || DECLINED.test(said)) return new Problem('declined');
+  return TOO_LATE.test(said) ? new Problem('late') : new Problem('unknown', said);
+}
 
 /** Asks Hub for something. Whatever goes wrong comes back as a Problem. */
 export async function askHub(request: { action: string } & Record<string, unknown>, ms = PERSON_MS): Promise<unknown> {
@@ -24,8 +45,95 @@ export async function askHub(request: { action: string } & Record<string, unknow
   try {
     return await ask(request, ms);
   } catch (e) {
-    throw new Problem(/declin|denied|reject/i.test(words(e)) ? 'declined' : 'unknown');
+    throw problemOf(e);
   }
+}
+
+// ---- publishing ----------------------------------------------------------------------------------
+
+/** One thing on its way to QDN, as Hub wants to have it. */
+export interface Parcel {
+  service: string;
+  name: string;
+  identifier: string;
+  filename?: string;
+  title?: string;
+  description?: string;
+  file?: Blob;
+  data64?: string;
+  encryption?: { encryptionType: 'streamed-v1'; key: string; iv: string };
+}
+
+export interface Sent {
+  /** what Hub says did not get through, with its words. That can be wrong: it may have got there after all. */
+  failed: ReadonlyMap<Parcel, string>;
+  /** nobody knows about these */
+  unsure: ReadonlySet<Parcel>;
+  /** somebody stopped it on the way */
+  stopped: boolean;
+}
+
+/** Large files over a slow line: longer than anything really takes. */
+const EACH_MS = 30 * 60_000;
+
+/** Hub writes ids as they stand in an address. */
+const plain = (x: unknown): string => {
+  try {
+    return decodeURIComponent(String(x ?? ''));
+  } catch {
+    return String(x ?? '');
+  }
+};
+
+interface Named {
+  identifier?: unknown;
+  name?: unknown;
+  reason?: unknown;
+}
+
+/** Two names can have lists with the same id, and an older Hub leaves the name out. */
+const isFor = (parcel: Parcel) => (x: Named | null) => plain(x?.identifier) === parcel.identifier && (!x?.name || plain(x.name) === parcel.name);
+
+/** `{error: {unsuccessfulPublishes: […]}}`: some of it didn't get through. Hub rejects with it, others answer with it. */
+function readFailed(answer: unknown): { list: (Named | null)[]; stopped: boolean } | null {
+  const error = (answer as { error?: { unsuccessfulPublishes?: unknown; cancelled?: unknown } } | null)?.error;
+  return Array.isArray(error?.unsuccessfulPublishes) ? { list: error.unsuccessfulPublishes as (Named | null)[], stopped: error.cancelled === true } : null;
+}
+
+/** Publishes several things with one approval. Throws a Problem when nothing was sent, or when nobody knows ('late'). */
+export async function publishAll(parcels: readonly Parcel[]): Promise<Sent> {
+  const ask = hub();
+  if (!ask) throw new Problem('unknown');
+  let answer: unknown;
+  try {
+    answer = await ask({ action: 'PUBLISH_MULTIPLE_QDN_RESOURCES', resources: parcels }, parcels.length * EACH_MS);
+  } catch (e) {
+    if (!readFailed(e)) throw problemOf(e);
+    answer = e;
+  }
+  const says = readFailed(answer);
+  if (says) {
+    const failed = new Map(parcels.flatMap((p) => {
+      const mine = says.list.find(isFor(p));
+      return mine ? [[p, words(mine.reason)] as const] : [];
+    }));
+    // Whoever stopped it may have had the ones before taken back, too.
+    return { failed, unsure: new Set(says.stopped ? parcels.filter((p) => !failed.has(p)) : []), stopped: says.stopped };
+  }
+  const taken = Array.isArray(answer) ? (answer as (Named | null)[]) : [];
+  return { failed: new Map(), unsure: new Set(taken.length === parcels.length ? [] : parcels.filter((p) => !taken.some(isFor(p)))), stopped: false };
+}
+
+/** Tells how far each thing is while Hub publishes. Gives back what ends it. */
+export function whilePublishing(tell: (id: string, part: number, done: boolean) => void): () => void {
+  const hear = (e: MessageEvent): void => {
+    const says = e.data as { action?: unknown; publishLocation?: { identifier?: unknown }; chunks?: unknown; totalChunks?: unknown; processed?: unknown } | null;
+    if (says?.action !== 'PUBLISH_STATUS' || (e.source && e.source !== window.parent && e.source !== window)) return;
+    const all = Number(says.totalChunks) || 0;
+    tell(plain(says.publishLocation?.identifier), all ? Math.min(1, (Number(says.chunks) || 0) / all) : 0, says.processed === true);
+  };
+  window.addEventListener('message', hear);
+  return () => window.removeEventListener('message', hear);
 }
 
 const pageLink = ({ service, owner, id }: FileEntry): string => `qortal://${service}/${owner}${id ? `?identifier=${encodeURIComponent(id)}` : ''}`;

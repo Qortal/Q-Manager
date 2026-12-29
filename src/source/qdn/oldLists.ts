@@ -1,5 +1,6 @@
+import { keyOf } from '../../files/types';
+import { fill, type FileNote, type FolderNote, type Notes } from '../../lists/notes';
 import { t } from '../../text';
-import { keyOf, type Folder } from '../../files/types';
 
 /**
  * What 0.2.7 and the versions before it kept: a tree of folders and files, and an index of what they
@@ -12,33 +13,6 @@ export interface OldList {
   mine: unknown[];
   groups: [group: number, nodes: unknown[]][];
   index: unknown[];
-}
-
-/** What an old list knows about one file. */
-export interface OldFile {
-  service: string;
-  owner: string;
-  id: string;
-  name: string;
-  type: string;
-  size: number;
-  folder: string | null;
-  pinned: boolean;
-  sealed?: 'me' | 'group';
-  key?: string;
-  by?: string;
-  small?: string;
-  group?: number;
-}
-
-export interface OldFolder extends Folder {
-  group?: number;
-}
-
-export interface Known {
-  folders: OldFolder[];
-  /** by keyOf(); without an owner where the list didn't say one */
-  files: Map<string, OldFile>;
 }
 
 type Obj = Record<string, unknown>;
@@ -79,12 +53,13 @@ const folderId = (group: number | undefined, path: readonly string[]): string =>
   return `f_old${hash(where, 0x811c9dc5)}${hash(where, 0x1b873593)}`;
 };
 
-function readFile(node: Obj): OldFile | null {
+/** Old lists don't say when somebody named or moved a file, so everything newer counts more. */
+function readFile(node: Obj): FileNote | null {
   const id = text(node.identifier);
   const service = text(node.service) || text(isObj(node.service) ? node.service.name : '') || text(node.serviceName);
   if (!id || !service) return null;
   const said = text(node.encryptionType).toLowerCase();
-  const file: OldFile = {
+  const file: FileNote = {
     service: service.toUpperCase(),
     owner: text(node.qortalName),
     id,
@@ -93,6 +68,7 @@ function readFile(node: Obj): OldFile | null {
     size: count(node.sizeInBytes),
     folder: null,
     pinned: node.pinned === true,
+    changed: 0,
   };
   if (said === 'private' || said === 'group') file.sealed = said === 'group' ? 'group' : 'me';
   if (text(node.sharingKey)) file.key = text(node.sharingKey);
@@ -103,24 +79,16 @@ function readFile(node: Obj): OldFile | null {
   return file;
 }
 
-/** `first` counts; what it doesn't know comes from `second`. */
-const fill = (first: OldFile, second: OldFile): OldFile => ({
-  ...second,
-  ...Object.fromEntries(Object.entries(first).filter(([, value]) => value !== '' && value !== 0 && value !== undefined)),
-  folder: first.folder,
-  pinned: first.pinned,
-}) as OldFile;
-
 /**
  * Joins all lists of one account. What only one of them knows stays, for a file in several the newest
  * counts, and an empty list removes nothing (C6, C7). Folders with the same path are one folder, so
  * the old trees for public and private files become one, and a file in two folders stands in one (C18).
  */
-export function joinOldLists(lists: readonly OldList[]): Known {
-  const folders = new Map<string, OldFolder>();
-  const files = new Map<string, OldFile>();
+export function joinOldLists(lists: readonly OldList[]): Notes {
+  const folders = new Map<string, FolderNote>();
+  const files = new Map<string, FileNote>();
 
-  const readTree = (nodes: readonly unknown[], group: number | undefined, found: Map<string, OldFile>): void => {
+  const readTree = (nodes: readonly unknown[], group: number | undefined, found: Map<string, FileNote>): void => {
     // A stack instead of calls inside calls: a list can be nested as deep as somebody likes.
     const open: { nodes: readonly unknown[]; path: string[]; folder: string | null }[] = [{ nodes, path: [], folder: null }];
     for (let level = open.shift(); level; level = open.shift()) {
@@ -136,7 +104,7 @@ export function joinOldLists(lists: readonly OldList[]): Known {
           const name = text(node.name).trim() || t('namelessFolder');
           const path = [...level.path, name];
           const id = folderId(group, path);
-          if (!folders.has(id)) folders.set(id, { id, name, parent: level.folder, ...(group === undefined ? {} : { group }) });
+          if (!folders.has(id)) folders.set(id, { id, name, parent: level.folder, changed: 0, ...(group === undefined ? {} : { group }) });
           open.push({ nodes: inside, path, folder: id });
           continue;
         }
@@ -152,22 +120,23 @@ export function joinOldLists(lists: readonly OldList[]): Known {
     }
   };
 
+  const add = (key: string, file: FileNote): void => {
+    const newer = files.get(key);
+    files.set(key, newer ? fill(newer, file) : file);
+  };
   const newestFirst = lists.map((list, i) => ({ list, i })).sort((a, b) => b.list.at - a.list.at || a.i - b.i);
   for (const { list } of newestFirst) {
-    const found = new Map<string, OldFile>();
+    const found = new Map<string, FileNote>();
     readTree(list.mine, undefined, found);
     for (const [group, nodes] of list.groups) readTree(nodes, group, found);
-    for (const [key, file] of found) files.set(key, files.has(key) ? fill(files.get(key) as OldFile, file) : file);
+    for (const [key, file] of found) add(key, file);
   }
   // The index only adds what the trees don't say: keys, kinds and names of private files (C5).
   for (const { list } of newestFirst) {
     for (const entry of list.index) {
       const file = isObj(entry) ? readFile(entry) : null;
-      if (file) files.set(keyOf(file), files.has(keyOf(file)) ? fill(files.get(keyOf(file)) as OldFile, file) : file);
+      if (file) add(keyOf(file), file);
     }
   }
-  return { folders: [...folders.values()], files };
+  return { folders, files };
 }
-
-/** What the lists know about a file on QDN. */
-export const knownFile = (known: Known, file: { service: string; owner: string; id: string }): OldFile | undefined => known.files.get(keyOf(file)) ?? known.files.get(keyOf({ ...file, owner: '' }));

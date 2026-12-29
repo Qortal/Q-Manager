@@ -2,9 +2,10 @@ import { typeOf } from '../../files/kinds';
 import type { FileEntry, Seal } from '../../files/types';
 import { askHub } from '../../qortal/hub';
 import { Problem, type Reason } from '../source';
-import { from64, startOf, typeByContent, type Bytes } from './bytes';
-import { maybeSealed } from './ids';
-import { address, fromNode, NodeAnswer } from './node';
+import { as64, from64, startOf, to64, typeByContent, type Bytes } from './bytes';
+import { maybeSealed, readId } from './ids';
+import { address, askNode, fromNode, NodeAnswer } from './node';
+import { isEnvelope, isForGroup, openEnvelope, openGroupLabel, openLabel, sumOf, turnStream, type Label } from './seal';
 
 /** Where something lies on QDN. */
 export type Where = Pick<FileEntry, 'service' | 'owner' | 'id'>;
@@ -167,45 +168,80 @@ export const isSealed = (file: Where, signal: AbortSignal): Promise<boolean> =>
     { range: 'bytes=0-47' },
   );
 
-/** Opens sealed bytes with Hub, whatever they were sealed with. The first letters tell how, not the id (F35). */
-export async function unseal(data64: string, seal: Seal | undefined, who: Opener): Promise<{ bytes: Bytes; key?: string }> {
-  const start = startOf(from64(data64.slice(0, 48)), 30);
-  const known = seal?.for === 'me' ? seal : undefined;
-  if (start.startsWith('qortalGroupEncryptedData')) {
-    const key = known?.key;
-    return firstOf([
-      ...(key ? [async () => ({ bytes: await plainOf({ action: 'DECRYPT_DATA_WITH_SHARING_KEY', encryptedData: data64, key }), key })] : []),
-      async () => unwrap(await plainOf({ action: 'DECRYPT_DATA', encryptedData: data64 })),
-    ]);
-  }
-  if (start.startsWith('qortalEncryptedData')) {
-    const from = [...new Set([known?.by, who.publicKey])].filter((k): k is string => !!k);
-    return firstOf(from.map((publicKey) => async () => unwrap(await plainOf({ action: 'DECRYPT_DATA', encryptedData: data64, publicKey }))));
-  }
-  if (seal?.for === 'group' && /^\d{10}/.test(start)) {
-    const groups = seal.group === undefined ? who.groups : [seal.group];
-    return firstOf(groups.map((groupId) => async () => ({ bytes: await plainOf({ action: 'DECRYPT_QORTAL_GROUP_DATA', data64, groupId }) })));
-  }
-  // Not sealed after all.
-  return { bytes: from64(data64) };
+/** What a new file is called, and what opens it, out of the label next to it. null: there is none for this account. */
+export async function askLabel({ service, owner, id, seal }: Where & { seal?: Seal }, who: Opener): Promise<{ label: Label; group?: number } | null> {
+  const says = (await askNode(address(['arbitrary', 'metadata', service, owner, id]), { ms: 10_000 }).catch((e: unknown) => {
+    if (e instanceof NodeAnswer) return null;
+    throw e;
+  })) as { title?: unknown; description?: unknown } | null;
+  const text = [says?.title, says?.description].map((x) => (typeof x === 'string' ? x : '')).join('');
+  if (!text) return null;
+  const groups = seal?.for !== 'group' ? [] : seal.group === undefined ? who.groups : [seal.group];
+  const ways = seal?.for === 'group' ? groups.map((group) => async () => ({ label: await openGroupLabel(text, group), group })) : [async () => ({ label: await openLabel(id, text) })];
+  return firstOf(ways).catch(() => null);
 }
 
-/** Hub takes sealed bytes as base64. */
-const as64 = (blob: Blob): Promise<string> =>
-  new Promise((done, stop) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = String(reader.result);
-      done(url.slice(url.indexOf(',') + 1));
-    };
-    reader.onerror = () => stop(new Problem('unknown'));
-    reader.readAsDataURL(blob);
-  });
+interface Unsealed {
+  content: Blob | Bytes;
+  key?: string;
+  label?: Label;
+  /** it wasn't sealed at all */
+  bare?: boolean;
+}
+
+async function openStream(raw: Blob, { key, iv, sum = '' }: { key: Bytes; iv: Bytes; sum?: string }, signal: AbortSignal): Promise<Blob> {
+  const content = await turnStream(raw, key, iv, signal);
+  // Without a safe address there is nothing to check it with.
+  if (sum && ![sum, ''].includes(await sumOf(content, signal))) throw new Problem('locked');
+  return content;
+}
+
+/** Opens sealed bytes, whatever they were sealed with. The first letters tell how, not the id (F35). */
+async function unseal(raw: Blob, start: Bytes, file: Where & { seal?: Seal }, who: () => Promise<Opener>, signal: AbortSignal): Promise<Unsealed> {
+  const { seal } = file;
+  // One byte is what is left of a deleted file.
+  if (raw.size > 1 && seal?.iv && seal.key) return { content: await openStream(raw, { key: from64(seal.key), iv: from64(seal.iv), sum: seal.sum }, signal), key: seal.key };
+
+  const mine = seal?.for === 'me' ? seal : undefined;
+  if (isEnvelope(start)) {
+    if (mine?.key) {
+      try {
+        return { content: unwrap(openEnvelope(new Uint8Array(await raw.arrayBuffer()), from64(mine.key))).bytes, key: mine.key };
+      } catch {
+        // The list has a wrong key. The account may open it all the same.
+      }
+    }
+    const { bytes, key } = unwrap(await firstOf([async () => plainOf({ action: 'DECRYPT_DATA', encryptedData: await as64(raw) })]));
+    return { content: bytes, key };
+  }
+  if (startOf(start, 30).startsWith('qortalEncryptedData')) {
+    const from = [...new Set([mine?.by, (await who()).publicKey])].filter((k): k is string => !!k);
+    const encryptedData = await as64(raw);
+    const { bytes, key } = unwrap(await firstOf(from.map((publicKey) => () => plainOf({ action: 'DECRYPT_DATA', encryptedData, publicKey }))));
+    return { content: bytes, key };
+  }
+  if (seal?.for === 'group' && isForGroup(start)) {
+    const groups = seal.group === undefined ? (await who()).groups : [seal.group];
+    const data64 = await as64(raw);
+    return { content: await firstOf(groups.map((groupId) => () => plainOf({ action: 'DECRYPT_QORTAL_GROUP_DATA', data64, groupId }))) };
+  }
+  // A large file of the new kind in no list that is known: its label has what opens it.
+  if (seal && raw.size > 1 && 'fresh' in readId(file.service, file.id)) {
+    const label = (await askLabel(file, await who()))?.label;
+    if (!label?.key || !label.iv) throw new Problem('locked');
+    return { content: await openStream(raw, { key: label.key, iv: label.iv }, signal), key: to64(label.key), label };
+  }
+  // Not sealed after all.
+  return { content: raw, bare: true };
+}
 
 export interface Opened {
   blob: Blob;
   /** the file's own key, when it came to light */
   key?: string;
+  label?: Label;
+  /** it wasn't sealed at all */
+  bare?: boolean;
 }
 
 /** Fetches a file and opens it. The blob knows what kind of file it is, also when nobody knew before. */
@@ -216,9 +252,11 @@ export async function openFile(file: Where & Pick<FileEntry, 'size' | 'seal'> & 
   const start = new Uint8Array(await raw.slice(0, 1100).arrayBuffer());
   if (!file.seal && !(maybeSealed(file.id) && looksSealed(startOf(start, 30)))) {
     const type = said || (raw.type && raw.type !== 'application/octet-stream' ? raw.type : typeByContent(start));
-    return { blob: raw.type === type ? raw : raw.slice(0, raw.size, type) };
+    return { blob: raw.type === type ? raw : raw.slice(0, raw.size, type), bare: true };
   }
-  const { bytes, key } = await unseal(await as64(raw), file.seal, await who());
+  const { content, ...rest } = await unseal(raw, start, file, who, signal);
   signal.throwIfAborted();
-  return { blob: new Blob([bytes], { type: said || typeByContent(bytes) }), key };
+  const opened = new Blob([content]);
+  const type = said || typeOf(rest.label?.name ?? '') || typeByContent(new Uint8Array(await opened.slice(0, 1100).arrayBuffer()));
+  return { blob: opened.slice(0, opened.size, type), ...rest };
 }

@@ -29,7 +29,7 @@ async function shrink(blob: Blob): Promise<string | null> {
 export interface SmallPictures {
   of: (file: FileEntry) => string | null | undefined;
   draw: (file: FileEntry) => Promise<string | null>;
-  /** makes one from a file that was opened anyway, so sealed pictures get one too */
+  /** makes one from a file that is in memory anyway, opened or just published, so sealed pictures get one too */
   keep: (file: FileEntry, blob: Blob) => void;
 }
 
@@ -39,7 +39,8 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
   const onTheWay = new Map<string, Promise<string | null>>();
   // The last one asked for goes first: that is where somebody is looking now.
   const inTurn = queueOf(2, true);
-  const keyFor = (file: FileEntry): string => `${keyOf(file)}@${file.at}`;
+  // Another file can come under an old id. A new id is used once, and its time is only known when it is on QDN.
+  const keyFor = (file: FileEntry): string => (file.from ? `${keyOf(file)}@${file.at}` : keyOf(file));
 
   const remember = (key: string, picture: string | null): string | null => {
     known.set(key, picture);
@@ -50,30 +51,30 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
     }
     return picture;
   };
+  const make = (key: string, from: () => Promise<Blob>): Promise<string | null> => {
+    const run = inTurn(() => from().then(shrink))
+      // Not there right now: the next time this row comes into view it is tried again.
+      .then((picture) => remember(key, picture), () => null)
+      .finally(() => onTheWay.delete(key));
+    onTheWay.set(key, run);
+    return run;
+  };
 
   return {
     of(file) {
-      const there = known.get(keyFor(file));
+      const key = keyFor(file);
+      const there = known.get(key);
       if (there) return there;
       if (file.small) return file.small;
-      return there === null || !mayLoad(file) ? null : undefined;
+      return onTheWay.has(key) || (there !== null && mayLoad(file)) ? undefined : null;
     },
     draw(file) {
       const key = keyFor(file);
-      let run = onTheWay.get(key);
-      if (!run) {
-        run = inTurn(() => load(file).then(shrink))
-          // Not there right now: the next time this row comes into view it is tried again.
-          .then((picture) => remember(key, picture), () => null)
-          .finally(() => onTheWay.delete(key));
-        onTheWay.set(key, run);
-      }
-      return run;
+      return onTheWay.get(key) ?? make(key, () => load(file));
     },
     keep(file, blob) {
       const key = keyFor(file);
-      if (known.get(key) || onTheWay.has(key)) return;
-      void shrink(blob).then((picture) => picture && remember(key, picture), () => undefined);
+      if (!known.get(key) && !onTheWay.has(key)) void make(key, () => Promise.resolve(blob));
     },
   };
 }

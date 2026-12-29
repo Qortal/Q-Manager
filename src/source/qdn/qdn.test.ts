@@ -114,7 +114,7 @@ describe('one’s own files', () => {
 
   it('F40 F42: the primary name stands first, and what can’t be read is not "none"', async () => {
     const { source } = mine({ names: ['Aaa', 'Mara Lind', 'Mara Fotos'], primary: 'Mara Lind', groups: [HARBOUR], fails: (url) => (/groups|balance/.test(url) ? 500 : null) });
-    expect(await source.account()).toEqual({ names: ['Mara Lind', 'Aaa', 'Mara Fotos'], groups: null, balance: null });
+    expect(await source.account()).toEqual({ address: ME, names: ['Mara Lind', 'Aaa', 'Mara Fotos'], groups: null, balance: null });
   });
 
   it('the first view doesn’t wait for the slowest answer', async () => {
@@ -363,11 +363,10 @@ describe('opening', () => {
     await expect(run).rejects.toMatchObject({ name: 'AbortError' });
   });
 
-  it('nothing is published, changed or deleted by this version', async () => {
-    const { source } = mine({});
-    await expect(source.publish([], [], () => undefined)).rejects.toBeTruthy();
-    await expect(source.saveLists([])).rejects.toBeTruthy();
-    await expect(source.remove([])).rejects.toBeTruthy();
-    expect(source.onlyLooks).toBe(true);
+  it('no file is deleted by this version', async () => {
+    const { source, qdn } = mine({ things: [thing('DOCUMENT', 'pub-q-manager-notes', LONG)] });
+    await expect(source.remove((await source.mine()).files)).rejects.toBeTruthy();
+    expect(source.keepsAll).toBe(true);
+    expect(qdn.sent()).toEqual([]);
   });
 });
