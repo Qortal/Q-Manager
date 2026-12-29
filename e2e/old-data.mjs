@@ -9,93 +9,20 @@
  * kept in e2e/old-data.json for the runs without it. With --electron everything runs in the browser of
  * that Electron, as in an older Hub. Nothing here reaches a node or a Hub.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { draw } from '../src/source/madeUp/pictures.ts';
 import { tune } from '../src/source/madeUp/sound.ts';
 import { folder, GARDEN, HARBOUR, keyNo, makeWorld, ME, oldFile, oldList, seal, to64 } from '../src/test/world.ts';
-import { BASE, openBrowser, openHub, root, serve } from './browser.mjs';
+import { device as openDevice, option, root, runJobs, startChecks } from './browser.mjs';
 
-const args = process.argv.slice(2);
-const option = (name) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : '');
-const NEW = path.join(root, 'dist');
 const OLD = option('old') && path.resolve(option('old'));
 const KEPT = path.join(root, 'e2e', 'old-data.json');
 const out = path.resolve(option('out') || path.join(root, 'e2e', 'shots'));
 mkdirSync(out, { recursive: true });
-if (!existsSync(path.join(NEW, 'index.html'))) throw new Error('No dist/: run "npm run build" first');
 
-const problems = [];
-const started = Date.now();
-const browser = await openBrowser(option('electron'), ['--autoplay-policy=no-user-gesture-required']);
-
-/** A browser of its own with an empty storage, a QDN and a Hub. `visit` opens the new app or the old one, on the same storage. */
-async function device(name, world, { width = 1280, height = 800, touch = false, scale = 1 } = {}) {
-  const { app, origin, close } = await serve({ root: NEW, world });
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: scale, locale: 'en-GB' });
-  // Patient, because the computer may be busy with something else.
-  context.setDefaultTimeout(20_000);
-  const fail = (text) => problems.push(`${name}: ${text}`);
-  const calls = [];
-  await context.route((url) => url.origin !== origin && !['blob:', 'data:'].includes(url.protocol), (route) => {
-    fail(`asks for ${route.request().url()}`);
-    return route.abort();
-  });
-  const blank = async (run, value) => {
-    const page = await context.newPage();
-    await page.goto(`${origin}/empty`);
-    const answer = await page.evaluate(run, value);
-    await page.close();
-    return answer;
-  };
-  const visit = async (search = '', old = false) => {
-    app.root = old ? OLD : NEW;
-    const page = await context.newPage();
-    if (!old) {
-      page.on('pageerror', (e) => fail(`error: ${e.message}`));
-      // A file QDN keeps no details for is answered with 404, and the browser writes that down.
-      page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.location().url.includes('/arbitrary/metadata/') && fail(`console: ${m.text().slice(0, 240)} ${m.location().url}`));
-    }
-    await openHub(page, world, calls, old ? oldHub(world) : {});
-    await page.goto(`${origin}${BASE}?theme=dark${search ? `&${search}` : ''}`);
-    return page;
-  };
-  /** Everything in the storage the old version uses. Keys of the new one begin with q-manager-2. */
-  const dump = () =>
-    blank(async () => {
-      const stores = {};
-      const db = await new Promise((done) => {
-        const wish = indexedDB.open('FileSystemDB');
-        wish.onupgradeneeded = () => wish.transaction.abort();
-        wish.onsuccess = () => done(wish.result);
-        wish.onerror = () => done(null);
-      });
-      for (const store of db ? [...db.objectStoreNames] : []) stores[store] = await new Promise((done) => (db.transaction(store).objectStore(store).getAll().onsuccess = (e) => done(e.target.result)));
-      const version = db?.version ?? 0;
-      db?.close();
-      return { version, stores, local: Object.fromEntries(Object.entries(localStorage).filter(([key]) => !key.startsWith('q-manager-2-')).sort(([a], [b]) => (a < b ? -1 : 1))) };
-    });
-  const putBack = (kept) =>
-    blank(async ({ version, stores, local }) => {
-      Object.entries(local ?? {}).forEach(([key, value]) => localStorage.setItem(key, value));
-      if (!version) return;
-      const db = await new Promise((done) => {
-        const wish = indexedDB.open('FileSystemDB', version);
-        wish.onupgradeneeded = () => {
-          for (const store of Object.keys(stores)) wish.result.createObjectStore(store, { keyPath: store === 'fileSystemQManager' ? 'address' : 'name' });
-        };
-        wish.onsuccess = () => done(wish.result);
-      });
-      for (const [store, rows] of Object.entries(stores)) {
-        const change = db.transaction(store, 'readwrite');
-        rows.forEach((row) => change.objectStore(store).put(row));
-        await new Promise((done) => (change.oncomplete = done));
-      }
-      db.close();
-    }, kept);
-  const databases = () => blank(async () => (await indexedDB.databases()).map((d) => d.name));
-  return { visit, dump, putBack, databases, fail, calls, context, close: async () => (await context.close(), close()) };
-}
+const check = await startChecks(['--autoplay-policy=no-user-gesture-required']);
+const device = (name, world, size) => openDevice(check, name, world, { ...size, old: OLD, oldHub });
 
 /** What the old version asks its Hub for and the new one doesn't (yet). Its files really land on the stand-in QDN. */
 function oldHub(world) {
@@ -246,6 +173,22 @@ const jobs = {
     }
     await a.close();
   },
+  'C1: saved with one tap, they are there on another device': async (name) => {
+    const qdn = world(things);
+    const a = await device(name, qdn);
+    await a.putBack(kept.device);
+    const page = await a.visit();
+    await page.getByRole('button', { name: 'Save for 0.01 QORT' }).click();
+    await page.getByText('Your list is saved to QDN').waitFor();
+    if (await page.getByText(/are only on this device/).count()) a.fail('it still offers to save them');
+    const sent = a.calls.filter((c) => c.action.startsWith('PUBLISH'));
+    if (sent.length !== 1 || sent[0].resources.length !== 1) a.fail('it published more than the list');
+    if (JSON.stringify(await a.dump()) !== JSON.stringify(kept.device)) a.fail('something in the old storage changed');
+    await a.close();
+    const b = await device(`${name}, the other one`, qdn);
+    await showsEverything(await b.visit(), b.fail);
+    await b.close();
+  },
   'C2: only the second copy': async (name) => {
     const a = await device(name, world(things));
     await a.putBack({ local: kept.device.local });
@@ -324,7 +267,7 @@ const jobs = {
 };
 
 // ---- real pictures and sound from QDN ---------------------------------------------------------------
-const studio = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+const studio = await check.browser.newPage({ viewport: { width: 1200, height: 800 } });
 const photo = async (scene) => {
   await studio.setContent(`<body style="margin:0">${draw(scene)}`);
   return Uint8Array.from(await studio.screenshot({ type: 'jpeg', quality: 80 }));
@@ -383,18 +326,4 @@ const looks = async (name, size, prefix) => {
 jobs['pictures and sound, in a tab'] = (name) => looks(name, {}, 'tab');
 jobs['pictures and sound, on a phone'] = (name) => looks(name, { width: 390, height: 844, touch: true, scale: 2 }, 'phone');
 
-const wanted = option('only');
-const queue = Object.entries(jobs).filter(([name]) => name.includes(wanted));
-await Promise.all(
-  Array.from({ length: 4 }, async () => {
-    for (let job = queue.shift(); job; job = queue.shift()) {
-      const [name, run] = job;
-      await run(name).catch((e) => problems.push(`${name}: STOPPED: ${String(e.message ?? e).split('\n').slice(0, 5).join(' ')}`));
-      console.log(`${problems.some((p) => p.startsWith(name)) ? 'WRONG' : 'fine '} ${name}`);
-    }
-  }),
-);
-await browser.close();
-console.log(`${Math.round((Date.now() - started) / 1000)} s`);
-console.log(problems.length ? `${problems.length} problems:\n${[...new Set(problems)].join('\n')}` : 'No problems.');
-process.exit(problems.length ? 1 : 0);
+await runJobs(check, jobs);
