@@ -21,7 +21,7 @@ import { EmptyState } from './common/EmptyState';
 import { BottomBars } from './BottomBars';
 import { DropZone } from './DropZone';
 import { FileList } from './FileList';
-import { Header } from './Header';
+import { Header, PAGE_WIDTH } from './Header';
 import { Initials } from './Badge';
 import { addFiles, pickFiles, setPickInput } from './pick';
 import { groupNote, PlaceRow, Rail, sourceNote } from './Rail';
@@ -202,7 +202,7 @@ export function Frame() {
       {narrow ? null : <Rail />}
       <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <Header shown={shown} folders={folders} />
-        <Box component="main" sx={{ flex: 1, px: { xs: 0.5, sm: 1, md: 2 }, pb: 'calc(var(--qm-bar, 0px) + 24px)', maxWidth: 1240, width: '100%' }}>
+        <Box component="main" sx={{ flex: 1, px: { xs: 0.5, sm: 1, md: 2 }, pb: 'calc(var(--qm-bar, 0px) + 24px)', maxWidth: PAGE_WIDTH, width: '100%' }}>
           {place.at === 'groups' ? <Groups /> : <Files shown={shown} folders={folders} />}
           {narrow && note ? <Typography sx={{ pt: 3, px: 2, textAlign: 'center', fontSize: 13, color: 'text.secondary' }}>{note.short}</Typography> : null}
         </Box>

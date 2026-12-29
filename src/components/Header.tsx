@@ -27,6 +27,9 @@ import { pickFiles } from './pick';
 import { groupNote, PlaceList } from './Rail';
 import { SelectionBar } from './SelectionBar';
 
+/** On a very wide screen a row must not become so long that nobody finds its end. The list and what is above it end at the same place. */
+export const PAGE_WIDTH = 1520;
+
 const TITLE = { fontSize: { xs: 19, md: 21 }, fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.3 } as const;
 
 function usePlaceName(place: Place): string {
@@ -218,7 +221,7 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
 
   return (
     <Box component="header" ref={height} sx={{ position: 'sticky', top: 0, zIndex: 'appBar', bgcolor: (theme) => (theme.palette.mode === 'dark' ? 'background.default' : 'background.surface'), borderBottom: 1, borderColor: 'divider', pt: 'env(safe-area-inset-top, 0px)' }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.5, md: 1 }, minHeight: { xs: 56, md: 68 }, px: { xs: 1.5, md: 3 } }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0.5, md: 1 }, minHeight: { xs: 56, md: 68 }, px: { xs: 1.5, md: 3 }, maxWidth: PAGE_WIDTH }}>
         {choosing ? (
           <SelectionBar shown={shown} />
         ) : smallSearch ? (
@@ -261,7 +264,7 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
         )}
       </Box>
       {list && shown.all.length ? (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pb: { xs: 0.5, sm: 0.75 }, px: { xs: 0, sm: 1.5, md: 3 } }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, pb: { xs: 0.5, sm: 0.75 }, px: { xs: 0, sm: 1.5, md: 3 }, maxWidth: PAGE_WIDTH }}>
           <Chips shown={shown} />
           {phone ? null : (
             <>
