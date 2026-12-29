@@ -14,8 +14,12 @@ export function isLoadError(e: unknown): boolean {
 
 const RELOAD_KEY = 'q-manager-2-reload';
 
-/** Reloads the page unless it already did in the last minute. true when a reload started. */
+/** Whether a reload would lose something: files that are on their way, or were just picked. */
+let wouldLose = (): boolean => false;
+
+/** Reloads the page unless it already did in the last minute, or something would be lost. true when a reload started. */
 export function reloadOnce(): boolean {
+  if (wouldLose()) return false;
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
     if (Date.now() - last < 60_000) return false;
@@ -45,7 +49,8 @@ export function lazyWithRetry<P extends object>(load: () => Promise<{ default: C
 }
 
 /** Vite's own preload failures (CSS and modulepreload of lazy chunks): reload once. */
-export function installPreloadErrorReload(): () => void {
+export function installPreloadErrorReload(busy: () => boolean): () => void {
+  wouldLose = busy;
   const onError = (e: Event) => {
     if (reloadOnce()) e.preventDefault();
   };
