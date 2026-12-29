@@ -39,6 +39,8 @@ export interface World {
   things: Thing[];
   names: string[];
   primary?: string;
+  /** the name that is chosen in Hub; older ones don't say */
+  chosen?: string;
   /** who owns which other name */
   owners: Record<string, string>;
   groups: { groupId: number; groupName: string; isOpen: boolean; memberCount: number }[];
@@ -262,7 +264,7 @@ export async function answerHub(world: World, request: Record<string, unknown>, 
     case 'GET_USER_ACCOUNT':
       // Hub answers with a text, not with an Error.
       if (world.declines) throw 'User declined request';
-      return { address: ME, publicKey: MY_KEY };
+      return { address: ME, publicKey: MY_KEY, ...(world.chosen ? { name: world.chosen, primaryName: world.primary } : {}) };
     case 'SAVE_FILE':
     case 'OPEN_NEW_TAB':
       return true;

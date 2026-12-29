@@ -6,7 +6,7 @@ import { join, NO_NOTES, noteFor, settle, sizeOf, without, type FileNote, type N
 import { askHub, publishAll, type Parcel } from '../../qortal/hub';
 import { contentToSend } from '../outgoing';
 import { Problem, reasonOf, wordsOf, type Source, type Step, type ToPublish, type ToSave } from '../source';
-import { askMe, balanceOf, groupsOf, groupWith, namesOf, whoLeft, type Me } from './account';
+import { askMe, balanceOf, groupsOf, groupWith, namesOf, primaryOf, whoLeft, type Me } from './account';
 import { to64, type Bytes } from './bytes';
 import { arrive, askLabel, fileAddress, isSealed, openFile, type Opener } from './content';
 import { entryOf, groupOfHit, maybeDeleted, sealOf, type Title } from './entries';
@@ -209,14 +209,25 @@ export function qdnSource(): Source {
   const prepareList = async ({ owner, group, notes }: ToSave): Promise<ReadyList | null> => {
     const id: ListId = { owner, group };
     const mine = group === undefined;
-    const names = await namesOf(await me());
+    const who = await me();
+    const names = await namesOf(who);
     if (!names.length) throw new Problem('noName');
     const seal: Seal | undefined = mine ? { for: 'me' } : (await isPrivate(group)) ? { for: 'group', group } : undefined;
     const found = mine ? await myListOf(names) : await listsOfGroup(group, owner);
     if (found.missing) throw new Problem('list');
-    await Promise.all(found.hits.map((hit) => readList(hit, id, seal))).catch(() => {
-      throw new Problem('list');
-    });
+    let name = owner;
+    if (mine) {
+      const primary = await primaryOf(who);
+      name = names.includes(primary) ? primary : (found.hits[0]?.owner ?? names[0]);
+    }
+    await Promise.all(
+      found.hits.map((hit) =>
+        readList(hit, id, seal).catch(() => {
+          // A copy under another name isn't replaced, and joined again as soon as it can be read.
+          if (hit.owner === name) throw new Problem('list');
+        }),
+      ),
+    );
 
     const there = onQdn.get(listKeyOf(id)) ?? NO_NOTES;
     // The first time, all that 0.2.7 knew goes along (C1).
@@ -227,8 +238,8 @@ export function qdnSource(): Source {
     const content = to64(await pack(writeNotes(all, id, Date.now())));
     const data64 = !seal ? content : await askHub(seal.for === 'me' ? { action: 'ENCRYPT_DATA_WITH_SHARING_KEY', data64: content } : { action: 'ENCRYPT_QORTAL_GROUP_DATA', data64: content, groupId: group }, HUB_MS);
     if (typeof data64 !== 'string') throw new Problem('unknown');
-    const where = mine ? { service: 'DOCUMENT_PRIVATE', name: found.hits[0]?.owner ?? names[0], identifier: MY_LIST_ID } : { service: 'DOCUMENT', name: owner, identifier: groupListId(group) };
-    return { parcel: { ...where, filename: seal ? 'list.sealed' : 'list.json.gz', data64 }, saved: () => void onQdn.set(listKeyOf(id), all) };
+    const where = mine ? { service: 'DOCUMENT_PRIVATE', identifier: MY_LIST_ID } : { service: 'DOCUMENT', identifier: groupListId(group) };
+    return { parcel: { ...where, name, filename: seal ? 'list.sealed' : 'list.json.gz', data64 }, saved: () => void onQdn.set(listKeyOf(id), all) };
   };
 
   // ---- one's own files ---------------------------------------------------------------------------

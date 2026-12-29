@@ -327,10 +327,25 @@ describe('the list on QDN', () => {
     expect(sent()).toEqual([]);
   });
 
-  it('stays under the name where it is, also when another one is chosen in Hub', async () => {
-    const { world } = standIn({ names: ['Mara Fotos', MARA], primary: 'Mara Fotos', things: [await published(notesOf([], [trips]), MARA)] });
+  it('lies under the primary name, the only one of several that can’t be sold', async () => {
+    const { world } = standIn({ names: ['Mara Fotos', MARA], primary: MARA, chosen: 'Mara Fotos' });
+    await save(qdnSource(), notesOf([], [trips]));
+    expect(listed(world).map((x) => x.owner)).toEqual([MARA]);
+    // Nobody can say which one it is: it stays where it is.
+    world.fails = (url) => (url.includes('/names/primary/') ? 500 : null);
     await save(qdnSource(), notesOf([], [norway]));
     expect(listed(world).map((x) => x.owner)).toEqual([MARA]);
+    expect((await qdnSource().mine()).folders.map((f) => f.name)).toEqual(['Norway', 'Trips']);
+  });
+
+  it('is joined with a copy that lies under another name, also when that can’t be read for a while', async () => {
+    const copy = { ...(await published(notesOf([], [trips]), 'Mara Fotos')), status: 'BLOCKED' };
+    const { world } = standIn({ names: ['Mara Fotos', MARA], primary: MARA, things: [copy] });
+    const source = qdnSource();
+    expect((await source.mine()).notes).toEqual(['savedFolders']);
+    await save(source, notesOf([], [norway]));
+    expect(listed(world).map((x) => x.owner).sort()).toEqual(['Mara Fotos', MARA]);
+    copy.status = 'READY';
     expect((await qdnSource().mine()).folders.map((f) => f.name)).toEqual(['Norway', 'Trips']);
   });
 

@@ -117,6 +117,11 @@ describe('one’s own files', () => {
     expect(await source.account()).toEqual({ address: ME, names: ['Mara Lind', 'Aaa', 'Mara Fotos'], groups: null, balance: null });
   });
 
+  it('F42: the name chosen in Hub stands before the primary one', async () => {
+    const { source } = mine({ names: ['Aaa', 'Mara Lind', 'Mara Fotos'], primary: 'Mara Lind', chosen: 'Mara Fotos' });
+    expect((await source.account()).names).toEqual(['Mara Fotos', 'Mara Lind', 'Aaa']);
+  });
+
   it('the first view doesn’t wait for the slowest answer', async () => {
     onDevice(oldList({ public: [folder('Root', folder('Trips', oldFile('fjord.txt')))] }));
     const { source } = mine({ things: [thing('DOCUMENT', 'pub-q-manager-fjord', LONG), backup(oldList({}), { status: 'DOWNLOADING' })] });

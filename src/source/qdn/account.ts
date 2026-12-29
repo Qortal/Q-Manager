@@ -19,11 +19,14 @@ export async function askMe(): Promise<Me> {
   return { address: mine, publicKey: String(publicKey ?? ''), chosen: typeof name === 'string' ? name : '' };
 }
 
+/** Of several names, the only one that can't be sold or renamed. '' when there is none, or the node doesn't say. */
+export const primaryOf = async ({ address: mine }: Me): Promise<string> => String(record(await askNode(address(['names', 'primary', mine])).catch(() => null)).name ?? '');
+
 /** All names, the one to publish with first: the one chosen in Hub, else the primary one. */
-export async function namesOf({ address: mine, chosen }: Me): Promise<string[]> {
-  const [all, primary] = await Promise.all([askNode(address(['names', 'address', mine], { limit: 0 })), askNode(address(['names', 'primary', mine])).catch(() => null)]);
+export async function namesOf(who: Me): Promise<string[]> {
+  const [all, primary] = await Promise.all([askNode(address(['names', 'address', who.address], { limit: 0 })), primaryOf(who)]);
   if (!Array.isArray(all)) throw new Problem('node');
-  const rank = (name: string) => (name === chosen ? 0 : name === record(primary).name ? 1 : 2);
+  const rank = (name: string) => (name === who.chosen ? 0 : name === primary ? 1 : 2);
   return [...new Set(all.map((x) => String(record(x).name ?? '')).filter(Boolean))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
