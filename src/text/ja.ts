@@ -196,7 +196,7 @@ export const texts: Texts = {
   showQueue: 'ファイルを表示',
   hideQueue: 'ファイルを隠す',
   reasonNode: 'ノードとの接続が切れました。',
-  reasonDeclined: 'Hub で拒否されました。',
+  reasonDeclined: 'Hub で承認されませんでした。',
   reasonSignIn: 'Hub から、どのアカウントがあなたのものか伝えられませんでした。',
   reasonWaiting: '持っている人に接続できませんでした。後でもう一度試してください。',
   reasonGone: 'もう QDN にありません。',

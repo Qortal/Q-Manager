@@ -128,7 +128,8 @@ describe('deleting', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Delete 1 file' }));
     expect(await screen.findByText('0 of 1 deleted, 1 is still there')).toBeVisible();
-    expect(screen.getByText(/You declined it in Hub\./)).toBeVisible();
+    // Hub says the same after a no and when its question ran out, so the app doesn't claim that somebody declined.
+    expect(screen.getByText(/It wasn’t approved in Hub\./)).toBeVisible();
     await dialogGone();
     await user.click(screen.getByRole('button', { name: 'Keep the rest' }));
     expect(screen.queryByText(/still there/)).toBeNull();

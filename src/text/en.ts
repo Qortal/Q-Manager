@@ -194,7 +194,7 @@ export const en = {
   showQueue: 'Show the files',
   hideQueue: 'Hide the files',
   reasonNode: 'The connection to the node broke off.',
-  reasonDeclined: 'You declined it in Hub.',
+  reasonDeclined: 'It wasn’t approved in Hub.',
   reasonSignIn: 'Hub did not say which account is yours.',
   reasonWaiting: 'Nobody who has it could be reached. Try again later.',
   reasonGone: 'It is no longer on QDN.',

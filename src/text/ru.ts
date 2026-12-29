@@ -196,7 +196,7 @@ export const texts: Texts = {
   showQueue: 'Показать файлы',
   hideQueue: 'Скрыть файлы',
   reasonNode: 'Связь с узлом прервалась.',
-  reasonDeclined: 'Вы отклонили это в Hub.',
+  reasonDeclined: 'Это не было подтверждено в Hub.',
   reasonSignIn: 'Hub не сообщил, какой аккаунт ваш.',
   reasonWaiting: 'Не удалось связаться ни с кем, у кого он есть. Попробуйте позже.',
   reasonGone: 'Его больше нет в QDN.',

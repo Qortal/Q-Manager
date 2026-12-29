@@ -196,7 +196,7 @@ export const texts: Texts = {
   showQueue: 'Mostrar os arquivos',
   hideQueue: 'Ocultar os arquivos',
   reasonNode: 'A conexão com o nó foi interrompida.',
-  reasonDeclined: 'Você recusou no Hub.',
+  reasonDeclined: 'Não foi aprovado no Hub.',
   reasonSignIn: 'O Hub não disse qual é a sua conta.',
   reasonWaiting: 'Ninguém que o tenha pôde ser contatado. Tente novamente mais tarde.',
   reasonGone: 'Ele não está mais na QDN.',

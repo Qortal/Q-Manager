@@ -196,7 +196,7 @@ export const texts: Texts = {
   showQueue: 'عرض الملفات',
   hideQueue: 'إخفاء الملفات',
   reasonNode: 'انقطع الاتصال بالعقدة.',
-  reasonDeclined: 'رفضتَ ذلك في Hub.',
+  reasonDeclined: 'لم تتم الموافقة على ذلك في Hub.',
   reasonSignIn: 'لم يذكر Hub أي حساب هو حسابك.',
   reasonWaiting: 'تعذّر الوصول إلى أي شخص لديه الملف. حاول لاحقًا.',
   reasonGone: 'لم يعد موجودًا على QDN.',

@@ -196,7 +196,7 @@ export const texts: Texts = {
   showQueue: 'Näita faile',
   hideQueue: 'Peida failid',
   reasonNode: 'Ühendus sõlmega katkes.',
-  reasonDeclined: 'Sa keeldusid sellest Hubis.',
+  reasonDeclined: 'Seda ei kinnitatud Hubis.',
   reasonSignIn: 'Hub ei öelnud, milline konto on sinu.',
   reasonWaiting: 'Kedagi, kellel see on, ei saanud kätte. Proovi hiljem uuesti.',
   reasonGone: 'Seda pole enam QDN-is.',

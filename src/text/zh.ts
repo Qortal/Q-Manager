@@ -196,7 +196,7 @@ export const texts: Texts = {
   showQueue: '显示文件',
   hideQueue: '隐藏文件',
   reasonNode: '与节点的连接中断了。',
-  reasonDeclined: '你在 Hub 中拒绝了。',
+  reasonDeclined: '未在 Hub 中获得批准。',
   reasonSignIn: 'Hub 没有说明哪个账户是你的。',
   reasonWaiting: '联系不到任何拥有它的人。请稍后再试。',
   reasonGone: '它已经不在 QDN 上了。',

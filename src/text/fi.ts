@@ -196,7 +196,7 @@ export const texts: Texts = {
   showQueue: 'Näytä tiedostot',
   hideQueue: 'Piilota tiedostot',
   reasonNode: 'Yhteys solmuun katkesi.',
-  reasonDeclined: 'Hylkäsit sen Hubissa.',
+  reasonDeclined: 'Sitä ei hyväksytty Hubissa.',
   reasonSignIn: 'Hub ei kertonut, mikä tili on sinun.',
   reasonWaiting: 'Ketään, jolla se on, ei tavoitettu. Yritä myöhemmin uudelleen.',
   reasonGone: 'Se ei ole enää QDN:ssä.',
