@@ -1,4 +1,5 @@
 import { databaseDevice, setDevice } from '../device/device';
+import { listenForBack } from '../hub/back';
 import { inHub } from '../qortal/hub';
 import { setSource } from '../source/current';
 import { qdnSource } from '../source/qdn';
@@ -28,6 +29,7 @@ export async function start(search: string): Promise<void> {
   }
   const place = startPlace(search);
   view.set({ place });
+  listenForBack(place);
   void loadAccount();
   void load(place);
 }

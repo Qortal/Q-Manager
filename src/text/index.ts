@@ -1,4 +1,5 @@
 // With their endings, so that the checks in e2e can read this without a build.
+import { inGo } from '../hub/go.ts';
 import { createStore } from '../state/store.ts';
 import { en, type Forms, type TextKey, type Texts } from './en.ts';
 
@@ -52,10 +53,9 @@ const FROM_RIGHT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 /** A name keeps its own direction inside a sentence of the other one: "plan (2).pdf" would fall apart. */
 const inside = (value: string): string => (fromRight() || FROM_RIGHT.test(value) ? `\u2068${value}\u2069` : value);
 
-/** On a phone the app runs in Qortal GO, which never calls itself Hub. Hub is the one with Electron in it. */
-const inGo = (): boolean => typeof navigator !== 'undefined' && /Android|iPhone|iPad/.test(navigator.userAgent) && !/Electron/.test(navigator.userAgent);
 /** Finnish and Estonian put their endings to the name: in letters of its own a word gets a colon or a hyphen first. */
 const ENDINGS: Record<string, string> = { issa: ':ssa', is: '-s' };
+/** The app that shows us: Hub, or GO on a phone. */
 const nameIt = (text: string): string => (inGo() ? text.replace(/Hub(issa|is)?/g, (_, ending: string | undefined) => `GO${ENDINGS[ending ?? ''] ?? ''}`) : text);
 
 const formFor = (forms: Forms, n: number, rules: Intl.PluralRules): string => (n === 1 ? forms.only : undefined) ?? forms[rules.select(n)] ?? forms.other;
