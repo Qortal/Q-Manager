@@ -54,30 +54,33 @@ a {
   outline-offset: 2px;
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--hub-divider) transparent;
-}
+/* For a mouse. On a touch screen the bars lie over what they scroll and take no room, as long as they aren't given a look. */
+@media (pointer: fine) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--hub-divider) transparent;
+  }
 
-*::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
 
-*::-webkit-scrollbar-track,
-*::-webkit-scrollbar-corner {
-  background: transparent;
-}
+  *::-webkit-scrollbar-track,
+  *::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 
-*::-webkit-scrollbar-thumb {
-  background-color: var(--hub-divider);
-  border-radius: 8px;
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
+  *::-webkit-scrollbar-thumb {
+    background-color: var(--hub-divider);
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
 
-*::-webkit-scrollbar-thumb:hover {
-  background-color: var(--hub-text-secondary);
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--hub-text-secondary);
+  }
 }
 
 /* A name keeps its own direction (dir="auto") and stands where the line begins, whatever it is written in. */
