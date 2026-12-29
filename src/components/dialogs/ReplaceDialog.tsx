@@ -27,7 +27,7 @@ function Version({ label, picture, name, says, children }: { label: string; pict
       </Typography>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: 1.25, minHeight: 48 }}>
         {picture}
-        <Box sx={{ flex: '1 1 120px', minWidth: 0 }}>
+        <Box sx={{ flex: '1 1 170px', minWidth: 0 }}>
           <Typography noWrap dir="auto" sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.35 }}>
             {name}
           </Typography>

@@ -38,6 +38,11 @@ body {
   overflow-x: clip;
 }
 
+/* No sentence leaves its last word alone on a line. */
+p {
+  text-wrap: pretty;
+}
+
 button,
 [role='button'],
 a {
