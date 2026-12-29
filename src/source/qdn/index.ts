@@ -589,9 +589,10 @@ export function qdnSource({ later = 2000 } = {}): Source {
     async group(id, onPart = () => undefined) {
       // Without an account, or when it can't be read, the files of the group are still there.
       const run = (own ??= readOwn(() => undefined));
-      const mine = run.catch(() => {
+      const mine = run.catch((e: unknown): Own | null => {
         if (own === run) own = null;
-        return null;
+        // One's own lists also know folders of the group, from before there was a list for each group.
+        return e instanceof Problem && e.reason === 'signIn' ? null : { hits: [], old: NO_NOTES, notes: ['savedFolders'], blind: true };
       });
       let begun = false;
       const before = remembered().then(() => {

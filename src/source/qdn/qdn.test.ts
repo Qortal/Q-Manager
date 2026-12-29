@@ -263,6 +263,15 @@ describe('files of a group', () => {
     expect(all.about).toEqual({ id: 812, name: 'Harbour walk', open: false, members: 6 });
   });
 
+  it('own folders that can’t be read at all: the files of the group are there, and it is said', async () => {
+    const { qdn, source } = mine({ ...world, fails: (url) => (url.includes('/names/address/') ? 500 : null) });
+    const all = await source.group(812);
+    expect(names(all)).toEqual(['File of a group', 'old pier', 'route.pdf']);
+    expect(all.notes).toEqual(['savedFolders']);
+    qdn.world.fails = () => null;
+    expect((await source.group(812)).notes).toEqual([]);
+  });
+
   it('files of an open group can be opened by everybody', async () => {
     const { source } = mine({ groups: [GARDEN], things: [thing('DOCUMENT', 'grp-q-manager_1_group_640_aB3dE5gH7j', 'beds', { files: ['beds.txt'] }), thing('IMAGE', 'gpub-640-q-manager-shed', LONG)] });
     const all = await source.group(640);
