@@ -102,13 +102,15 @@ export function PictureView({ blob, name, onSave }: ViewProps) {
     e.preventDefault();
   };
 
-  if (failed) return <ViewMessage icon={<BrokenImageOutlinedIcon />} title={t('pictureNotDrawn')} body={t('noViewerBody')} onSave={onSave} />;
+  if (failed) return <ViewMessage icon={<BrokenImageOutlinedIcon />} title={t('pictureNotDrawn')} body={t('openElsewhere')} onSave={onSave} />;
 
   const percent = Math.round(scale * 100);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       <Box
         ref={setStage}
+        // A picture has no direction, and zooming counts from its left edge.
+        dir="ltr"
         role="region"
         tabIndex={0}
         aria-label={name}

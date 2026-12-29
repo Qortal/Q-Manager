@@ -113,7 +113,10 @@ function blocks(source: string): ReactNode[] {
 
 export function Markdown({ text }: { text: string }) {
   return (
+    // It is laid out the way its first word is written, not the way Hub is.
     <Box
+      dir="auto"
+      style={{ textAlign: 'start' }}
       sx={{
         maxWidth: 760,
         mx: 'auto',
@@ -128,13 +131,15 @@ export function Markdown({ text }: { text: string }) {
         '& h3': { fontSize: '1.1em' },
         '& > :first-of-type': { mt: 0 },
         '& p, & ul, & ol, & pre, & blockquote, & .table': { my: 1.5 },
-        '& ul, & ol': { pl: 3 },
+        // Each paragraph reads in its own direction.
+        '& h1, & h2, & h3, & h4, & h5, & h6, & p, & li, & pre, & th, & td': { unicodeBidi: 'plaintext' },
+        '& ul, & ol': { paddingInlineStart: 3 },
         '& li': { my: 0.5 },
         '& a': { color: 'primary.main' },
         '& code, & pre': { fontFamily: 'ui-monospace, Consolas, monospace', fontSize: '0.9em', bgcolor: 'action.hover', borderRadius: 1 },
         '& code': { px: 0.5 },
         '& pre': { p: 1.5, overflowX: 'auto' },
-        '& blockquote': { mx: 0, pl: 2, borderLeft: 4, borderColor: 'primary.main', color: 'text.secondary' },
+        '& blockquote': { mx: 0, paddingInlineStart: 2, borderInlineStart: (theme) => `4px solid ${theme.palette.primary.main}`, color: 'text.secondary' },
         '& .table': { overflowX: 'auto' },
         '& table': { borderCollapse: 'collapse' },
         // A narrow column keeps its words whole: a wide table scrolls sideways instead.

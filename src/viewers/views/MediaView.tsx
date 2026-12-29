@@ -32,7 +32,7 @@ export function MediaView({ from, size, name, onSave, sound }: Omit<ViewProps, '
     [from, name],
   );
   const Icon = sound ? AudiotrackOutlinedIcon : MovieOutlinedIcon;
-  if (failed) return <ViewMessage icon={<Icon />} title={t('notPlayed')} body={t('notPlayedBody')} onSave={onSave} />;
+  if (failed) return <ViewMessage icon={<Icon />} title={t('notPlayed')} body={t('openElsewhere')} onSave={onSave} />;
 
   // A load that was replaced by the next one is no failure.
   const onError = (e: { currentTarget: HTMLMediaElement }) => {

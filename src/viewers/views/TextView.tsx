@@ -19,7 +19,7 @@ export function TextView({ blob, name, onSave }: ViewProps) {
       {endingOf(name) === 'md' ? (
         <Markdown text={state.value} />
       ) : (
-        <Box component="pre" sx={{ m: 0, mx: 'auto', maxWidth: 860, px: { xs: 2, sm: 4 }, py: 3, fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 14.5, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+        <Box component="pre" sx={{ m: 0, mx: 'auto', maxWidth: 860, px: { xs: 2, sm: 4 }, py: 3, fontFamily: 'ui-monospace, Consolas, monospace', fontSize: 14.5, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', unicodeBidi: 'plaintext' }}>
           {state.value}
         </Box>
       )}

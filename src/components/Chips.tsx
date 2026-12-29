@@ -52,7 +52,7 @@ export function Chips({ shown }: { shown: Shown }) {
   const phone = usePhoneLayout();
   const all = shown.kinds.reduce((sum, k) => sum + k.count, 0);
   return (
-    <Box role="group" aria-label={t('kind')} sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', scrollbarWidth: 'none', overscrollBehaviorX: 'contain', minWidth: 0, flex: 1, pl: { xs: 1.5, sm: 0 }, pr: { xs: 1.5, sm: 3 }, '&::-webkit-scrollbar': { display: 'none' }, ...(phone ? {} : { maskImage: 'linear-gradient(to right, #000 calc(100% - 28px), transparent)', '[dir=rtl] &': { maskImage: 'linear-gradient(to left, #000 calc(100% - 28px), transparent)' } }) }}>
+    <Box role="group" aria-label={t('kind')} sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', scrollbarWidth: 'none', overscrollBehaviorX: 'contain', minWidth: 0, flex: 1, pl: { xs: 1.5, sm: 0 }, pr: { xs: 1.5, sm: 3 }, '&::-webkit-scrollbar': { display: 'none' }, ...(phone ? {} : { maskImage: 'linear-gradient(to right, #000 calc(100% - 28px), transparent)' }) }}>
       {phone && filter.owner ? <Chip on label={t('onlyFrom', { name: filter.owner })} onRemove onClick={() => setFilter({ owner: '' })} /> : null}
       {phone && filter.access !== 'all' ? <Chip on label={t(filter.access === 'public' ? 'onlyPublic' : 'onlyPrivate')} onRemove onClick={() => setFilter({ access: 'all' })} /> : null}
       <Chip on={filter.kind === 'all'} label={t('kindAll')} count={all} onClick={() => setFilter({ kind: 'all' })} />

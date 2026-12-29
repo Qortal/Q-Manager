@@ -75,6 +75,25 @@ a {
   background-color: var(--hub-text-secondary);
 }
 
+/* A name keeps its own direction (dir="auto") and stands where the line begins, whatever it is written in. */
+[dir='auto'] {
+  text-align: left;
+}
+
+[dir='rtl'] [dir='auto'] {
+  text-align: right;
+}
+
+/* Arrows that lead back or on. */
+[dir='rtl'] .mirrored {
+  transform: scaleX(-1);
+}
+
+/* Arabic letters hold hands. */
+[dir='rtl'] * {
+  letter-spacing: normal !important;
+}
+
 /* No picture drags by itself: the browser offers it as a file, which reads as one dropped to publish. */
 img {
   -webkit-user-drag: none;

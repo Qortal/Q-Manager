@@ -29,7 +29,7 @@ import { learnType, library, shelfOf } from '../state/library';
 import { REASON_TEXT } from '../state/reasons';
 import { useShown } from '../state/shown';
 import { openFile, show, view } from '../state/view';
-import { t } from '../text';
+import { fromRight, t } from '../text';
 import { GUESS_MAX_BYTES } from './limits';
 import { useTask } from './useTask';
 import { MediaView } from './views/MediaView';
@@ -61,7 +61,7 @@ function Opening({ part }: { part: number }) {
   );
 }
 
-const NoViewer = ({ onSave }: { onSave: () => void }) => <ViewMessage error={false} icon={<InsertDriveFileOutlinedIcon />} title={t('noViewer')} body={t('noViewerBody')} onSave={onSave} />;
+const NoViewer = ({ onSave }: { onSave: () => void }) => <ViewMessage error={false} icon={<InsertDriveFileOutlinedIcon />} title={t('noViewer')} body={t('openElsewhere')} onSave={onSave} />;
 
 /** These can change by themselves, so trying again may help. */
 const MAY_PASS: readonly Reason[] = ['node', 'waiting', 'unknown'];
@@ -161,7 +161,8 @@ export function Viewer() {
     const onKey = (e: KeyboardEvent) => {
       // A player and a zoomed page use the arrows themselves.
       if (e.altKey || e.ctrlKey || e.metaKey || (e.target instanceof Element && e.target.closest('audio, video, input, [data-no-swipe]'))) return;
-      const to = e.key === 'ArrowLeft' ? previous : e.key === 'ArrowRight' ? next : undefined;
+      const [back, on] = fromRight() ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
+      const to = e.key === back ? previous : e.key === on ? next : undefined;
       if (to) openFile(to);
     };
     window.addEventListener('keydown', onKey);
@@ -181,7 +182,7 @@ export function Viewer() {
     const dx = e.changedTouches[0].clientX - from.x;
     const dy = e.changedTouches[0].clientY - from.y;
     if (Math.abs(dx) < 64 || Math.abs(dy) > Math.abs(dx) / 2) return;
-    const to = dx > 0 ? previous : next;
+    const to = dx > 0 !== fromRight() ? previous : next;
     if (to) openFile(to);
   };
 
@@ -200,7 +201,7 @@ export function Viewer() {
           <CloseIcon />
         </IconButton>
         <Box sx={{ flex: 1, minWidth: 0, px: 0.5 }}>
-          <Typography component="h1" noWrap sx={{ fontSize: 15.5, fontWeight: 650, lineHeight: 1.3 }}>
+          <Typography component="h1" noWrap dir="auto" sx={{ fontSize: 15.5, fontWeight: 650, lineHeight: 1.3 }}>
             {file.name}
           </Typography>
           <Typography noWrap sx={{ fontSize: 13, lineHeight: 1.3, color: 'text.secondary' }}>
@@ -210,10 +211,10 @@ export function Viewer() {
         {at >= 0 && shown.order.length > 1 ? (
           <>
             <IconButton aria-label={t('previous')} title={t('previous')} disabled={!previous} onClick={() => previous && openFile(previous)} sx={button}>
-              <ChevronLeftIcon />
+              <ChevronLeftIcon className="mirrored" />
             </IconButton>
             <IconButton aria-label={t('next')} title={t('next')} disabled={!next} onClick={() => next && openFile(next)} sx={button}>
-              <ChevronRightIcon />
+              <ChevronRightIcon className="mirrored" />
             </IconButton>
           </>
         ) : null}

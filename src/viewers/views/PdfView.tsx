@@ -11,7 +11,7 @@ import { PageLoader } from '../../components/common/PageLoader';
 import { PDF_MAX_PAGES } from '../limits';
 import { openPdf, PdfOpenError } from '../pdf/loadPdf';
 import { ReaderButton, ReaderGroup, ReaderLabel, ReaderToolbar } from '../ReaderToolbar';
-import { t } from '../../text';
+import { listed, t } from '../../text';
 import type { ViewProps } from '../types';
 import { useReaderGestures, type ReaderPoint } from '../useReaderGestures';
 import { useTask } from '../useTask';
@@ -34,7 +34,7 @@ export default function PdfView({ blob, onSave, name, fromSomeoneElse = false }:
       <ViewMessage
         icon={password ? <LockOutlinedIcon /> : <PictureAsPdfOutlinedIcon />}
         title={password ? t('pdfPassword') : t('pdfNotOpened')}
-        body={password ? t('pdfPasswordBody') : e instanceof Error ? e.message : undefined}
+        body={password ? t('openElsewhere') : e instanceof Error ? e.message : undefined}
         onRetry={password || (e instanceof PdfOpenError && e.reason === 'invalid') ? undefined : retry}
         onSave={onSave}
       />
@@ -199,13 +199,13 @@ function PdfPages({ doc, name, incomplete }: { doc: PDFDocumentProxy; name: stri
       <ReaderToolbar label={t('pdfControls')}>
         <ReaderGroup>
           <ReaderButton label={t('pagePrevious')} disabled={current <= 1} onClick={() => goTo(current - 1)}>
-            <ChevronLeftOutlinedIcon />
+            <ChevronLeftOutlinedIcon className="mirrored" />
           </ReaderButton>
           <ReaderLabel label={t('pageOf', { page: current, all: numPages })}>
             {current} / {numPages}
           </ReaderLabel>
           <ReaderButton label={t('pageNext')} disabled={current >= shown} onClick={() => goTo(current + 1)}>
-            <ChevronRightOutlinedIcon />
+            <ChevronRightOutlinedIcon className="mirrored" />
           </ReaderButton>
         </ReaderGroup>
         <ReaderGroup>
@@ -228,9 +228,11 @@ function PdfPages({ doc, name, incomplete }: { doc: PDFDocumentProxy; name: stri
       ) : null}
       <Box
         ref={setScroller}
+        // Pages have no direction, and zooming counts from their left edge.
+        dir="ltr"
         role="region"
         tabIndex={0}
-        aria-label={`${name}, ${t('pageOf', { page: current, all: numPages })}`}
+        aria-label={listed([name, t('pageOf', { page: current, all: numPages })])}
         onScroll={onScroll}
         onKeyDown={onKeyDown}
         data-no-swipe={zoom > 100 ? '' : undefined}

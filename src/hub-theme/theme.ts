@@ -41,8 +41,9 @@ const PALETTE = {
 export const PAGE: Record<ColorMode, string> = { dark: '#0E0F14', light: '#EEE7DC' };
 
 /** Hub 3's own look, light or dark. */
-export function hubTheme(mode: ColorMode): Theme {
+export function hubTheme(mode: ColorMode, direction: 'ltr' | 'rtl' = 'ltr'): Theme {
   return createTheme({
+    direction,
     palette: { mode, contrastThreshold: 4.5, ...PALETTE[mode] },
     shape: { borderRadius: 8 },
     typography: {
