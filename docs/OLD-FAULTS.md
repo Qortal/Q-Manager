@@ -6,7 +6,7 @@ What goes wrong in the version that is on QDN now, each with the steps that show
 
 **The worst first:** F1, F3, F7, F8, F16 and F49 lose files, folders or money without a word.
 
-**In the new version so far:** a test covers F1–F9, F13, F14, F16, F17, F20, F21, F23, F24, F26, F29–F45 and F47. The others come with the stage that builds their part ([PLAN.md](PLAN.md)). Of the last part everything is covered except C10 (copied links, stage 4), C15 (GO, stage 5) and the offer in C1 to save the folders to QDN (stage 3).
+**In the new version so far:** a test covers F1–F9, F13, F14, F16–F21, F23–F26, F29–F45 and F47–F49. F15, F27, F28 and F46 come with deleting, links and long lists (stage 4 in [PLAN.md](PLAN.md)). F10–F12 and F22 can't happen: the new version has no "Edit publish" (PLAN.md, question 4) and no import from a file. Of the last part everything is covered except C10 (copied links, stage 4) and C15 (GO, stage 5).
 
 ## Adding files
 

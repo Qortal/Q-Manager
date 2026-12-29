@@ -14,26 +14,31 @@ TypeScript, React, MUI. The windows only know one door to the files (`src/source
 
 | What | Service, id | Content |
 |---|---|---|
-| A public file | by its kind: `IMAGE` (to 10 MB), `VIDEO`, `AUDIO`, `DOCUMENT`, else `FILE`; id `qmf_` + 26 random letters and digits | the file as it is, its real name as filename and title |
-| A private file | `FILE_PRIVATE`, `qmf_…` | sealed; the filename says nothing |
-| A file for a private group | `FILE`, `qmf_…` | sealed with the group's key |
-| My list, one per name | `DOCUMENT_PRIVATE`, `qmf-list-v1` | sealed for one's own account: folders, and for each file name, kind, size, folder, date and how it is sealed |
-| A group's list, one per member | `DOCUMENT`, `grp-<group>-files-v1` | the same for what this member put into the group; sealed in private groups |
+| A public file | by its kind: `IMAGE` (to 10 MB), `VIDEO`, `AUDIO`, `DOCUMENT`, else `FILE`; id `qmf_` + 26 random letters and digits | the file as it is, its name as filename and title |
+| A private file | `FILE`, `qmp_…` | sealed; the filename is always `private.sealed` |
+| A file for a private group | `FILE`, `qmg_…` | sealed with the group's key; the filename is always `group.sealed` |
+| A file for an open group | by its kind, `qmo_…` | as it is |
+| My list, one for all my names | `DOCUMENT_PRIVATE`, `qmf-list-v1` | sealed for one's own account: folders, and for each file name, kind, size, folder, pin, date and how it is sealed |
+| A group's list, one for each name that put something there | `DOCUMENT`, `grp-<group>-files-v1` | the same for what this name put into the group; sealed in private groups |
 
-- **Ids are random**, so a new file can never replace another (F1–F5), and they tell nobody the kind, the name or the group.
-- **One list per name**: a name keeps its files when names are added, chosen or sold. Before a list is saved, the newest one is read again and both are joined entry by entry, so two devices don't undo each other. A list that couldn't be read is never replaced (F16), and what only the list on QDN knows stays, unless somebody removed it (F49).
-- **A lost list can be made again.** Public files carry their name anyway, a private file carries it in its description, sealed with the file's own key.
+- **Ids are random** and used once, so a new file can never replace another (F1–F5). They tell nobody the kind, the name or the group, only how a file is sealed.
+- **`FILE`, not `FILE_PRIVATE`:** what goes into a private service, Hub takes only as one long text and not as a file it can send in pieces. Large private files would never get through.
+- **One list for all names**, because a folder can hold files of several. It lies under the primary name: of several names that is the only one Core lets nobody sell or rename. Files go out under the name chosen in Hub, or another one. In a group each name has its own list, and only its owner can rename, move or delete a folder there.
+- **Lists are joined, not replaced.** Every line says when it was changed. Before a list is saved, the newest one is read again and both are joined line by line, so two devices don't undo each other. A list that couldn't be read is never replaced (F16), and what only the list on QDN knows stays, unless somebody deleted it (F49). What a later version writes and this one doesn't know is kept.
+- **A lost list can be made again.** Public files carry their name anyway. A sealed file carries it, and its key where that is needed, in title and description, sealed for the same readers.
 - **Members' lists** are found with one search for all members. Files of somebody who left stay visible and say so.
 
 **Sealing** uses two formats Hub already has, no third one:
-- up to 50 MB the envelope with a key of its own (`ENCRYPT_DATA_WITH_SHARING_KEY`; `ENCRYPT_QORTAL_GROUP_DATA` for private groups). Links to such files open in Hub 3.0.3, 3.1 and GO today;
-- above that `streamed-v1`: Hub seals while it sends, and plays films without loading them whole. Links to these don't open inside a chat yet, and the window says so. The list keeps a checksum, because this format doesn't notice changed data by itself.
+- up to 50 MB (16 MB on a phone) the envelope with a key of its own, as `ENCRYPT_DATA_WITH_SHARING_KEY` and, for private groups, `ENCRYPT_QORTAL_GROUP_DATA` make it. Links to such files open in Hub 3.0.3, 3.1 and GO today;
+- above that `streamed-v1`: Hub seals while it sends, so a film never stands in memory as a whole. Links to these don't open inside a chat yet, and the window will say so. The list keeps a checksum, because this format doesn't notice changed data by itself.
 
 The format of files in the new encrypted chats is good, but no Hub opens it from QDN, so links would open nowhere. The list says for each file how it is sealed, so it can be added later without touching old files.
 
+**Two known limits.** When two devices save within the same minute, before the node knows the first list, the second one replaces it, and the changes of the first are lost. Stage 4 closes that gap: from then on the last lists stay on the device too, and what QDN doesn't know counts as a change again. And somebody with a single name who sells or renames it leaves files and list behind with the old name, as with every app.
+
 ## 3. On the device
 
-IndexedDB `q-manager-2`: the last lists (the app opens at once, then looks for news), small pictures, changes not saved to QDN yet, and the running publish. The old app's stores are only read.
+IndexedDB `q-manager-2`: changes that are not on QDN yet, and the files that are on their way, both for each account. No keys lie there. The last lists and small pictures follow in stage 4, so that the app opens at once and then looks for news. A few words stand in localStorage (`q-manager-2-…`): which hints were put away, and which window was closed in the middle of publishing. The old app's stores are only read.
 
 **The device is no safe place.** An app's storage belongs to one node address. In GO and up to Hub 3.0.3 all apps share it, so every key begins with `q-manager-2`; from Hub 3.1.0 on each app has its own, which starts empty. So the app always shows what is only on the device, with a button to save it.
 
@@ -51,11 +56,13 @@ Coming from 0.2.7 is part of every stage; the tests are C1 to C18 in [OLD-FAULTS
 
 ## 5. Publishing, paying once, deleting
 
-- Before anything is sent, every file gets its id and key, and both are written down on the device (F3). Then each has its own state: waiting, on its way, on QDN, failed, not sure.
-- "Not sure" is looked up on the node, also among waiting transactions, before anything is sent again. "Go on" only sends what is missing.
-- The cost stands in the window before the button: 0.01 QORT for each file and for the list.
-- Photos lose place, time and camera unless that is switched off.
-- Names, folders and moves are kept on the device at once and saved to QDN together, with one tap for 0.01 QORT.
+- Before anything is sent, every file gets its id and key, and what is needed to find it again is written down on the device (F3). Then each has its own state: waiting, on its way, on QDN, failed, not sure.
+- "Not sure" and "failed" are looked up on the node, also among waiting transactions, before anything is sent again. "Go on" only sends what is missing, under the same id.
+- **Hub needs the app to stay open** while it publishes: the files come out of its window. Whoever closes it sees at the next start which files are missing, and nothing was paid for those.
+- The cost stands in the window before the button: 0.01 QORT for each file and for each list. Lists go first, so a file never stands on QDN without its place.
+- One account can have 25 things waiting for a block. More go in portions of 25, with one approval each, and the app waits for the next block in between.
+- Photos (JPEG, PNG, WebP) lose place, time and camera unless that is switched off. The picture itself isn't touched. Where it can't be done, as for HEIC photos and films, the window names the files. One that says it is a photo and can't be understood isn't published.
+- Names, folders, moves and pins are kept on the device at once. They go to QDN with the next file, or together with one tap for 0.01 QORT.
 - **Deleting** puts one byte in the place of the file, the only way QDN has, under the name that published it (F8). The window says what goes, what stays, that it can't be undone and what it costs. A file leaves the list when QDN has taken the deletion, not before (F7).
 - Every failure gives one reason in plain words and a button to go on.
 
@@ -67,16 +74,17 @@ Hub's colours, changing with Hub at once. Three layouts by width: places at the 
 
 1. The faults, this plan, a first version with made-up files. *(done)*
 2. Reading everything: own, private, groups, old folders; opening every kind. *(done)*
-3. Adding, folders, names, moving, saving the list.
+3. Adding, folders, names, moving, saving the list. *(done)*
 4. Deleting, links, 12 languages, 10,000 files without waiting.
 5. Only debugging, in Hub and GO, with old data; a review by somebody who didn't write it; the release.
 
 ## 8. Taken from Q-Drive
 
-From its published version 1.1.0 (`main`, d503e35), adapted: Hub's colours and font (`src/hub-theme`), the frame's height (`src/hub/frame.ts`), menus, windows and messages (`src/components/common`, `src/state/toasts.ts`), status colours (`src/theme/tone.ts`), the views for PDF, pictures, sound and video (`src/viewers`), loading parts again after an update (`src/lib`), the script for the PDF files, and the rule for tap sizes (`e2e/targets.mjs`). Ideas only: the card for files on their way, dropping files, how a row is built, the picture check. Nothing from its unpublished work.
+From its published version 1.1.0 (`main`, d503e35), adapted: Hub's colours and font (`src/hub-theme`), the frame's height (`src/hub/frame.ts`), menus, windows and messages (`src/components/common`, `src/state/toasts.ts`), status colours (`src/theme/tone.ts`), the views for PDF, pictures, sound and video (`src/viewers`), loading parts again after an update (`src/lib`), the script for the PDF files, and the rule for tap sizes (`e2e/targets.mjs`). From its `src/qortal/publish.ts`: cutting titles by bytes, reading what Hub calls failed, looking up what is not sure, waiting for room among 25 transactions, and listening to Hub's progress. Ideas only: the card for files on their way, dropping files, how a row is built, the picture check. Nothing from its unpublished work.
 
 ## 9. Open questions
 
 1. **What belongs in My files?** Proposal: files of every kind. Videos and websites published with other apps get a view of their own, "From other apps". The many small notes apps write (comments, likes, settings) stay out.
 2. **When is the list saved to QDN?** Proposal: together with the next file, or with one tap. Not after each change, because each time costs 0.01 QORT.
 3. **Who can tidy up in a group?** Proposal: everybody deletes only their own files. Admins can hide a file of others in the group's list, in a later stage.
+4. **A newer version of a file under the same link?** 0.2.7 had "Edit publish" for it, with the faults F10 to F12. Proposal: yes, as "Replace with a newer one" in a file's menu, in stage 4. It says beforehand that the old content is gone.
