@@ -12,7 +12,7 @@ import { usePhoneLayout } from '../hub/frame';
 import { AT_ONCE } from '../source/source';
 import { canGoOn, goOn, isOpen, leaveRest, queue, type ItemState, type QueueItem } from '../state/queue';
 import { sayWhy } from '../state/reasons';
-import { t, type TextKey } from '../text';
+import { someNames, t, type TextKey } from '../text';
 import { GRAPHIC_CONTRAST, statusText } from '../theme/tone';
 import { ProgressLine } from './common/ProgressLine';
 
@@ -79,6 +79,7 @@ export function QueueCard() {
               {at.entry.name}
             </Typography>
           ) : null}
+          <Typography sx={{ mt: 0.25, fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>{t('queueKeepOpen')}</Typography>
         </Box>
       ) : null}
       <Collapse in={openList} unmountOnExit>
@@ -90,6 +91,7 @@ export function QueueCard() {
       </Collapse>
       {stuck ? (
         <Box sx={{ px: 2, pb: 1.5 }}>
+          {openList ? null : <Typography sx={{ fontSize: 13.5, lineHeight: 1.45, overflowWrap: 'anywhere' }}>{someNames(missing.map((i) => i.entry.name))}</Typography>}
           <Typography sx={{ fontSize: 13.5, lineHeight: 1.45, color: 'text.secondary' }}>
             {[...reasons, more === 'goOn' ? t('queueStuckBody') : ''].filter(Boolean).join(' ')}
           </Typography>

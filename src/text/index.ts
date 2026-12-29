@@ -14,6 +14,12 @@ export function setTexts(code: string, next: Texts): void {
   texts = next;
 }
 
+/** Some names in a sentence: the first three, and how many more there are. */
+export function someNames(names: string[]): string {
+  const more = names.length - 3;
+  return more > 0 ? t('namesAndMore', { names: names.slice(0, 3).join(', '), n: more }) : names.join(', ');
+}
+
 /** The language for dates and numbers. */
 export const locale = (): string => language;
 

@@ -19,7 +19,7 @@ import { AT_ONCE, costOf } from '../../source/source';
 import { groupOf, library, listsFor, loadAccount, shelfOf } from '../../state/library';
 import { enqueue, queue } from '../../state/queue';
 import { closeDialog, show, view } from '../../state/view';
-import { t } from '../../text';
+import { someNames, t } from '../../text';
 import { statusText } from '../../theme/tone';
 import { menuItemSizes } from '../common/ActionMenu';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
@@ -220,7 +220,7 @@ export function AddDialog({ files }: { files: File[] }) {
           <Box>
             {photos ? <FormControlLabel control={<Switch checked={cleanPhotos} onChange={(e) => setCleanPhotos(e.target.checked)} />} label={t('photoData', { n: photos })} sx={{ minHeight: 44, mr: 0, '& .MuiFormControlLabel-label': { fontSize: 14.5 } }} /> : null}
             <Typography role="status" sx={{ fontSize: 13, lineHeight: 1.45, color: statusText('warning') }}>
-              {[photos && !cleanPhotos ? t('photoDataOff') : '', kept.length ? t('photoDataKept', { n: kept.length, names: kept.join(', ') }) : ''].filter(Boolean).join(' ')}
+              {[photos && !cleanPhotos ? t('photoDataOff') : '', kept.length ? t('photoDataKept', { n: kept.length, names: someNames(kept) }) : ''].filter(Boolean).join(' ')}
             </Typography>
           </Box>
         ) : null}

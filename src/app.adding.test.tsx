@@ -27,6 +27,7 @@ describe('adding', () => {
     const dialog = await add(user, ['one.txt', 'two.txt', 'three.txt'].map((n) => new File([n], n)));
     await user.click(within(dialog).getByRole('button', { name: 'Publish 3 files' }));
     expect(await screen.findByText('2 of 3 published, 1 is missing')).toBeVisible();
+    expect(within(screen.getByRole('region', { name: 'Files on their way' })).getByText('two.txt')).toBeVisible();
     expect(screen.getByText(/Files that are done are not paid again/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Go on' }));
     expect(await screen.findByText('3 files are published')).toBeVisible();

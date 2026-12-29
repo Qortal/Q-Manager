@@ -143,11 +143,14 @@ const jobs = {
     await pick(page, [text('One.txt', 'the first one'), text('Two.txt', 'the second one')]);
     await page.getByRole('button', { name: 'Publish 2 files' }).click();
     await isAsked;
+    await page.getByText('Keep Q-Manager open until it is done.').waitFor();
     await leave(page);
 
     // Hub hasn't got to it yet when the app is opened again.
     page = await a.visit();
     await page.getByText('0 of 2 published, 2 are missing').waitFor();
+    // Which ones, so that they can be added again.
+    await page.getByText('One.txt, Two.txt').waitFor();
     await leave(page);
     go();
     await isDone;
