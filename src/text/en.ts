@@ -27,6 +27,7 @@ export const en = {
   save: 'Save',
   done: 'Done',
   more: 'More about {name}',
+  items: { one: '{n} item', other: '{n} items' },
   namesAndMore: '{names} and {n} more',
   broke: 'Something went wrong',
   brokeBody: 'This part could not be shown. Try again, or reload if it keeps happening.',

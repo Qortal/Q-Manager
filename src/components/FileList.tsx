@@ -5,13 +5,15 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { formatDay, formatSize } from '../files/format';
 import { pathTo } from '../files/order';
 import { keyOf, type FileEntry, type Folder } from '../files/types';
-import { isMine } from '../state/actions';
+import { useMouse } from '../hub/frame';
+import { canArrange, isMine } from '../state/actions';
 import { canChangeFolder } from '../state/library';
 import type { Shown } from '../state/shown';
 import { choose, enter, openFile, view } from '../state/view';
 import { t } from '../text';
 import { AccessIcon } from './Badge';
 import { ActionMenu, type ActionMenuItem } from './common/ActionMenu';
+import { dragged, OVER, useDrop } from './dragging';
 import { fileMenu, folderMenu } from './fileMenu';
 import { FolderThumb, Thumb } from './Thumb';
 import { useLongPress } from './useLongPress';
@@ -102,11 +104,23 @@ function Pick({ name, selected, choosing, onPick, size, children }: { name: stri
   );
 }
 
-function FileRow({ file, order, columns, withOwner, where, inGroup }: { file: FileEntry; order: readonly string[]; columns: boolean; withOwner: boolean; where: string; inGroup: boolean }) {
+interface FileProps {
+  file: FileEntry;
+  order: readonly string[];
+  withOwner: boolean;
+  where: string;
+  inGroup: boolean;
+  /** what goes along when it is dragged; nothing where it can't be */
+  held?: () => FileEntry[];
+}
+
+const drag = (held?: () => FileEntry[]) => (held ? dragged(() => ({ files: held(), folders: [] })) : {});
+
+function FileRow({ file, order, columns, withOwner, where, inGroup, held }: FileProps & { columns: boolean }) {
   const { selected, choosing, onClick, handlers, toggle } = useFileClick(file, order);
   const small = [formatSize(file.size), formatDay(file.at), withOwner ? ownerText(file, inGroup) : '', where].filter(Boolean).join(' · ');
   return (
-    <Box component="li" sx={rowSx(selected)}>
+    <Box component="li" {...drag(held)} sx={rowSx(selected)}>
       <Box sx={{ pl: 1, py: 0.75, position: 'relative', zIndex: 1 }} onClick={onClick}>
         <Pick name={file.name} selected={selected} choosing={choosing} onPick={toggle} size={44}>
           <Thumb file={file} />
@@ -156,9 +170,19 @@ function FileRow({ file, order, columns, withOwner, where, inGroup }: { file: Fi
 const aboutFolder = (folder: Folder, count: number, inGroup: boolean): string =>
   [t('itemsInFolder', { n: count }), !inGroup ? '' : !folder.owner ? t('onlyYouSee') : canChangeFolder(folder) ? t('you') : folder.owner].filter(Boolean).join(' · ');
 
-function FolderRow({ folder, count, inGroup }: { folder: Folder; count: number; inGroup: boolean }) {
+interface FolderProps {
+  folder: Folder;
+  count: number;
+  inGroup: boolean;
+  mouse: boolean;
+}
+
+const dragFolder = (folder: Folder, mouse: boolean) => (mouse && canChangeFolder(folder) ? dragged(() => ({ files: [], folders: [folder] })) : {});
+
+function FolderRow({ folder, count, inGroup, mouse }: FolderProps) {
+  const { over, target } = useDrop(folder.id);
   return (
-    <Box component="li" sx={rowSx(false)}>
+    <Box component="li" {...target} {...dragFolder(folder, mouse)} sx={[rowSx(false), over && OVER] as SxProps<Theme>}>
       <ButtonBase onClick={() => enter(folder.id)} aria-label={t('openFolder', { name: folder.name })} sx={{ flex: 1, minWidth: 0, minHeight: 58, pl: 1, pr: 1.5, justifyContent: 'flex-start', textAlign: 'start', gap: 1.5, borderRadius: 1.5 }}>
         <Box sx={{ width: 44, height: 44, borderRadius: 1, overflow: 'hidden', flexShrink: 0 }}>
           <FolderThumb />
@@ -177,10 +201,10 @@ function FolderRow({ folder, count, inGroup }: { folder: Folder; count: number; 
   );
 }
 
-function FileTile({ file, order, withOwner, where, inGroup }: { file: FileEntry; order: readonly string[]; withOwner: boolean; where: string; inGroup: boolean }) {
+function FileTile({ file, order, withOwner, where, inGroup, held }: FileProps) {
   const { selected, choosing, onClick, handlers, toggle } = useFileClick(file, order);
   return (
-    <Box component="li" sx={{ position: 'relative', minWidth: 0, borderRadius: 2, border: 1, borderColor: selected ? 'primary.main' : 'divider', bgcolor: selected ? 'action.selected' : 'background.paper', overflow: 'hidden', '@media (hover: hover)': { '&:hover': { borderColor: selected ? 'primary.main' : 'text.secondary' }, '&:hover .pick': SHOWN }, '& .pick:focus-within': SHOWN }}>
+    <Box component="li" {...drag(held)} sx={{ position: 'relative', minWidth: 0, borderRadius: 2, border: 1, borderColor: selected ? 'primary.main' : 'divider', bgcolor: selected ? 'action.selected' : 'background.paper', overflow: 'hidden', '@media (hover: hover)': { '&:hover': { borderColor: selected ? 'primary.main' : 'text.secondary' }, '&:hover .pick': SHOWN }, '& .pick:focus-within': SHOWN }}>
       <ButtonBase {...handlers} onClick={onClick} aria-label={t('openFile', { name: file.name })} sx={{ display: 'block', width: '100%', textAlign: 'start' }}>
         <Box sx={{ aspectRatio: '4 / 3' }}>
           <Thumb file={file} icon={40} />
@@ -207,9 +231,10 @@ function FileTile({ file, order, withOwner, where, inGroup }: { file: FileEntry;
   );
 }
 
-function FolderTile({ folder, count, inGroup }: { folder: Folder; count: number; inGroup: boolean }) {
+function FolderTile({ folder, count, inGroup, mouse }: FolderProps) {
+  const { over, target } = useDrop(folder.id);
   return (
-    <Box component="li" sx={{ position: 'relative', minWidth: 0, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: 'background.paper', '@media (hover: hover)': { '&:hover': { borderColor: 'text.secondary' } } }}>
+    <Box component="li" {...target} {...dragFolder(folder, mouse)} sx={{ position: 'relative', minWidth: 0, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: 'background.paper', '@media (hover: hover)': { '&:hover': { borderColor: 'text.secondary' } }, ...(over ? OVER : {}) }}>
       <ButtonBase onClick={() => enter(folder.id)} aria-label={t('openFolder', { name: folder.name })} sx={{ width: '100%', minHeight: 60, pl: 1, pr: 5.5, gap: 1.25, justifyContent: 'flex-start', textAlign: 'start', borderRadius: 2 }}>
         <Box sx={{ width: 40, height: 40, borderRadius: 1, overflow: 'hidden', flexShrink: 0 }}>
           <FolderThumb />
@@ -240,6 +265,15 @@ const tiles = (min: number) => ({ ...plainList, display: 'grid', gridTemplateCol
 export function FileList({ shown, folders, columns, withOwner }: ListProps) {
   const layout = view.use((v) => v.layout);
   const inGroup = view.use((v) => v.place.at === 'group');
+  const mouse = useMouse();
+  // One of the chosen files takes the others along, any other goes alone.
+  const heldWith = (file: FileEntry) => {
+    if (!mouse || !canArrange(file)) return undefined;
+    return () => {
+      const { selected } = view.get();
+      return selected.has(keyOf(file)) ? shown.files.filter((f) => selected.has(keyOf(f)) && canArrange(f)) : [file];
+    };
+  };
   const countIn = (id: string) => shown.all.filter((f) => f.folder === id).length + folders.filter((f) => f.parent === id).length;
   // A search looks into the folders below, so a hit says where it lies.
   const where = (file: FileEntry) => (shown.filtered ? pathTo(folders, file.folder).map((f) => f.name).join(' › ') : '');
@@ -250,7 +284,7 @@ export function FileList({ shown, folders, columns, withOwner }: ListProps) {
         {shown.folders.length ? (
           <Box component="ul" aria-label={t('folders')} sx={{ ...tiles(190), pt: 1.5 }}>
             {shown.folders.map((f) => (
-              <FolderTile key={f.id} folder={f} count={countIn(f.id)} inGroup={inGroup} />
+              <FolderTile key={f.id} folder={f} count={countIn(f.id)} inGroup={inGroup} mouse={mouse} />
             ))}
           </Box>
         ) : null}
@@ -259,7 +293,7 @@ export function FileList({ shown, folders, columns, withOwner }: ListProps) {
             {s.title ? <Heading>{s.title}</Heading> : <Box sx={{ height: 12 }} />}
             <Box component="ul" sx={tiles(168)}>
               {s.files.map((f) => (
-                <FileTile key={keyOf(f)} file={f} order={shown.order} withOwner={withOwner} where={where(f)} inGroup={inGroup} />
+                <FileTile key={keyOf(f)} file={f} order={shown.order} withOwner={withOwner} where={where(f)} inGroup={inGroup} held={heldWith(f)} />
               ))}
             </Box>
           </section>
@@ -273,7 +307,7 @@ export function FileList({ shown, folders, columns, withOwner }: ListProps) {
       {shown.folders.length ? (
         <Box component="ul" aria-label={t('folders')} sx={{ ...plainList, pt: 1 }}>
           {shown.folders.map((f) => (
-            <FolderRow key={f.id} folder={f} count={countIn(f.id)} inGroup={inGroup} />
+            <FolderRow key={f.id} folder={f} count={countIn(f.id)} inGroup={inGroup} mouse={mouse} />
           ))}
         </Box>
       ) : null}
@@ -282,7 +316,7 @@ export function FileList({ shown, folders, columns, withOwner }: ListProps) {
           {s.title ? <Heading>{s.title}</Heading> : <Box sx={{ height: 8 }} />}
           <Box component="ul" sx={plainList}>
             {s.files.map((f) => (
-              <FileRow key={keyOf(f)} file={f} order={shown.order} columns={columns} withOwner={withOwner} where={where(f)} inGroup={inGroup} />
+              <FileRow key={keyOf(f)} file={f} order={shown.order} columns={columns} withOwner={withOwner} where={where(f)} inGroup={inGroup} held={heldWith(f)} />
             ))}
           </Box>
         </section>

@@ -64,6 +64,11 @@ export function useNarrowLayout(): boolean {
   return useMediaQuery(NARROW_MEDIA);
 }
 
+/** With a mouse, things can be dragged. A finger scrolls, and one that stays chooses. */
+export function useMouse(): boolean {
+  return useMediaQuery('(hover: hover) and (pointer: fine)');
+}
+
 export interface VisualViewportSize {
   /** visible height; shrinks when the on-screen keyboard opens */
   height: number;

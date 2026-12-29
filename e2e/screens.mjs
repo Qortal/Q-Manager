@@ -255,6 +255,26 @@ async function mine(size, mode) {
   await page.getByRole('dialog').waitFor({ state: 'detached' });
   if (await page.getByRole('button', { name: 'Open Garden plan for next year.pdf' }).count()) fail('a moved file is still in its old place');
   await shot('4-moved', { deep: false });
+  // With the mouse: into a folder, and out of it onto the path at the top. A finger scrolls instead.
+  if ((await page.locator('li[draggable=true]').count()) > 0 === phone) fail(phone ? 'a finger would drag files' : 'the mouse can not drag files');
+  if (!phone) {
+    const tune = page.getByRole('button', { name: 'Open Morning tune.wav', exact: true });
+    const [from, onto] = [await tune.boundingBox(), await page.getByRole('button', { name: 'Open the folder Garden', exact: true }).boundingBox()];
+    await page.mouse.move(from.x + 60, from.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(onto.x + 60, onto.y + 40, { steps: 6 });
+    await page.waitForTimeout(150);
+    await shot('4-dragging', { deep: false });
+    await page.mouse.up();
+    await page.getByText('1 item moved').first().waitFor();
+    if (await tune.count()) fail('a file dragged into a folder is still in its old place');
+    await press('Open the folder Garden');
+    await tune.dragTo(page.getByRole('navigation', { name: 'Folders' }).getByRole('button').first());
+    await tune.waitFor({ state: 'detached' });
+    await page.getByRole('navigation', { name: 'Folders' }).getByRole('button').first().click();
+    await tune.waitFor();
+    await page.waitForTimeout(1000);
+  }
   if (!phone) {
     const held = await page.evaluateHandle(() => {
       const data = new DataTransfer();

@@ -5,9 +5,9 @@ import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined';
 import { branchOf, placeOf, sortFolders } from '../../files/order';
 import type { FileEntry, Folder } from '../../files/types';
-import { groupOf, library, moveItems } from '../../state/library';
-import { toast } from '../../state/toasts';
-import { clearSelection, closeDialog, view } from '../../state/view';
+import { moveTo } from '../../state/actions';
+import { groupOf, library } from '../../state/library';
+import { closeDialog, view } from '../../state/view';
 import { t } from '../../text';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
 
@@ -26,10 +26,8 @@ export function MoveDialog({ files, folders, all }: { files: FileEntry[]; folder
   const n = files.length + folders.length;
 
   const move = () => {
-    const moved = moveItems(place, files, folders, to);
-    clearSelection();
+    moveTo(place, files, folders, to);
     closeDialog();
-    if (moved) toast(t('moved', { n: moved }), { kind: 'success' });
   };
 
   const row = (id: string | null, name: string, depth: number) => (

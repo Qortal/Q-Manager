@@ -22,6 +22,7 @@ import { t, type TextKey } from '../text';
 import { BottomSheet } from './common/BottomSheet';
 import { Chips } from './Chips';
 import { Choices, type ChoiceGroup } from './Choices';
+import { OVER, useDrop } from './dragging';
 import { pickFiles } from './pick';
 import { groupNote, PlaceList } from './Rail';
 import { SelectionBar } from './SelectionBar';
@@ -65,6 +66,18 @@ function PlaceSwitcher({ name }: { name: string }) {
   );
 }
 
+/** Leads back, and takes files that are dropped on it. */
+function Step({ id, name, first }: { id: string | null; name: string; first: boolean }) {
+  const { over, target } = useDrop(id);
+  return (
+    <ButtonBase {...target} onClick={() => enter(id)} sx={{ minHeight: 44, minWidth: 44, px: 0.75, ml: first ? -0.75 : 0, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' }, ...(over ? OVER : {}) }}>
+      <Typography component="span" noWrap sx={{ ...TITLE, fontWeight: 500, color: 'text.secondary' }}>
+        {name}
+      </Typography>
+    </ButtonBase>
+  );
+}
+
 /** My files › Trips › Norway. Every step but the last leads back. */
 function Path({ root, path }: { root: string; path: Folder[] }) {
   return (
@@ -80,11 +93,7 @@ function Path({ root, path }: { root: string; path: Folder[] }) {
                   {step.name}
                 </Typography>
               ) : (
-                <ButtonBase onClick={() => enter(step.id)} sx={{ minHeight: 44, minWidth: 44, px: 0.75, ml: i ? 0 : -0.75, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}>
-                  <Typography component="span" noWrap sx={{ ...TITLE, fontWeight: 500, color: 'text.secondary' }}>
-                    {step.name}
-                  </Typography>
-                </ButtonBase>
+                <Step id={step.id} name={step.name} first={!i} />
               )}
             </Box>
           );

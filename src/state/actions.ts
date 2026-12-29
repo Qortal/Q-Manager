@@ -1,12 +1,13 @@
-import type { FileEntry } from '../files/types';
+import type { FileEntry, Folder } from '../files/types';
 import { kindOf, withEnding } from '../files/kinds';
 import { copyText, hubCanFetch, linkTo, openPage, saveBlob, saveFromQdn } from '../qortal/hub';
 import { contentOf, theSource } from '../source/current';
 import { reasonOf } from '../source/source';
 import { t } from '../text';
-import { library, saveLists } from './library';
+import { library, moveItems, saveLists, type Place } from './library';
 import { whyOf } from './reasons';
 import { dismissToast, toast } from './toasts';
+import { clearSelection } from './view';
 
 /** Only the name that published a file can change or delete it. */
 export function isMine(file: FileEntry): boolean {
@@ -18,6 +19,13 @@ export const canDelete = (file: FileEntry): boolean => isMine(file) && !theSourc
 
 /** What another app published has its name there, and no place in folders here. */
 export const canArrange = (file: FileEntry): boolean => isMine(file) && typeof file.from !== 'object';
+
+/** Into another folder, or to the top level with null. */
+export function moveTo(place: Place, files: readonly FileEntry[], folders: readonly Folder[], to: string | null): void {
+  const n = moveItems(place, files, folders, to);
+  clearSelection();
+  if (n) toast(t('moved', { n }), { kind: 'success' });
+}
 
 /** A website or an app is many files, and opens as a whole. */
 export const canSave = (file: FileEntry): boolean => kindOf(file) !== 'page';

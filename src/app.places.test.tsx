@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { dialogGone, file, open } from './test/openApp';
 import { setWidth } from './test/setup';
@@ -72,6 +72,67 @@ describe('folders', () => {
     await dialogGone();
     await user.click(screen.getByRole('button', { name: 'Open the folder Papers' }));
     expect(screen.getByRole('button', { name: 'Open the folder Trips' })).toBeVisible();
+  });
+});
+
+describe('dragging with the mouse', () => {
+  const row = (name: string) => screen.getByRole('button', { name }).closest('li') as HTMLElement;
+  const step = (name: string) => within(screen.getByRole('navigation', { name: 'Folders' })).getByRole('button', { name });
+
+  /** Drags one thing over another and lets go. Says whether it was taken there. */
+  function drag(from: HTMLElement, onto: HTMLElement): boolean {
+    const dataTransfer = { types: ['application/x-q-manager'], files: [], setData: () => undefined, setDragImage: () => undefined };
+    fireEvent.dragStart(from, { dataTransfer });
+    fireEvent.dragEnter(onto, { dataTransfer });
+    const taken = !fireEvent.dragOver(onto, { dataTransfer });
+    fireEvent.drop(onto, { dataTransfer });
+    fireEvent.dragEnd(from, { dataTransfer });
+    return taken;
+  }
+
+  it('puts a file into a folder, and out of it onto the path at the top', async () => {
+    const user = await open();
+    expect(drag(row('Open Garden plan.pdf'), row('Open the folder Papers'))).toBe(true);
+    expect(screen.getByText('1 item moved')).toBeVisible();
+    expect(file('Garden plan.pdf')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open the folder Papers' }));
+    expect(drag(row('Open Garden plan.pdf'), step('My files'))).toBe(true);
+    expect(file('Garden plan.pdf')).toBeNull();
+    await user.click(step('My files'));
+    expect(file('Garden plan.pdf')).toBeVisible();
+  });
+
+  it('takes the chosen files along together', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('checkbox', { name: 'Select Garden plan.pdf' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Reading list.md' }));
+    drag(row('Open Reading list.md'), row('Open the folder Papers'));
+    expect(screen.getByText('2 items moved')).toBeVisible();
+    expect(file('Garden plan.pdf')).toBeNull();
+    expect(screen.queryByRole('toolbar')).toBeNull();
+  });
+
+  it('F48: a file dropped on another one stays where it is', async () => {
+    await open();
+    const folders = screen.getAllByRole('button', { name: /^Open the folder / }).length;
+    expect(drag(row('Open Garden plan.pdf'), row('Open Reading list.md'))).toBe(false);
+    expect(file('Garden plan.pdf')).toBeVisible();
+    expect(screen.getAllByRole('button', { name: /^Open the folder / })).toHaveLength(folders);
+    expect(screen.queryByText(/only on this device/)).toBeNull();
+  });
+
+  it('a folder goes into another one, never into itself', async () => {
+    await open();
+    expect(drag(row('Open the folder Trips'), row('Open the folder Trips'))).toBe(false);
+    expect(drag(row('Open the folder Trips'), row('Open the folder Papers'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Open the folder Trips' })).toBeNull();
+  });
+
+  it('files of others can’t be dragged, and a small picture isn’t taken for a new file', async () => {
+    await open('?groupId=812');
+    expect(row('Open Tide times.txt')).not.toHaveAttribute('draggable', 'true');
+    expect(row('Open Harbour at dusk.jpg')).toHaveAttribute('draggable', 'true');
+    for (const picture of document.querySelectorAll('li img')) expect(picture).toHaveAttribute('draggable', 'false');
   });
 });
 

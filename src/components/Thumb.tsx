@@ -84,7 +84,7 @@ export function Thumb({ file, icon = 22 }: { file: FileEntry; icon?: number }) {
   const tone = kindTone(isPdf(file) ? 'pdf' : kind);
   return (
     <Box ref={box} aria-hidden sx={{ position: 'relative', width: '100%', height: '100%', display: 'grid', placeItems: 'center', overflow: 'hidden', bgcolor: (theme) => alpha(tone(theme), 0.14) }}>
-      {picture ? <Box component="img" src={picture} onError={onError} alt="" loading="lazy" decoding="async" sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <KindIcon file={file} size={icon} />}
+      {picture ? <Box component="img" src={picture} onError={onError} alt="" loading="lazy" decoding="async" draggable={false} sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <KindIcon file={file} size={icon} />}
       {picture && kind === 'video' ? (
         <Box sx={{ position: 'absolute', width: icon + 6, height: icon + 6, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(10, 12, 18, 0.62)', color: '#fff' }}>
           <PlayArrowRoundedIcon sx={{ fontSize: icon }} />
