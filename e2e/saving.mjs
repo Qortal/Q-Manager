@@ -68,6 +68,32 @@ const jobs = {
     await other.waitForFunction(() => document.querySelector('[role=dialog] main img')?.naturalHeight === 640);
     await b.close();
   },
+  'the next start shows everything before the node has answered, small pictures too': async (name) => {
+    const a = await device(name, world());
+    let page = await a.visit();
+    await page.getByRole('button', { name: 'Add files' }).first().waitFor();
+    await pick(page, [photo, text('Packing.txt', 'Tent, stove, rope')]);
+    await publish(page, 2);
+    const small = () => [...document.querySelectorAll('main li img')].some((i) => i.naturalWidth > 0);
+    await page.waitForFunction(small);
+    // Two seconds after the last news it notes down what it knows.
+    await page.waitForTimeout(3000);
+    const kept = await page.evaluate(async () => {
+      const db = await new Promise((done) => (indexedDB.open('q-manager-2').onsuccess = (e) => done(e.target.result)));
+      const all = await new Promise((done) => (db.transaction('things').objectStore('things').getAll().onsuccess = (e) => done(e.target.result)));
+      db.close();
+      return all.map((x) => `${x.lock ?? ''}${x.data ? new TextDecoder('latin1').decode(x.data) : ''}`);
+    });
+    if (kept.filter(Boolean).length !== 2) a.fail(`it lies there wrongly: ${kept.map((x) => x.length)}`);
+    for (const word of ['Harbour', 'Packing', 'qmp_', 'webp', 'Mara']) if (kept.join().includes(word)) a.fail(`"${word}" can be read on the device`);
+    await page.close();
+
+    await a.context.route(/\/(arbitrary|names|groups|addresses|transactions)\//, () => undefined);
+    page = await a.visit();
+    await open(page, 'Packing.txt').waitFor();
+    await page.waitForFunction(small);
+    await a.close();
+  },
   'a public photo goes out without its place': async (name) => {
     const qdn = world();
     const a = await device(name, qdn);
