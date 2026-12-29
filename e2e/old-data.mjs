@@ -374,6 +374,8 @@ const looks = async (name, size, prefix) => {
   await page.waitForFunction(() => document.querySelector('[role=dialog] main img')?.naturalWidth === 1200);
   await page.getByRole('button', { name: 'Close' }).click();
   await drawn('Everyone at the pier.jpg');
+  // The circle of the last tap fades.
+  await page.waitForTimeout(700);
   await shot('4-group');
   if (a.calls.some((c) => !only[c.action])) a.fail(`asked Hub for ${a.calls.map((c) => c.action).join(', ')}`);
   await a.close();
