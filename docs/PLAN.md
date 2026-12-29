@@ -25,20 +25,26 @@ TypeScript, React, MUI. The windows only know one door to the files (`src/source
 - **`FILE`, not `FILE_PRIVATE`:** what goes into a private service, Hub takes only as one long text and not as a file it can send in pieces. Large private files would never get through.
 - **One list for all names**, because a folder can hold files of several. It lies under the primary name: of several names that is the only one Core lets nobody sell or rename. Files go out under the name chosen in Hub, or another one. In a group each name has its own list, and only its owner can rename, move or delete a folder there.
 - **Lists are joined, not replaced.** Every line says when it was changed. Before a list is saved, the newest one is read again and both are joined line by line, so two devices don't undo each other. A list that couldn't be read is never replaced (F16), and what only the list on QDN knows stays, unless somebody deleted it (F49). What a later version writes and this one doesn't know is kept.
+- **Two devices within the same minute:** before the node knows the first list, the second one replaces it. So the device remembers for an hour what it saved. When a newer list on QDN doesn't know it, it counts as a change again and waits to be saved.
 - **A lost list can be made again.** Public files carry their name anyway. A sealed file carries it, and its key where that is needed, in title and description, sealed for the same readers.
 - **Members' lists** are found with one search for all members. Files of somebody who left stay visible and say so.
 
 **Sealing** uses two formats Hub already has, no third one:
 - up to 50 MB (16 MB on a phone) the envelope with a key of its own, as `ENCRYPT_DATA_WITH_SHARING_KEY` and, for private groups, `ENCRYPT_QORTAL_GROUP_DATA` make it. Links to such files open in Hub 3.0.3, 3.1 and GO today;
-- above that `streamed-v1`: Hub seals while it sends, so a film never stands in memory as a whole. Links to these don't open inside a chat yet, and the window will say so. The list keeps a checksum, because this format doesn't notice changed data by itself.
+- above that `streamed-v1`: Hub seals while it sends, so a film never stands in memory as a whole. Links to these don't open inside a chat yet, and the app says so instead of copying one. The list keeps a checksum, because this format doesn't notice changed data by itself.
 
 The format of files in the new encrypted chats is good, but no Hub opens it from QDN, so links would open nowhere. The list says for each file how it is sealed, so it can be added later without touching old files.
 
-**Two known limits.** When two devices save within the same minute, before the node knows the first list, the second one replaces it, and the changes of the first are lost. Stage 4 closes that gap: from then on the last lists stay on the device too, and what QDN doesn't know counts as a change again. And somebody with a single name who sells or renames it leaves files and list behind with the old name, as with every app.
+**A known limit.** Somebody with a single name who sells or renames it leaves files and list behind with the old name, as with every app.
 
 ## 3. On the device
 
-IndexedDB `q-manager-2`: changes that are not on QDN yet, and the files that are on their way, both for each account. No keys lie there. The last lists and small pictures follow in stage 4, so that the app opens at once and then looks for news. A few words stand in localStorage (`q-manager-2-…`): which hints were put away, and which window was closed in the middle of publishing. The old app's stores are only read.
+IndexedDB `q-manager-2`, for each account:
+
+- **changes that are not on QDN yet**, and the files that are on their way;
+- **what the app knew last**, so that everything shows at once at the next start, before the node has answered: files, lists, names, and the last 1,000 small pictures. All of it is sealed with a key that only Hub can open for this account, as safe as the sealed files on QDN. It is noted two seconds after the last news, and never when something couldn't be read. The node is asked all the same, and its answer takes the place of what was remembered. When the node says nothing, the app shows what it remembers and says that it isn't fresh.
+
+A few words stand in localStorage (`q-manager-2-…`): which hints were put away, which window was closed in the middle of publishing, and Hub's language. The old app's stores are only read.
 
 **The device is no safe place.** An app's storage belongs to one node address. In GO and up to Hub 3.0.3 all apps share it, so every key begins with `q-manager-2`; from Hub 3.1.0 on each app has its own, which starts empty. So the app always shows what is only on the device, with a button to save it.
 
@@ -54,7 +60,7 @@ Coming from 0.2.7 is part of every stage; the tests are C1 to C18 in [OLD-FAULTS
 - **Nothing old is changed.** New names and folders for old files go into the new list, old links keep working.
 - **An older Q-Manager** goes on showing its own list. It doesn't show new files, folders or names. What was deleted in the new one stays in its list and doesn't open.
 
-## 5. Publishing, paying once, deleting
+## 5. Publishing, paying once, replacing, deleting, links
 
 - Before anything is sent, every file gets its id and key, and what is needed to find it again is written down on the device (F3). Then each has its own state: waiting, on its way, on QDN, failed, not sure.
 - "Not sure" and "failed" are looked up on the node, also among waiting transactions, before anything is sent again. "Go on" only sends what is missing, under the same id.
@@ -63,19 +69,25 @@ Coming from 0.2.7 is part of every stage; the tests are C1 to C18 in [OLD-FAULTS
 - One account can have 25 things waiting for a block. More go in portions of 25, with one approval each, and the app waits for the next block in between.
 - Photos (JPEG, PNG, WebP) lose place, time and camera unless that is switched off. The picture itself isn't touched. Where it can't be done, as for HEIC photos and films, the window names the files. One that says it is a photo and can't be understood isn't published.
 - Names, folders, moves and pins are kept on the device at once. They go to QDN with the next file, or together with one tap for 0.01 QORT.
-- **Deleting** puts one byte in the place of the file, the only way QDN has, under the name that published it (F8). The window says what goes, what stays, that it can't be undone and what it costs. A file leaves the list when QDN has taken the deletion, not before (F7).
+- **Deleting** puts one byte in the place of the file, the only way QDN has, under the name that published it (F8). The byte of a private file is sealed as well. The window says what goes, what stays, that it can't be undone and what it costs. Files of several names go together, and Hub asks once for each 25. A file leaves the list when QDN has taken the deletion, not before (F7); its line in the list goes with the next saving and costs nothing extra. QDN takes no single byte for websites and apps, so the app doesn't offer it there. In a group everybody deletes only their own files.
+- **Replacing** puts a newer version in the place of a file, under the same id, so its links, name and folder stay. The window says beforehand that the old content goes for good. It has to be the same kind of file, because links say what they open, and it is sealed with the key of the one before, so the links that are out open it. Before the first try the app asks the node which version is there. Only then it can tell later whether the newer one arrived, and nobody pays twice. Large files (above 50 MB, 16 MB on a phone) can't be replaced.
+- **Links** are the ones Hub 3.0.3, 3.1 and GO open today, `qortal://use-embed/…`. That of a private file carries its key: whoever has the link can open the file, and the app says so when it is copied. The key is taken from the file itself when an old list has a wrong one (F10). A file without a key of its own, as 0.2.7 made some, has no link until it gets a newer version (F27). A link to a file of a private group opens for its members while the group's chat is on the screen (F28).
 - Every failure gives one reason in plain words and a button to go on.
 
 ## 6. Fitting Hub
 
-Hub's colours, changing with Hub at once. Three layouts by width: places at the side from 900 px, a compact one from 600 px, the phone's below that, down to 320 px. Opened with `?groupId=`, the app starts in that group. All texts are in one place from the start, for Hub's 12 languages. It works in Hub 3.0.3, 3.1 and GO: what only newer ones can do is asked for first and left out if missing.
+Hub's colours, changing with Hub at once. Three layouts by width: places at the side from 900 px, a compact one from 600 px, the phone's below that, down to 320 px. Opened with `?groupId=`, the app starts in that group. It works in Hub 3.0.3, 3.1 and GO: what only newer ones can do is asked for first and left out if missing.
+
+**Languages.** The 12 that Hub speaks: Arabic, Chinese, English, Estonian, Finnish, French, German, Italian, Japanese, Portuguese, Russian, Spanish. The app starts in Hub's language and changes with it at once, also while a window is open. Only the texts of the language that shows are loaded. Numbers, days and names in a row are written the way the language does it, and every text has the forms it needs for one, two or many. For Arabic the whole page turns round; names, pictures and texts keep their own direction. A test looks that no language lacks a text or a form, and the picture check that no word is cut off.
+
+**Long lists.** Only what is near the window is drawn. With 10,000 files the first ones show after about a second, at the second start after less than half of one, and a tick or a letter in the search takes one or two tenths.
 
 ## 7. Stages
 
 1. The faults, this plan, a first version with made-up files. *(done)*
 2. Reading everything: own, private, groups, old folders; opening every kind. *(done)*
 3. Adding, folders, names, moving, saving the list. *(done)*
-4. Deleting, links, 12 languages, 10,000 files without waiting.
+4. Deleting, links, a newer version under the same link, 12 languages, 10,000 files without waiting, a fast start. *(done)*
 5. Only debugging, in Hub and GO, with old data; a review by somebody who didn't write it; the release.
 
 ## 8. Taken from Q-Drive
@@ -86,5 +98,7 @@ From its published version 1.1.0 (`main`, d503e35), adapted: Hub's colours and f
 
 1. **What belongs in My files?** Proposal: files of every kind. Videos and websites published with other apps get a view of their own, "From other apps". The many small notes apps write (comments, likes, settings) stay out.
 2. **When is the list saved to QDN?** Proposal: together with the next file, or with one tap. Not after each change, because each time costs 0.01 QORT.
-3. **Who can tidy up in a group?** Proposal: everybody deletes only their own files. Admins can hide a file of others in the group's list, in a later stage.
-4. **A newer version of a file under the same link?** 0.2.7 had "Edit publish" for it, with the faults F10 to F12. Proposal: yes, as "Replace with a newer one" in a file's menu, in stage 4. It says beforehand that the old content is gone.
+3. **Who can tidy up in a group?** Proposal: everybody deletes only their own files. Admins could hide a file of others in the group's list later.
+4. **A newer version of a file under the same link?** 0.2.7 had "Edit publish" for it, with the faults F10 to F12. Proposal: yes, as "Replace with a newer version" in a file's menu. It says beforehand that the old content is gone.
+
+Until they are answered, the proposals are what the app does.
