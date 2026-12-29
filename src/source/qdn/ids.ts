@@ -13,6 +13,8 @@ export type IdSays =
   | { is: 'other' };
 
 const RANDOM = /^[A-Za-z0-9]{10}$/;
+/** Hub's chat gives its pictures nearly the ids of group files, with twelve letters at the end (F39). `general` is the chat of no group. */
+const CHAT_PICTURE = /^(grp-)?q-manager_[01]_group_[^_]+_[A-Za-z0-9]{12}$/;
 /** Ids made from names are in lower case, so ten letters with a capital among them are the random part. */
 const RANDOM_END = /(^|-)(?=[a-z0-9]*[A-Z])[A-Za-z0-9]{10}$/;
 
@@ -26,18 +28,14 @@ function titleIn(rest: string): string {
 /** Reads the ids of every earlier Q-Manager. Core finds more than was asked for, so every hit goes through here. */
 export function readId(service: string, id: string): IdSays {
   const privateService = service.endsWith('_PRIVATE');
-  if (OLD_BACKUPS.includes(id)) return { is: 'nothing' };
+  if (OLD_BACKUPS.includes(id) || CHAT_PICTURE.test(id)) return { is: 'nothing' };
 
   const own = /^(pub|pvt|p)-q-manager-(.*)$/.exec(id);
   if (own) return own[1] === 'pub' ? { is: 'mine', sealed: privateService, title: titleIn(own[2]) } : { is: 'mine', sealed: true, title: titleIn(own[2]) };
   if (id.startsWith('q-manager-858-')) return { is: 'mine', sealed: privateService, title: '' };
 
   const group = /^grp-q-manager_([01])_group_(\d+)_(.*)$/.exec(id);
-  if (group) {
-    if (RANDOM.test(group[3])) return { is: 'group', group: Number(group[2]), sealed: group[1] === '0', title: '' };
-    // Hub's chat gives its pictures the same ids with twelve letters at the end (F39).
-    return { is: group[3].length === 12 ? 'nothing' : 'other' };
-  }
+  if (group) return RANDOM.test(group[3]) ? { is: 'group', group: Number(group[2]), sealed: group[1] === '0', title: '' } : { is: 'other' };
   const older = /^(grp|gpub)-(\d+)-q-manager-?(.*)$/.exec(id);
   if (older) return { is: 'group', group: Number(older[2]), sealed: older[1] === 'grp', title: titleIn(older[3]) };
   if (id.startsWith('grp-q-manager-858-')) return { is: 'group', sealed: true, title: '' };

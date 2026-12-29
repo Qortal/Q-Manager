@@ -27,6 +27,8 @@ describe('F20 F39: what an old id says', () => {
   it('pictures from Hub’s chat, lists and other apps are no files of Q-Manager', () => {
     expect(readId('IMAGE', 'grp-q-manager_0_group_812_UG8eMGpnOi64')).toEqual({ is: 'nothing' });
     expect(readId('DOCUMENT', 'grp-q-manager_1_group_812_UG8eMGpnOi64')).toEqual({ is: 'nothing' });
+    expect(readId('IMAGE', 'grp-q-manager_1_group_general-new_UG8eMGpnOi64')).toEqual({ is: 'nothing' });
+    expect(readId('IMAGE', 'q-manager_1_group_812_UG8eMGpnOi64')).toEqual({ is: 'nothing' });
     expect(readId('IMAGE', 'grp-q-manager_0_group_1076_123456789')).toEqual({ is: 'other' });
     expect(readId('DOCUMENT_PRIVATE', 'q-manager-filesystem-v1')).toEqual({ is: 'nothing' });
     expect(readId('DOCUMENT_PRIVATE', 'qmgr-db-backup')).toEqual({ is: 'nothing' });
