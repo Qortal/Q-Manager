@@ -8,7 +8,7 @@ import { add, dialogGone, file, open } from './test/openApp';
 describe('adding', () => {
   it('F1 F9 F24: names what happens and what it costs, then the files are in the list', async () => {
     const user = await open();
-    const dialog = await add(user, [new File(['a'], 'Garden plan.pdf', { type: 'application/pdf' }), new File(['b'], 'Tent.txt', { type: 'text/plain' })]);
+    const dialog = await add(user, [new File(['some text'], 'Garden plan.pdf', { type: 'application/pdf' }), new File(['more text'], 'Tent.txt', { type: 'text/plain' })]);
     expect(within(dialog).getByText('There is already a “Garden plan.pdf” here. Both stay, this one is called “Garden plan (2).pdf”.')).toBeVisible();
     expect(within(dialog).getByText('Costs 0.03 QORT')).toBeVisible();
     // Private unless one says otherwise.
@@ -35,7 +35,7 @@ describe('adding', () => {
 
   it('in a private group says that only its members can open them, and leaves no choice', async () => {
     const user = await open('?groupId=812');
-    const dialog = await add(user, [new File(['a'], 'Tent.txt')]);
+    const dialog = await add(user, [new File(['some text'], 'Tent.txt')]);
     expect(within(dialog).getByText('Members of Harbour walk')).toBeVisible();
     expect(within(dialog).queryByRole('radio')).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Publish 1 file' }));
@@ -45,14 +45,14 @@ describe('adding', () => {
 
   it('F9: says that photos keep their place and time when one wants that', async () => {
     const user = await open();
-    const dialog = await add(user, [new File(['a'], 'Beach.jpg', { type: 'image/jpeg' })]);
+    const dialog = await add(user, [new File(['some text'], 'Beach.jpg', { type: 'image/jpeg' })]);
     await user.click(within(dialog).getByRole('switch', { name: /Take place, time and camera out of 1 photo/ }));
     expect(within(dialog).getByText(/The photos keep where and when they were taken/)).toBeVisible();
   });
 
   it('can’t be done with too little QORT, and says so', async () => {
-    const user = await open('', { account: async () => ({ names: ['Mara Lind'], groups: [], balance: 0.01 }) });
-    const dialog = await add(user, [new File(['a'], 'Tent.txt')]);
+    const user = await open('', { account: async () => ({ address: 'QMara', names: ['Mara Lind'], groups: [], balance: 0.01 }) });
+    const dialog = await add(user, [new File(['some text'], 'Tent.txt')]);
     expect(within(dialog).getByText(/You have 0.01 QORT, that is not enough/)).toBeVisible();
     expect(within(dialog).getByRole('button', { name: 'Publish 1 file' })).toBeDisabled();
   });
@@ -61,7 +61,7 @@ describe('adding', () => {
     const user = await open();
     const { account } = library.get();
     act(() => library.set({ account: null }));
-    const dialog = await add(user, [new File(['a'], 'Tent.txt')]);
+    const dialog = await add(user, [new File(['some text'], 'Tent.txt')]);
     expect(within(dialog).getByRole('button', { name: 'Publish 1 file' })).toBeDisabled();
     act(() => library.set({ account }));
     expect(within(dialog).getByRole('button', { name: 'Publish 1 file' })).toBeEnabled();
@@ -71,10 +71,10 @@ describe('adding', () => {
     let answers = false;
     const account = async () => {
       if (!answers) throw new Problem('node');
-      return { names: ['Mara Lind'], groups: [], balance: 5 };
+      return { address: 'QMara', names: ['Mara Lind'], groups: [], balance: 5 };
     };
     const user = await open('', { account });
-    const dialog = await add(user, [new File(['a'], 'Tent.txt')]);
+    const dialog = await add(user, [new File(['some text'], 'Tent.txt')]);
     expect(within(dialog).getByText(/Your names could not be read, so nothing can be published right now/)).toBeVisible();
     answers = true;
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
@@ -82,15 +82,15 @@ describe('adding', () => {
   });
 
   it('says that it takes a name to publish', async () => {
-    const user = await open('', { account: async () => ({ names: [], groups: [], balance: 5 }) });
-    const dialog = await add(user, [new File(['a'], 'Tent.txt')]);
+    const user = await open('', { account: async () => ({ address: 'QMara', names: [], groups: [], balance: 5 }) });
+    const dialog = await add(user, [new File(['some text'], 'Tent.txt')]);
     expect(within(dialog).getByText(/You need a name to publish/)).toBeVisible();
     expect(within(dialog).getByRole('button', { name: 'Publish 1 file' })).toBeDisabled();
   });
 
   it('takes files that are dropped on the window', async () => {
     await open();
-    const drop = { dataTransfer: { types: ['Files'], files: [new File(['a'], 'Dropped.txt')] } };
+    const drop = { dataTransfer: { types: ['Files'], files: [new File(['some text'], 'Dropped.txt')] } };
     fireEvent.dragEnter(window, drop);
     expect(screen.getByText('Drop them to add them here')).toBeVisible();
     fireEvent.drop(window, drop);

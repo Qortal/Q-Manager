@@ -1,32 +1,11 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import App from './App';
-import { setSource } from './source/current';
-import { qdnSource } from './source/qdn';
-import { load, loadAccount } from './state/library';
-import { startPlace, view } from './state/view';
-import { dialogGone, file, type User } from './test/openApp';
-import { standIn, type StandIn } from './test/qdn';
+import { dialogGone, file, openOnQdn as open } from './test/openApp';
 import { setWidth } from './test/setup';
 import { folder, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, seal, type Thing, type World } from './test/world';
 
 const thing = (service: string, id: string, data: Thing['data'], more: Partial<Thing> = {}): Thing => ({ service, owner: 'Mara Lind', id, data, ...more });
 const LONG = 'a text that is longer than anything that was deleted';
-
-/** The app on a stand-in QDN, as Hub opens it. */
-async function open(world: Partial<World>, search = ''): Promise<StandIn & { user: User }> {
-  const qdn = standIn(world);
-  setSource(qdnSource());
-  const place = startPlace(search);
-  view.set({ place });
-  const user = userEvent.setup({ pointerEventsCheck: 0 });
-  render(<App />);
-  await act(async () => {
-    await Promise.all([loadAccount(), load(place)]);
-  });
-  return { ...qdn, user };
-}
 
 const PLAN = thing('DOCUMENT_PRIVATE', 'pvt-q-manager-iFEaPTBMo4', seal.withKey('# The plan', keyNo(3)));
 const things = [
@@ -54,16 +33,18 @@ describe('the app on QDN', () => {
     await dialogGone();
   });
 
-  it('only offers what this version can do: no adding, moving, deleting', async () => {
+  it('only offers what this version can do: everything but deleting files', async () => {
     known();
     const { user, hub } = await open(world);
-    expect(screen.queryByRole('button', { name: 'Add files' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'New folder' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'More about Trips' })).toBeNull();
-    expect(screen.getByText('Only for looking so far')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Add files' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'New folder' })).toBeVisible();
+    expect(screen.getByText(/Deleting files and links to private files come with the next version/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'More about Trips' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Rename', 'Move to…', 'Delete folder']);
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Open the folder Trips' }));
     await user.click(screen.getByRole('button', { name: 'More about fjord.txt' }));
-    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Details', 'Copy link', 'Save']);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Details', 'Copy link', 'Save', 'Rename', 'Move to…']);
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('checkbox', { name: 'Select fjord.txt' }));
     expect(within(screen.getByRole('toolbar')).queryByRole('button', { name: 'Delete' })).toBeNull();
@@ -192,12 +173,14 @@ describe('the app on QDN', () => {
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 
-  it('on a phone: two places and no round button while nothing can be added', async () => {
+  it('on a phone: two places, and between them the round button for files and folders', async () => {
     setWidth(360);
     known();
-    await open(world);
-    expect(within(screen.getAllByRole('navigation', { name: 'Places' }).at(-1) as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['My files', 'Groups']);
-    expect(screen.getByText(/You can open and save your files here/)).toBeVisible();
+    const { user } = await open(world);
+    const bar = within(screen.getAllByRole('navigation', { name: 'Places' }).at(-1) as HTMLElement);
+    expect(bar.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['My files', 'Add files', 'Groups']);
+    await user.click(bar.getByRole('button', { name: 'Add files' }));
+    expect(within(await screen.findByRole('dialog', { name: 'Actions' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Add files', 'New folder']);
   });
 
   it('small pictures are made one after another, and only for public pictures', async () => {

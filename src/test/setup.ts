@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { memoryDevice, setDevice } from '../device/device';
 import { forgetMode } from '../hub-theme/mode';
 import { setSource } from '../source/current';
 import { library } from '../state/library';
@@ -61,6 +62,7 @@ beforeEach(() => {
   sessionStorage.clear();
   forgetMode();
   setSource(null);
+  setDevice(memoryDevice());
   [library, view, queue].forEach((store) => store.reset());
   clearToasts();
 });

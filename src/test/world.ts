@@ -1,7 +1,10 @@
 /**
  * A QDN and a Hub for tests, in vitest and in a real browser. They answer like Core and Hub 3.0.3 do.
- * What is sealed lies in an envelope with the right beginning, so nothing is really encrypted.
+ * What is sealed looks and is encrypted as Hub does it. Only the keys inside lie open: Hub alone could
+ * seal them for an account.
  */
+import { ctr } from '@noble/ciphers/aes.js';
+import { secretbox } from '@noble/ciphers/salsa.js';
 
 /** Something that is published. */
 export interface Thing {
@@ -12,10 +15,24 @@ export interface Thing {
   at?: number;
   /** what Core keeps next to a file */
   title?: string;
+  description?: string;
   files?: string[];
   type?: string;
   /** READY when it says nothing; a function is asked every time */
   status?: string | (() => { status: string; localChunkCount?: number; totalChunkCount?: number });
+}
+
+/** One thing in a call to publish several, as an app hands it over. In a browser check a file comes as base64. */
+export interface Resource {
+  service: string;
+  name: string;
+  identifier: string;
+  filename?: string;
+  title?: string;
+  description?: string;
+  data64?: string;
+  file?: Blob | { name: string; type: string; data64: string };
+  encryption?: { encryptionType: string; key: string; iv: string };
 }
 
 export interface World {
@@ -30,6 +47,12 @@ export interface World {
   declines: boolean;
   /** gives a status when a question fails, 0 when there is no connection at all */
   fails: (url: string) => number | null;
+  /** what becomes of something that is published: it is there, it isn't, or Hub says it isn't and it is all the same */
+  fate: (resource: Resource) => 'there' | 'refused' | 'thereAllTheSame';
+  /** how a call to publish ends, when it isn't answered like others: the person says no, or nobody answers in time */
+  ends?: 'declined' | 'late';
+  /** how many publishes of this account wait for a block */
+  waiting: number;
 }
 
 export const ME = 'QTestAddress111111111111111111111';
@@ -39,22 +62,59 @@ export const GARDEN = { groupId: 640, groupName: 'Garden club', isOpen: true, me
 
 const bytesOf = (x: string | Uint8Array): Uint8Array => (typeof x === 'string' ? new TextEncoder().encode(x) : x);
 export const to64 = (x: string | Uint8Array): string => btoa(Array.from(bytesOf(x), (b) => String.fromCharCode(b)).join(''));
-const from64 = (x: string): string => new TextDecoder().decode(Uint8Array.from(atob(x), (c) => c.charCodeAt(0)));
+export const from64 = (x: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+export const textOf = (x: Uint8Array): string => new TextDecoder().decode(x);
+const joined = (...parts: Uint8Array[]): Uint8Array => Uint8Array.from(parts.flatMap((p) => [...p]));
+const random = (length: number): Uint8Array => crypto.getRandomValues(new Uint8Array(length));
 
 /** A file's own key, 32 bytes. */
 export const keyNo = (n: number): string => to64(new Uint8Array(32).fill(n));
 
+const FOR_ME = 'qortalGroupEncryptedData';
+const LONG_AGO = 'qortalEncryptedData';
+/** Which of the group's keys, and the kind of what is in it. */
+const FOR_GROUP = '0000000001002';
+const groupKey = (group: number): Uint8Array => new Uint8Array(32).map((_, i) => (group >> (8 * (i % 4))) & 255);
+/** For whom a file is sealed, with its key: 48 bytes. */
+const slotOf = (to: string): Uint8Array => bytesOf(to.slice(0, 16).padEnd(16));
+
+const envelope = (content: Uint8Array, key: Uint8Array, to: string): Uint8Array => {
+  const nonce = random(24);
+  return joined(bytesOf(FOR_ME), nonce, new Uint8Array(24).fill(7), new Uint8Array(32).fill(8), secretbox(key, nonce).seal(content), slotOf(to), key, Uint8Array.of(1, 0, 0, 0));
+};
+
 /** What Hub makes of a file before it goes to QDN. */
 export const seal = {
-  /** ENCRYPT_DATA_WITH_SHARING_KEY, as 0.2.7 did it: the file and its key together */
-  withKey: (data: string | Uint8Array, key: string, to = ME): Uint8Array => bytesOf(`qortalGroupEncryptedData${JSON.stringify({ to, key, plain: to64(JSON.stringify({ data: to64(data), key })) })}`),
+  /** ENCRYPT_DATA_WITH_SHARING_KEY: the file and its key together */
+  withKey: (data: string | Uint8Array, key: string, to = ME): Uint8Array => envelope(bytesOf(JSON.stringify({ data: to64(data), key })), from64(key), to),
   /** ENCRYPT_DATA: the file itself */
-  forMe: (data: string | Uint8Array, to = ME): Uint8Array => bytesOf(`qortalGroupEncryptedData${JSON.stringify({ to, plain: to64(data) })}`),
+  forMe: (data: string | Uint8Array, to = ME): Uint8Array => envelope(bytesOf(data), random(32), to),
   /** the oldest form, which needs the public key of whoever sealed it */
-  longAgo: (data: string | Uint8Array, by = MY_KEY, to = ME): Uint8Array => bytesOf(`qortalEncryptedData${JSON.stringify({ to, by, plain: to64(data) })}`),
+  longAgo: (data: string | Uint8Array, by = MY_KEY, to = ME): Uint8Array => bytesOf(LONG_AGO + JSON.stringify({ to, by, plain: to64(data) })),
   /** ENCRYPT_QORTAL_GROUP_DATA */
-  forGroup: (data: string | Uint8Array, group: number): Uint8Array => bytesOf(`0000000001${JSON.stringify({ group, plain: to64(data) })}`),
+  forGroup: (data: string | Uint8Array, group: number): Uint8Array => {
+    const nonce = random(24);
+    return joined(bytesOf(FOR_GROUP), nonce, secretbox(groupKey(group), nonce).seal(bytesOf(data)));
+  },
+  /** what Hub does with a file while it sends it, and back again */
+  stream: (data: Uint8Array, key: string, iv: string): Uint8Array => ctr(from64(key), from64(iv)).encrypt(data),
 };
+
+/** Opens what is sealed for `to`, or with this key. */
+export function unseal(sealed: Uint8Array, { to = ME, key }: { to?: string; key?: string } = {}): Uint8Array {
+  if (!textOf(sealed.subarray(0, 24)).startsWith(FOR_ME)) return no();
+  const readers = new DataView(sealed.buffer, sealed.byteOffset, sealed.byteLength).getUint32(sealed.length - 4, true);
+  if (readers * 48 > sealed.length) return no();
+  const content = sealed.subarray(104, sealed.length - 4 - 48 * readers);
+  for (let i = 0; i < readers; i += 1) {
+    const slot = sealed.subarray(sealed.length - 4 - 48 * (i + 1)).subarray(0, 48);
+    const its = slot.slice(16);
+    if (key ? to64(its) === key : textOf(slot.subarray(0, 16)) === textOf(slotOf(to))) return secretbox(its, sealed.slice(24, 48)).open(content);
+  }
+  return no();
+}
+
+export const unsealForGroup = (sealed: Uint8Array, group: number): Uint8Array => (textOf(sealed.subarray(0, 13)) === FOR_GROUP ? secretbox(groupKey(group), sealed.slice(13, 37)).open(sealed.subarray(37)) : no());
 
 /** Core encrypts in blocks and tells the size of that: 32 for one byte. */
 const listedSize = (data: Uint8Array): number => 32 + Math.floor(data.length / 16) * 16;
@@ -63,7 +123,7 @@ const like = (text: string, part: string): boolean => new RegExp(part.replace(/[
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const missing = (): Response => json({ error: 404, message: 'not found' }, 404);
 
-export const makeWorld = (change: Partial<World> = {}): World => ({ things: [], names: ['Mara Lind'], owners: {}, groups: [], members: {}, balance: 3.25, declines: false, fails: () => null, ...change });
+export const makeWorld = (change: Partial<World> = {}): World => ({ things: [], names: ['Mara Lind'], owners: {}, groups: [], members: {}, balance: 3.25, declines: false, fails: () => null, fate: () => 'there', waiting: 0, ...change });
 
 function search(world: World, query: URLSearchParams): Response {
   const names = query.getAll('name');
@@ -78,7 +138,7 @@ function search(world: World, query: URLSearchParams): Response {
         ...(x.id ? { identifier: x.id } : {}),
         size: listedSize(bytesOf(x.data)),
         created: x.at ?? Date.UTC(2026, 8, 2),
-        ...(query.get('includemetadata') === 'true' && x.title ? { metadata: { title: x.title } } : {}),
+        ...(query.get('includemetadata') === 'true' && x.title ? { metadata: { title: x.title, description: x.description } } : {}),
       })),
   );
 }
@@ -111,8 +171,9 @@ export function answerNode(world: World, url: string): Response {
   }
   if (start === 'arbitrary/metadata') {
     const found = thing(2);
-    return found?.title || found?.files ? json({ title: found.title, files: found.files, mimeType: found.type }) : missing();
+    return found?.title || found?.files ? json({ title: found.title, description: found.description, files: found.files, mimeType: found.type }) : missing();
   }
+  if (start === 'transactions/unconfirmed') return json([{ type: 'CHAT' }, ...Array.from({ length: world.waiting }, () => ({ type: 'ARBITRARY' }))]);
   if (path[0] === 'arbitrary') {
     const found = thing(1);
     if (!found || (typeof found.status === 'string' && found.status !== 'READY')) return missing();
@@ -122,33 +183,82 @@ export function answerNode(world: World, url: string): Response {
   throw new Error(`The stand-in node knows no ${url}`);
 }
 
-const open = (sealed64: unknown, begins: string): Record<string, string> => {
-  const text = from64(String(sealed64));
-  if (!text.startsWith(begins)) throw new Error('Unable to decrypt');
-  return JSON.parse(text.slice(begins.length)) as Record<string, string>;
-};
 const no = (): never => {
   throw new Error('Unable to decrypt');
 };
 
-/** What Hub answers. It throws a text or an Error, as Hub does. */
-export async function answerHub(world: World, request: Record<string, unknown>): Promise<unknown> {
-  switch (request.action) {
-    case 'DECRYPT_DATA': {
-      const long = from64(String(request.encryptedData)).startsWith('qortalEncryptedData');
-      const { to, by, plain } = open(request.encryptedData, long ? 'qortalEncryptedData' : 'qortalGroupEncryptedData');
-      return to !== ME || (long && by !== request.publicKey) ? no() : plain;
-    }
-    case 'DECRYPT_DATA_WITH_SHARING_KEY': {
-      const { key, plain } = open(request.encryptedData, 'qortalGroupEncryptedData');
-      return key && key === request.key ? (JSON.parse(from64(plain)) as { data: string }).data : no();
-    }
-    case 'DECRYPT_QORTAL_GROUP_DATA': {
-      const { group, plain } = open(request.data64, '0000000001');
-      return Number(group) === request.groupId && world.groups.some((g) => g.groupId === Number(group)) ? plain : no();
+const SEALED_ONLY = /_PRIVATE$/;
+const bytesLong = (text = ''): number => bytesOf(text).length;
+
+/** What Hub and Core look at before anybody is asked. */
+function refuse(world: World, r: Resource): string | null {
+  if (!world.names.includes(r.name)) return `The name ${r.name}, does not belong to the publisher.`;
+  if (!r.identifier || bytesLong(r.identifier) > 64) return `Invalid identifier ${r.identifier}`;
+  if (!r.file === !r.data64) return 'No data or file provided';
+  if (SEALED_ONLY.test(r.service) && (r.file || !new RegExp(`^(${FOR_ME}|${LONG_AGO}|\\d{10})`).test(textOf(from64(r.data64 ?? '').subarray(0, 24))))) return 'Only encrypted data can go into private services';
+  if (r.encryption && !(r.file && r.encryption.encryptionType === 'streamed-v1')) return 'Encryption while it is sent needs a file';
+  // Core cuts these without a word, so an app has to do it before.
+  if (bytesLong(r.title) > 80 || bytesLong(r.description) > 240) return `Title or description of ${r.identifier} is too long`;
+  return null;
+}
+
+async function put(world: World, r: Resource): Promise<void> {
+  const { file } = r;
+  const data = !file ? from64(r.data64 ?? '') : 'data64' in file ? from64(file.data64) : new Uint8Array(await file.arrayBuffer());
+  const before = world.things.find((x) => x.service === r.service && x.owner === r.name && x.id === r.identifier);
+  const name = r.filename ?? (file && 'name' in file ? String(file.name) : '');
+  const thing: Thing = { service: r.service, owner: r.name, id: r.identifier, data: r.encryption ? seal.stream(data, r.encryption.key, r.encryption.iv) : data, at: Date.now(), title: r.title, description: r.description, files: name ? [name] : undefined, type: file?.type || undefined };
+  world.things = [...world.things.filter((x) => x !== before), thing];
+  if (world.balance !== null) world.balance = Math.round((world.balance - 0.01) * 100) / 100;
+}
+
+/** Hub publishes one after the other, and tells how far it is. */
+async function publishAll(world: World, all: Resource[], tell: (message: unknown) => void): Promise<unknown> {
+  for (const r of all) {
+    const why = refuse(world, r);
+    if (why) throw new Error(why);
+  }
+  if (world.ends === 'declined') throw 'User declined request';
+  const failed: unknown[] = [];
+  const done: unknown[] = [];
+  for (const r of all) {
+    const place = { service: r.service, name: encodeURIComponent(r.name), identifier: encodeURIComponent(r.identifier) };
+    const says = (more: Record<string, unknown>) => tell({ action: 'PUBLISH_STATUS', publishLocation: place, chunks: 1, totalChunks: 2, filename: r.filename, requestedHandler: 'UI', ...more });
+    says({});
+    const fate = world.fate(r);
+    if (fate !== 'refused') await put(world, r);
+    if (fate !== 'there') failed.push({ reason: 'The node refused the publish', identifier: r.identifier, service: r.service, name: r.name });
+    else {
+      done.push({ type: 'ARBITRARY', signature: `signature of ${r.identifier}`, identifier: r.identifier });
+      if (world.ends !== 'late') says({ chunks: 2, processed: true });
     }
   }
+  if (world.ends === 'late') throw new Error('The request timed out');
+  if (failed.length) throw { message: 'Some of your publishes have failed.', error: { unsuccessfulPublishes: failed } };
+  return done;
+}
+
+/** What Hub answers. It throws a text, an object or an Error, as Hub does. `tell` gets what it says meanwhile. */
+export async function answerHub(world: World, request: Record<string, unknown>, tell: (message: unknown) => void = () => undefined): Promise<unknown> {
+  const given = () => from64(String(request.data64 ?? request.encryptedData));
+  const inGroup = () => world.groups.some((g) => g.groupId === request.groupId) || no();
   switch (request.action) {
+    case 'DECRYPT_DATA': {
+      const long = textOf(given().subarray(0, 24)).startsWith(LONG_AGO);
+      if (!long) return to64(unseal(given()));
+      const { to, by, plain } = JSON.parse(textOf(given()).slice(LONG_AGO.length)) as Record<string, string>;
+      return to !== ME || by !== request.publicKey ? no() : plain;
+    }
+    case 'DECRYPT_DATA_WITH_SHARING_KEY':
+      return (JSON.parse(textOf(unseal(given(), { key: String(request.key) }))) as { data: string }).data;
+    case 'DECRYPT_QORTAL_GROUP_DATA':
+      return inGroup() && to64(unsealForGroup(given(), Number(request.groupId)));
+    case 'ENCRYPT_DATA_WITH_SHARING_KEY':
+      return to64(seal.withKey(given(), to64(random(32))));
+    case 'ENCRYPT_QORTAL_GROUP_DATA':
+      return inGroup() && to64(seal.forGroup(given(), Number(request.groupId)));
+    case 'PUBLISH_MULTIPLE_QDN_RESOURCES':
+      return publishAll(world, request.resources as Resource[], tell);
     case 'GET_USER_ACCOUNT':
       // Hub answers with a text, not with an Error.
       if (world.declines) throw 'User declined request';
