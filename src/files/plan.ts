@@ -2,6 +2,7 @@ import type { ToPublish } from '../source/source';
 import { newFileId } from './ids';
 import { kindOf, typeOf } from './kinds';
 import { cleanName, freeName } from './names';
+import { tracesOf } from './photos';
 import type { Access, FileEntry, Kind } from './types';
 
 const MB = 1024 * 1024;
@@ -27,7 +28,8 @@ export function planFiles(files: readonly File[], taken: readonly string[]): Pla
   const used = [...taken];
   return files.map((file) => {
     const own = cleanName(file.name) || 'file';
-    if (file.size === 0) return { file, name: own, problem: 'empty' as const };
+    // A single byte would go, and be gone at once: that is how QDN deletes.
+    if (file.size <= 1) return { file, name: own, problem: 'empty' as const };
     if (file.size > MAX_BYTES) return { file, name: own, problem: 'tooBig' as const };
     const name = freeName(own, used);
     used.push(name);
@@ -39,10 +41,12 @@ export const ready = (planned: readonly Planned[]): Planned[] => planned.filter(
 
 const PUBLIC_SERVICE: Record<Kind, string> = { picture: 'IMAGE', video: 'VIDEO', sound: 'AUDIO', document: 'DOCUMENT', page: 'FILE', other: 'FILE' };
 
-/** The kind of a sealed file stays unsaid: only its owner, or the group, knows it. */
+/**
+ * The kind of a sealed file stays unsaid. It doesn't go to FILE_PRIVATE either: Hub takes only text
+ * there, no files, which needs several times the memory and lets a few photos fill one approval.
+ */
 export function serviceFor(kind: Kind, access: Access, size: number): string {
-  if (access === 'private') return 'FILE_PRIVATE';
-  if (access === 'group') return 'FILE';
+  if (access !== 'public') return 'FILE';
   return kind === 'picture' && size > IMAGE_MAX_BYTES ? 'FILE' : PUBLIC_SERVICE[kind];
 }
 
@@ -51,14 +55,17 @@ export interface AddTo {
   access: Access;
   owner: string;
   group?: number;
+  /** take place, time and camera out of photos */
+  clean?: boolean;
 }
 
 /** Gives every file its id. From here on it keeps it, whatever happens on the way. */
 export function toPublish(planned: readonly Planned[], to: AddTo, now: number = Date.now()): ToPublish[] {
   return ready(planned).map(({ file, name }) => {
     const type = typeOf(name, file.type);
-    const entry: FileEntry = { service: serviceFor(kindOf({ name, type, service: '' }), to.access, file.size), owner: to.owner, id: newFileId(), name, type, size: file.size, at: now, access: to.access, folder: to.folder };
+    const entry: FileEntry = { service: serviceFor(kindOf({ name, type, service: '' }), to.access, file.size), owner: to.owner, id: newFileId(to.access, to.group !== undefined), name, type, size: file.size, at: now, access: to.access, folder: to.folder };
     if (to.group !== undefined) entry.group = to.group;
-    return { entry, file };
+    if (to.access !== 'public') entry.seal = to.access === 'private' ? { for: 'me' } : { for: 'group', group: to.group };
+    return { entry, file, clean: !!to.clean && tracesOf(name, file.type) === 'cleaned' };
   });
 }

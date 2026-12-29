@@ -17,6 +17,10 @@ describe('files about to be published', () => {
     expect(ready(plan).map((p) => p.name)).toEqual(['full.txt']);
   });
 
+  it('one of a single byte is left out, too: on QDN it would count as deleted', () => {
+    expect(planFiles([file('a.txt', 'a'), file('ab.txt', 'ab')], []).map((p) => p.problem)).toEqual(['empty', undefined]);
+  });
+
   it('F9: a file larger than Core takes is said before, not after', () => {
     expect(planFiles([big('film.mp4', MAX_BYTES + 1)], [])[0].problem).toBe('tooBig');
     expect(planFiles([big('film.mp4', MAX_BYTES)], [])[0].problem).toBeUndefined();
@@ -26,8 +30,9 @@ describe('files about to be published', () => {
     expect(serviceFor('picture', 'public', 1000)).toBe('IMAGE');
     expect(serviceFor('picture', 'public', 11 * 1024 * 1024)).toBe('FILE');
     expect(serviceFor('document', 'public', 1000)).toBe('DOCUMENT');
-    expect(serviceFor('picture', 'private', 1000)).toBe('FILE_PRIVATE');
-    expect(serviceFor('picture', 'group', 1000)).toBe('FILE');
+    // The place of a sealed file doesn't tell what it is.
+    expect(serviceFor('picture', 'private', 1000)).toBe('FILE');
+    expect(serviceFor('sound', 'group', 1000)).toBe('FILE');
   });
 
   it('every file gets an id of its own and keeps the full name', () => {
@@ -36,5 +41,13 @@ describe('files about to be published', () => {
     expect(new Set(out.map((o) => o.entry.id)).size).toBe(2);
     expect(out[0].entry).toMatchObject({ owner: 'Mara Lind', access: 'private', folder: 'f1', type: 'application/pdf', at: 5 });
     expect(out[0].entry.group).toBeUndefined();
+    expect(out[0].entry.seal).toEqual({ for: 'me' });
+  });
+
+  it('only photos lose what the camera wrote, and only when one wants that', () => {
+    const files = planFiles([file('Beach.jpg'), file('Tent.txt')], []);
+    const to = { folder: null, access: 'public', owner: 'Mara Lind' } as const;
+    expect(toPublish(files, { ...to, clean: true }).map((o) => o.clean)).toEqual([true, false]);
+    expect(toPublish(files, to).map((o) => o.clean)).toEqual([false, false]);
   });
 });

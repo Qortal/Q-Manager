@@ -1,3 +1,5 @@
+import type { Access } from './types';
+
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
 
 function randomLetters(count: number): string {
@@ -12,12 +14,13 @@ function randomLetters(count: number): string {
   return out;
 }
 
-export const FILE_ID = 'qmf_';
+/** The first letters say only how a file is sealed: not at all, for oneself, for a group, or that it lies open in a group. */
+export const FILE_IDS = { public: 'qmf_', private: 'qmp_', group: 'qmg_', open: 'qmo_' } as const;
 
 /**
  * A new file's id on QDN: random, so it can never replace another file, and it tells neither the
- * name nor the kind nor the group. 30 of the 64 bytes Core allows.
+ * name nor the kind nor which group. 30 of the 64 bytes Core allows.
  */
-export const newFileId = (): string => FILE_ID + randomLetters(26);
+export const newFileId = (access: Access, inGroup = false): string => FILE_IDS[access === 'public' && inGroup ? 'open' : access] + randomLetters(26);
 
 export const newFolderId = (): string => `f_${randomLetters(12)}`;
