@@ -185,7 +185,7 @@ const listOfFolder = (group: number | undefined, { owner }: Folder): ListId => (
 /** Later than what was there, also when the clock of another device is ahead. */
 const later = (before = 0): number => Math.max(Date.now(), before + 1);
 
-const said = ({ service, owner, id, group, changed }: FileEntry, what: Pick<Partial<FileNote>, 'name' | 'folder'>): FileNote => ({ service, owner, id, name: '', type: '', size: 0, ...(group === undefined ? {} : { group }), ...what, changed: later(changed) });
+const said = ({ service, owner, id, group, changed }: FileEntry, what: Pick<Partial<FileNote>, 'name' | 'folder' | 'pinned'>): FileNote => ({ service, owner, id, name: '', type: '', size: 0, ...(group === undefined ? {} : { group }), ...what, changed: later(changed) });
 const folderNote = (group: number | undefined, folder: Folder, what: Partial<FolderNote>): FolderNote => ({ ...folder, ...(group === undefined ? {} : { group }), ...what, changed: later(folder.changed) });
 
 /** Changes only what is shown. */
@@ -210,6 +210,9 @@ export function addFile(file: FileEntry): void {
 export function renameFile(file: FileEntry, name: string): void {
   if (name !== file.name) touch(placeOfFile(file), listOf(file), [said(file, { name })]);
 }
+
+/** Pinned files stand above all others. */
+export const pinFile = (file: FileEntry, pinned: boolean): void => touch(placeOfFile(file), listOf(file), [said(file, { pinned })]);
 
 /** A folder in a group shows for all members, unless it lies in one that only oneself sees. */
 export function createFolder(place: Place, name: string, parent: string | null): Folder {

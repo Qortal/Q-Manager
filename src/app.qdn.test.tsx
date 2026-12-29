@@ -44,7 +44,7 @@ describe('the app on QDN', () => {
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Open the folder Trips' }));
     await user.click(screen.getByRole('button', { name: 'More about fjord.txt' }));
-    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Details', 'Copy link', 'Save', 'Rename', 'Move to…']);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Details', 'Copy link', 'Save', 'Rename', 'Move to…', 'Unpin']);
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('checkbox', { name: 'Select fjord.txt' }));
     expect(within(screen.getByRole('toolbar')).queryByRole('button', { name: 'Delete' })).toBeNull();

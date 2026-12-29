@@ -5,9 +5,11 @@ import DriveFileRenameOutlineOutlinedIcon from '@mui/icons-material/DriveFileRen
 import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import LinkOutlinedIcon from '@mui/icons-material/LinkOutlined';
+import PushPinOutlinedIcon from '@mui/icons-material/PushPinOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import { keyOf, type FileEntry, type Folder } from '../files/types';
 import { canArrange, canDelete, canLink, canSave, copyLink, saveToDisk } from '../state/actions';
+import { pinFile } from '../state/library';
 import { enter, openFile, show } from '../state/view';
 import { t } from '../text';
 import type { ActionMenuItem } from './common/ActionMenu';
@@ -23,6 +25,8 @@ export function fileMenu(file: FileEntry): ActionMenuItem[] {
       ? [
           { key: 'rename', label: t('rename'), icon: <DriveFileRenameOutlineOutlinedIcon />, onClick: () => show({ is: 'renameFile', file }) },
           { key: 'move', label: t('moveTo'), icon: <DriveFileMoveOutlinedIcon />, onClick: () => show({ is: 'move', files: [file], folders: [] }) },
+          // In a group a pin would stand on top for all members, so only an old one can be taken off there.
+          ...(file.pinned || file.group === undefined ? [{ key: 'pin', label: t(file.pinned ? 'unpin' : 'pin'), icon: <PushPinOutlinedIcon />, onClick: () => pinFile(file, !file.pinned) }] : []),
         ]
       : []),
     ...(canDelete(file) ? [{ key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, danger: true, onClick: () => show({ is: 'delete', files: [file] }) }] : []),

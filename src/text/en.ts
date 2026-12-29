@@ -73,6 +73,8 @@ export const en = {
   privateGroup: 'Private group',
   you: 'You',
   pinned: 'Pinned',
+  pin: 'Pin to the top',
+  unpin: 'Unpin',
   moreFiles: 'More files',
   privateFile: 'Private file',
   groupFile: 'File of a group',

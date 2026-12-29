@@ -136,6 +136,22 @@ describe('dragging with the mouse', () => {
   });
 });
 
+describe('pinned files', () => {
+  it('stand above the others, and can be taken off again', async () => {
+    const user = await open();
+    const menu = async (name: string, item: string) => {
+      await user.click(screen.getByRole('button', { name: `More about ${name}` }));
+      await user.click(await screen.findByRole('menuitem', { name: item }));
+    };
+    await menu('Reading list.md', 'Pin to the top');
+    expect(within(screen.getByRole('region', { name: 'Pinned' })).getByRole('button', { name: 'Open Reading list.md' })).toBeVisible();
+    expect(screen.getByText('1 change is only on this device')).toBeVisible();
+    await menu('Reading list.md', 'Unpin');
+    expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull();
+    expect(file('Reading list.md')).toBeVisible();
+  });
+});
+
 describe('F44: small windows', () => {
   it('a phone has the places at the bottom and everything new behind one button', async () => {
     setWidth(360);
