@@ -12,7 +12,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the language Hub speaks', () => {
+describe('F43: the language Hub speaks', () => {
   it('comes from the address and is remembered for a reload without it', () => {
     at('?lang=de&theme=dark');
     expect(readLanguage()).toBe('de');

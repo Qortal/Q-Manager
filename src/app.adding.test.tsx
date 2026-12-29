@@ -183,7 +183,7 @@ describe('a newer version', () => {
     return screen.findByRole('dialog', { name: 'Replace with a newer version' });
   };
 
-  it('says what stays, what goes and what it costs before anything happens', async () => {
+  it('F11: says what stays, what goes and what it costs, and does nothing without a file', async () => {
     const user = await open();
     const dialog = await start(user);
     const button = within(dialog).getByRole('button', { name: 'Replace' });

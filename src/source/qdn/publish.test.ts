@@ -515,6 +515,17 @@ describe('a newer version', () => {
     expect((await qdnSource().mine()).files).toHaveLength(1);
   });
 
+  it('F12: goes out under the name that published it, whichever is chosen in Hub', async () => {
+    const { world, sent } = standIn({ names: [MARA, 'Mara Fotos'], primary: MARA, chosen: MARA, things: [{ service: 'IMAGE', owner: 'Mara Fotos', id: 'pub-q-manager-fjord', data: LONG, files: ['fjord.jpg'], type: 'image/jpeg' }] });
+    const source = qdnSource();
+    expect((await source.account()).names[0]).toBe(MARA);
+    const [before] = (await source.mine()).files;
+    await send(source, [next(before, NEWER)]);
+    expect(sent()[0].map((r) => [r.name, r.identifier])).toEqual([[MARA, MY_LIST_ID], ['Mara Fotos', 'pub-q-manager-fjord']]);
+    expect((await qdnSource().mine()).files).toMatchObject([{ owner: 'Mara Fotos', name: 'fjord.jpg', size: NEWER.length }]);
+    expect(world.things.filter((x) => x.service === 'IMAGE')).toHaveLength(1);
+  });
+
   it('C1: of a private file of 0.2.7 opens from the links that version gave out', async () => {
     const id = 'pvt-q-manager-iFEaPTBMo4';
     localStorage.setItem(`q-manager-filesystem-v1:${ME}`, JSON.stringify(oldList({ private: [folder('Root', oldPrivate('plan.md', id, { sharingKey: keyNo(9) }))] })));

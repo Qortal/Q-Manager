@@ -115,7 +115,7 @@ describe('sentences and lists of names', () => {
     expect(sentences(['Eins.', '', 'Zwei.'])).toBe('Eins. Zwei.');
   });
 
-  it('F33: a name keeps its own direction in a sentence of the other one', () => {
+  it('a name keeps its own direction in a sentence of the other one', () => {
     setTexts('ar', all.ar);
     expect(t('openFile', { name: 'plan (2).pdf' })).toBe('فتح \u2068plan (2).pdf\u2069');
     setTexts('en', en);
