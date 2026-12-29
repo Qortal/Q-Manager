@@ -64,9 +64,9 @@ export function useNarrowLayout(): boolean {
   return useMediaQuery(NARROW_MEDIA);
 }
 
-/** With a mouse, things can be dragged. A finger scrolls, and one that stays chooses. */
+/** Things can be dragged, but not on a phone: there a finger scrolls, and one that stays chooses. */
 export function useMouse(): boolean {
-  return useMediaQuery('(hover: hover) and (pointer: fine)');
+  return !useMediaQuery('(pointer: coarse)');
 }
 
 export interface VisualViewportSize {

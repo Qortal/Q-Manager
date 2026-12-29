@@ -1,4 +1,4 @@
-import { useState, type DragEvent } from 'react';
+import { useState, type DragEvent, type PointerEvent } from 'react';
 import { branchOf } from '../files/order';
 import type { FileEntry, Folder } from '../files/types';
 import { moveTo } from '../state/actions';
@@ -13,6 +13,8 @@ interface Held {
 
 /** What hangs on the mouse. A browser tells what it is only when it is dropped, and a folder has to know before. */
 let held: Held | null = null;
+/** Many laptops have a mouse and a touch screen. */
+let finger = false;
 
 /** Goes along with the mouse instead of a picture of the whole row. */
 function label(text: string): HTMLElement {
@@ -29,7 +31,11 @@ function label(text: string): HTMLElement {
 /** For a row or tile that can be dragged with the mouse into another folder. */
 export const dragged = (what: () => Held) => ({
   draggable: true,
+  onPointerDown: (e: PointerEvent<HTMLElement>) => {
+    finger = e.pointerType === 'touch';
+  },
   onDragStart: (e: DragEvent<HTMLElement>) => {
+    if (finger) return e.preventDefault();
     const all = what();
     const n = all.files.length + all.folders.length;
     held = all;

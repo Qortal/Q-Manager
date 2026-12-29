@@ -128,6 +128,16 @@ describe('dragging with the mouse', () => {
     expect(screen.queryByRole('button', { name: 'Open the folder Trips' })).toBeNull();
   });
 
+  it('a finger on a touch screen drags nothing', async () => {
+    await open();
+    const from = row('Open Garden plan.pdf');
+    // jsdom has no pointer events of its own.
+    from.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType: 'touch' }));
+    expect(drag(from, row('Open the folder Papers'))).toBe(false);
+    from.dispatchEvent(Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType: 'mouse' }));
+    expect(drag(from, row('Open the folder Papers'))).toBe(true);
+  });
+
   it('files of others can’t be dragged, and a small picture isn’t taken for a new file', async () => {
     await open('?groupId=812');
     expect(row('Open Tide times.txt')).not.toHaveAttribute('draggable', 'true');
