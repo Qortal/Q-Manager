@@ -367,11 +367,4 @@ describe('opening', () => {
     stop.abort();
     await expect(run).rejects.toMatchObject({ name: 'AbortError' });
   });
-
-  it('no file is deleted by this version', async () => {
-    const { source, qdn } = mine({ things: [thing('DOCUMENT', 'pub-q-manager-notes', LONG)] });
-    await expect(source.remove((await source.mine()).files)).rejects.toBeTruthy();
-    expect(source.keepsAll).toBe(true);
-    expect(qdn.sent()).toEqual([]);
-  });
 });

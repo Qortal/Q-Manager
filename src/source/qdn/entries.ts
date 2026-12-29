@@ -27,6 +27,9 @@ export function sealOf(hit: Hit, known: Notes): Seal | undefined {
   return note?.sealed === 'me' || (says.is === 'mine' && says.sealed) ? { for: 'me', ...(note?.by ? { by: note.by } : {}), ...keys } : undefined;
 }
 
+/** One byte takes no more than this in the node's list, however it is sealed. */
+export const SEALED_BYTE = 600;
+
 /**
  * A deleted file stays in the node's list as one byte (F17), sealed like the file before it. The node
  * says how much room it takes: 32 bytes for one byte, 80 sealed for a group, up to 600 for oneself.
@@ -34,7 +37,7 @@ export function sealOf(hit: Hit, known: Notes): Seal | undefined {
  */
 export function maybeDeleted(hit: Hit, known: Notes): 'no' | 'yes' | 'look' {
   const seal = sealOf(hit, known);
-  if (hit.size > (!seal ? 32 : seal.for === 'group' ? 80 : 600)) return 'no';
+  if (hit.size > (!seal ? 32 : seal.for === 'group' ? 80 : SEALED_BYTE)) return 'no';
   return seal || /^(FILE|FILES|ATTACHMENT|DOCUMENT)$/.test(hit.service) ? 'look' : 'yes';
 }
 

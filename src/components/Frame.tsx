@@ -12,6 +12,7 @@ import { formatQort } from '../files/format';
 import { isFiltered } from '../files/order';
 import { keyOf, type Folder, type Note } from '../files/types';
 import { useNarrowLayout } from '../hub/frame';
+import { theSource } from '../source/current';
 import { costOf } from '../source/source';
 import { canDelete, saveToQdn } from '../state/actions';
 import { canAddTo, library, load, loadAccount, shelfOf, type Shelf } from '../state/library';
@@ -27,7 +28,7 @@ import { FileList } from './FileList';
 import { Header, PAGE_WIDTH } from './Header';
 import { Initials } from './Badge';
 import { addFiles, pickFiles, setPickInput } from './pick';
-import { groupNote, PlaceRow, Rail, sourceNote } from './Rail';
+import { groupNote, PlaceRow, Rail } from './Rail';
 
 const NO_FOLDERS: Folder[] = [];
 
@@ -213,7 +214,6 @@ export function Frame() {
   const folders = library.use((s) => (place.at === 'otherApps' ? NO_FOLDERS : (shelfOf(s, place).list?.folders ?? NO_FOLDERS)));
   const narrow = useNarrowLayout();
   const shown = useShown();
-  const note = sourceNote();
   useKeys(shown);
 
   // Another place or folder starts at its top. (In braces: newer browsers return a promise from
@@ -236,7 +236,7 @@ export function Frame() {
         <Header shown={shown} folders={folders} />
         <Box component="main" sx={{ flex: 1, px: { xs: 0.5, sm: 1, md: 2 }, pb: 'calc(var(--qm-bar, 0px) + 24px)', maxWidth: PAGE_WIDTH, width: '100%' }}>
           {place.at === 'groups' ? <Groups /> : <Files shown={shown} folders={folders} />}
-          {narrow ? <Typography sx={{ pt: 3, px: 2, textAlign: 'center', fontSize: 13, color: 'text.secondary' }}>{note.short}</Typography> : null}
+          {narrow && theSource().madeUp ? <Typography sx={{ pt: 3, px: 2, textAlign: 'center', fontSize: 13, color: 'text.secondary' }}>{t('madeUpShort')}</Typography> : null}
         </Box>
       </Box>
       <BottomBars />

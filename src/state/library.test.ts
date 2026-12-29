@@ -3,7 +3,7 @@ import { device } from '../device/device';
 import { setSource, theSource } from '../source/current';
 import { madeUpSource } from '../source/madeUp';
 import { Problem, type Source, type ToSave } from '../source/source';
-import { countChanges, createFolder, deleteFiles, deleteFolder, library, loadAccount, loadGroup, loadMine, moveItems, renameFile, renameFolder, saveLists, type Place } from './library';
+import { countChanges, createFolder, deleteFolder, dropFile, library, loadAccount, loadGroup, loadMine, moveItems, renameFile, renameFolder, saveLists, type Place } from './library';
 
 const MINE: Place = { at: 'mine' };
 const made = (change: Partial<Source> = {}) => setSource({ ...madeUpSource({ pause: 0 }), ...change });
@@ -38,22 +38,6 @@ beforeEach(async () => {
 });
 
 describe('deleting', () => {
-  it('F7: a file leaves the list only when QDN took the deletion', async () => {
-    made({ remove: () => Promise.reject(new Problem('declined')) });
-    await expect(deleteFiles([file('Garden plan.pdf')])).rejects.toMatchObject({ reason: 'declined' });
-    expect(file('Garden plan.pdf')).toBeTruthy();
-    made();
-    await deleteFiles([file('Garden plan.pdf')]);
-    expect(list().files.some((f) => f.name === 'Garden plan.pdf')).toBe(false);
-  });
-
-  it('F8: every file goes with the name that published it', async () => {
-    const asked: string[] = [];
-    made({ remove: async (files) => void asked.push(...files.map((f) => `${f.owner}: ${f.name}`)) });
-    await deleteFiles([file('Garden plan.pdf'), file('Under the red sail.jpg')]);
-    expect(asked).toEqual(['Mara Lind: Garden plan.pdf', 'Mara Fotos: Under the red sail.jpg']);
-  });
-
   it('F14: only the folder goes, what lies in it moves up and stays', () => {
     const before = list().files.length;
     deleteFolder(MINE, folder('Norway'));
@@ -182,7 +166,8 @@ describe('the made-up world', () => {
   it('remembers what was saved and deleted when it is read again', async () => {
     createFolder(MINE, 'Sailing', null);
     await saveLists();
-    await deleteFiles([file('Garden plan.pdf')]);
+    await theSource().remove([file('Garden plan.pdf')], () => undefined);
+    dropFile(file('Garden plan.pdf'));
     await loadMine();
     expect(folder('Sailing')).toBeTruthy();
     expect(list().files.some((f) => f.name === 'Garden plan.pdf')).toBe(false);

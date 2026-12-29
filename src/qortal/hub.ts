@@ -88,11 +88,12 @@ const plain = (x: unknown): string => {
 interface Named {
   identifier?: unknown;
   name?: unknown;
+  service?: unknown;
   reason?: unknown;
 }
 
-/** Two names can have lists with the same id, and an older Hub leaves the name out. */
-const isFor = (parcel: Parcel) => (x: Named | null) => plain(x?.identifier) === parcel.identifier && (!x?.name || plain(x.name) === parcel.name);
+/** Two names can have lists with the same id, and old files of two kinds, too. An older Hub leaves the name or the kind out. */
+const isFor = (parcel: Parcel) => (x: Named | null) => plain(x?.identifier) === parcel.identifier && (!x?.name || plain(x.name) === parcel.name) && (!x?.service || plain(x.service) === parcel.service);
 
 /** `{error: {unsuccessfulPublishes: […]}}`: some of it didn't get through. Hub rejects with it, others answer with it. */
 function readFailed(answer: unknown): { list: (Named | null)[]; stopped: boolean } | null {
@@ -125,12 +126,13 @@ export async function publishAll(parcels: readonly Parcel[]): Promise<Sent> {
 }
 
 /** Tells how far each thing is while Hub publishes. Gives back what ends it. */
-export function whilePublishing(tell: (id: string, part: number, done: boolean) => void): () => void {
+export function whilePublishing(tell: (isIt: (parcel: Parcel) => boolean, part: number, done: boolean) => void): () => void {
   const hear = (e: MessageEvent): void => {
-    const says = e.data as { action?: unknown; publishLocation?: { identifier?: unknown }; chunks?: unknown; totalChunks?: unknown; processed?: unknown } | null;
+    const says = e.data as { action?: unknown; publishLocation?: Named; chunks?: unknown; totalChunks?: unknown; processed?: unknown } | null;
     if (says?.action !== 'PUBLISH_STATUS' || (e.source && e.source !== window.parent && e.source !== window)) return;
     const all = Number(says.totalChunks) || 0;
-    tell(plain(says.publishLocation?.identifier), all ? Math.min(1, (Number(says.chunks) || 0) / all) : 0, says.processed === true);
+    const place = says.publishLocation ?? null;
+    tell((parcel) => isFor(parcel)(place), all ? Math.min(1, (Number(says.chunks) || 0) / all) : 0, says.processed === true);
   };
   window.addEventListener('message', hear);
   return () => window.removeEventListener('message', hear);

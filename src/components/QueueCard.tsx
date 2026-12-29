@@ -8,15 +8,17 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import HelpOutlineOutlinedIcon from '@mui/icons-material/HelpOutlineOutlined';
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined';
 import UpgradeIcon from '@mui/icons-material/Upgrade';
+import { keyOf } from '../files/types';
 import { scrollStop, usePhoneLayout } from '../hub/frame';
 import { AT_ONCE } from '../source/source';
-import { canGoOn, goOn, isOpen, leaveRest, queue, type ItemState, type QueueItem } from '../state/queue';
+import { canGoOn, goOn, isOpen, leaveRest, queue, type ItemState, type Job, type QueueItem } from '../state/queue';
 import { sayWhy } from '../state/reasons';
 import { someNames, t, type TextKey } from '../text';
 import { GRAPHIC_CONTRAST, statusText } from '../theme/tone';
 import { ProgressLine } from './common/ProgressLine';
 
 const STATE_TEXT: Record<ItemState, TextKey> = { waiting: 'stateWaiting', sending: 'stateSending', done: 'stateDone', failed: 'stateFailed', unsure: 'stateUnsure' };
+const DELETE_TEXT: Record<ItemState, TextKey> = { ...STATE_TEXT, done: 'stateGone', failed: 'stateNotGone' };
 const STATE_ICON = { waiting: ScheduleOutlinedIcon, sending: UpgradeIcon, done: CheckCircleIcon, failed: ErrorOutlineOutlinedIcon, unsure: HelpOutlineOutlinedIcon } as const;
 
 function Row({ item }: { item: QueueItem }) {
@@ -29,10 +31,21 @@ function Row({ item }: { item: QueueItem }) {
         {item.entry.name}
       </Typography>
       <Typography noWrap sx={{ fontSize: 13, color: item.state === 'failed' ? statusText('error') : 'text.secondary', flexShrink: 0 }}>
-        {t(STATE_TEXT[item.state])}
+        {t((item.job === 'delete' ? DELETE_TEXT : STATE_TEXT)[item.state])}
       </Typography>
     </Box>
   );
+}
+
+/** What becomes of the files that are added, or of those that are deleted. */
+function lineFor(job: Job, all: readonly QueueItem[], running: boolean): string {
+  const items = all.filter((i) => i.job === job);
+  if (!items.length) return '';
+  const done = items.filter((i) => i.state === 'done').length;
+  const missing = items.length - done;
+  if (!missing) return t(job === 'delete' ? 'deleted' : 'queueDone', { n: done });
+  if (running) return t(job === 'delete' ? 'queueDeleting' : 'queueRunning', { i: done + 1, all: items.length });
+  return t(job === 'delete' ? 'queueDeleteStuck' : 'queueStuck', { done, all: items.length, n: missing });
 }
 
 /** The files on their way: how far, which one didn't get through, and one button to go on. */
@@ -50,7 +63,8 @@ export function QueueCard() {
   const reasons = [...new Set(missing.flatMap((i) => (i.reason ? [sayWhy(i.reason, i.said)] : [])))];
   // What was on its way when the app was closed can only be looked up, not sent once more.
   const more = missing.some(canGoOn) ? 'goOn' : missing.some((i) => i.state === 'unsure') ? 'lookAgain' : null;
-  const title = running ? t('queueRunning', { i: Math.min(done + 1, items.length), all: items.length }) : stuck ? t('queueStuck', { done, all: items.length, n: missing.length }) : t('queueDone', { n: done });
+  const looking = running && missing.length > 0 && !missing.some((i) => i.state === 'waiting' || i.state === 'sending');
+  const title = looking ? t('queueLooking') : [lineFor('add', items, running), lineFor('delete', items, running)].filter(Boolean).join(' · ');
 
   return (
     <Paper component="section" aria-label={t('queue')} elevation={8} sx={{ alignSelf: 'flex-end', width: phone ? 'calc(100% - 16px)' : 380, m: phone ? 1 : 2, borderRadius: 2.5, border: 1, borderColor: 'divider', overflow: 'hidden' }}>
@@ -85,7 +99,7 @@ export function QueueCard() {
       <Collapse in={openList} unmountOnExit>
         <Box component="ul" ref={scrollStop} aria-label={t('queue')} sx={{ listStyle: 'none', m: 0, px: 2, pt: 0, pb: 1.5, maxHeight: 'min(240px, 35dvh)', overflowY: 'auto' }}>
           {items.map((i) => (
-            <Row key={i.entry.id} item={i} />
+            <Row key={keyOf(i.entry)} item={i} />
           ))}
         </Box>
       </Collapse>
@@ -102,7 +116,7 @@ export function QueueCard() {
               </Button>
             ) : null}
             <Button color="inherit" onClick={leaveRest} sx={{ minHeight: 44, color: 'text.secondary' }}>
-              {t(more ? 'stopQueue' : 'close')}
+              {t(!more ? 'close' : missing.every((i) => i.job === 'delete') ? 'keepRest' : 'stopQueue')}
             </Button>
           </Box>
         </Box>

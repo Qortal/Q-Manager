@@ -9,7 +9,7 @@ import { Problem, reasonOf, wordsOf, type Source, type Step, type ToPublish, typ
 import { askMe, balanceOf, groupsOf, groupWith, namesOf, primaryOf, whoLeft, type Me } from './account';
 import { to64, type Bytes } from './bytes';
 import { arrive, askLabel, fileAddress, isSealed, openFile, type Opener } from './content';
-import { entryOf, groupOfHit, maybeDeleted, sealOf, type Title } from './entries';
+import { entryOf, groupOfHit, maybeDeleted, sealOf, SEALED_BYTE, type Title } from './entries';
 import { groupListId, groupOfList, maybeSealed, MY_LIST_ID, OLD_BACKUPS, readId } from './ids';
 import { address, askNode, queueOf } from './node';
 import { readOldDevice } from './oldDevice';
@@ -17,7 +17,7 @@ import { joinOldLists, readOldList, type OldList } from './oldLists';
 import { smallPictures } from './pictures';
 import { roomFor, sendBatch } from './publish';
 import { labelForGroup, labelForMe, makeKey, newIv, newKey, sealForGroup, sealForMe, sumOf, wholeUpTo, type OwnKey } from './seal';
-import { askName, filesOf, filesOfGroup, formerFilesOf, listsOfGroup, myListOf, newFilesOf, NOTHING_FOUND, oddFilesOf, titlesOf, together, type Found, type Hit } from './search';
+import { askName, filesOf, filesOfGroup, formerFilesOf, listsOfGroup, myListOf, newestOf, newFilesOf, NOTHING_FOUND, oddFilesOf, titlesOf, together, type Found, type Hit } from './search';
 
 const MB = 1024 * 1024;
 /** How long the first view waits for folders that are only on QDN, so that files don't jump into them later. */
@@ -28,6 +28,11 @@ const PATIENCE = { list: 30_000, tiny: 8000, picture: 12_000 };
 const NAMES_STEP = 40;
 const NAMES_MAX = 600;
 const HUB_MS = 10 * 60_000;
+/** "D": the one byte that other apps, too, put in the place of a deleted file. */
+const GONE = 'RA==';
+
+/** Newer than everything that can be said about a file. */
+const SAID: FileNote = { service: '', owner: '', id: '', name: '', type: '', size: 0, changed: Infinity };
 
 /** What is known about one's own files. It grows while the answers come in. */
 interface Own {
@@ -52,7 +57,7 @@ const NOBODY: ReadonlySet<string> = new Set();
 
 const pause = (ms: number): Promise<void> => new Promise((go) => setTimeout(go, ms));
 const never = (): AbortSignal => new AbortController().signal;
-const versionOf = (hit: Hit): string => `${keyOf(hit)}@${hit.at}`;
+const versionOf = (hit: Pick<Hit, 'service' | 'owner' | 'id' | 'at'>): string => `${keyOf(hit)}@${hit.at}`;
 const isFresh = (hit: Hit): boolean => 'fresh' in readId(hit.service, hit.id);
 const foldersOf = ({ folders }: Notes, group?: number): Folder[] => [...folders.values()].filter((f) => f.group === group).map(({ id, name, parent, owner, changed }) => ({ id, name, parent, changed, ...(owner ? { owner } : {}) }));
 
@@ -84,8 +89,10 @@ export function qdnSource(): Source {
   const keys = new Map<string, Keys>();
   /** What QDN calls files that are in no list. null: it doesn't know either. */
   const titles = new Map<string, Title | null>();
-  /** Which of the smallest files were deleted. null: couldn't be looked at. */
+  /** Which versions of files are gone: one byte, or what was there before it. null: couldn't be looked at. */
   const deleted = new Map<string, boolean | null>();
+  /** The keys of deleted files. When a list is saved, what it says about them is left out. */
+  const gone = new Set<string>();
   /** With these a file is sealed, at every try with the same ones. */
   const making = new Map<string, { own?: OwnKey; key?: Bytes; iv?: Bytes }>();
   const looking = queueOf(3);
@@ -125,13 +132,14 @@ export function qdnSource(): Source {
         .map((hit) => looking(async () => void deleted.set(versionOf(hit), await open(hit, sealOf(hit, all), PATIENCE.tiny).then(({ blob }) => blob.size <= 1, () => null)))),
     );
 
-  /** What couldn't be looked at (yet) stays out, unless a list knows it. */
+  /** Those that are there, and notes down which ones are gone. What couldn't be looked at (yet) stays out, unless a list knows it. */
   const alive = (hits: readonly Hit[], all: Notes): Hit[] =>
     hits.filter((hit) => {
-      const maybe = maybeDeleted(hit, all);
-      if (maybe !== 'look') return maybe === 'no';
       const says = deleted.get(versionOf(hit));
-      return says === false || (says === null && !!noteFor(all, hit));
+      const maybe = says ? 'yes' : maybeDeleted(hit, all);
+      if (maybe === 'yes') gone.add(keyOf(hit));
+      else if (maybe === 'no' || says === false) gone.delete(keyOf(hit));
+      return maybe === 'look' ? says === false || (says === null && !!noteFor(all, hit)) : maybe === 'no';
     });
 
   // ---- names that are in no list -----------------------------------------------------------------
@@ -200,7 +208,8 @@ export function qdnSource(): Source {
     versions.set(keyOf(hit), versionOf(hit));
   };
 
-  const withKeys = ({ files, folders }: Notes): Notes => ({ files: new Map([...files].map(([key, note]) => [key, { ...note, ...keys.get(key) }])), folders });
+  /** The way a list is written: with the keys that came to light, and without files that are gone. */
+  const forQdn = ({ files, folders }: Notes): Notes => ({ files: new Map([...files].flatMap(([key, note]) => (gone.has(key) ? [] : [[key, { ...note, ...keys.get(key) }]]))), folders });
 
   /**
    * A list as it goes to QDN: what is there now, read again, with what is new. So two devices don't undo
@@ -232,7 +241,7 @@ export function qdnSource(): Source {
     const there = onQdn.get(listKeyOf(id)) ?? NO_NOTES;
     // The first time, all that 0.2.7 knew goes along (C1).
     const old = mine ? await (own ?? Promise.reject(new Error('not read'))).then((o) => o.old, () => NO_NOTES) : NO_NOTES;
-    const all = withKeys(join(notes, there, old));
+    const all = forQdn(join(notes, there, old));
     if (!sizeOf(without(all, there))) return null;
 
     const content = to64(await pack(writeNotes(all, id, Date.now())));
@@ -372,7 +381,6 @@ export function qdnSource(): Source {
 
   return {
     madeUp: false,
-    keepsAll: true,
 
     async account() {
       const who = await me();
@@ -452,7 +460,7 @@ export function qdnSource(): Source {
           await giveKeys(item);
           going.push(item);
         } catch (e) {
-          onStep({ id: item.entry.id, state: 'failed', reason: reasonOf(e), said: wordsOf(e) });
+          onStep({ id: keyOf(item.entry), state: 'failed', reason: reasonOf(e), said: wordsOf(e) });
         }
       }
       if (!going.length) return;
@@ -465,12 +473,12 @@ export function qdnSource(): Source {
         if (made) ready.push(made);
       }
       const tell = (step: Step) => {
-        const item = step.state === 'done' ? going.find((i) => i.entry.id === step.id) : undefined;
+        const item = step.state === 'done' ? going.find((i) => keyOf(i.entry) === step.id) : undefined;
         // Right now it is in memory. Later it would have to be opened first.
         if (item?.entry.type.startsWith('image/')) pictures.keep(item.entry, item.file.slice(0, item.file.size, item.entry.type));
         onStep(step);
       };
-      await sendBatch({ publicKey, lists: ready.map((r) => r.parcel), files: going, prepare: parcelOf, onStep: tell, onWait, onLists: () => ready.forEach((r) => r.saved()) });
+      await sendBatch({ publicKey, lists: ready.map((r) => r.parcel), items: going.map((item) => ({ id: keyOf(item.entry), prepare: () => parcelOf(item) })), onStep: tell, onWait, onLists: () => ready.forEach((r) => r.saved()) });
     },
 
     async isPublished({ service, owner, id }: FileEntry) {
@@ -494,9 +502,43 @@ export function qdnSource(): Source {
       if (unsure.size) throw new Problem('late');
     },
 
-    saved: (list) => onQdn.get(listKeyOf(list)) ?? NO_NOTES,
+    saved(list) {
+      const there = onQdn.get(listKeyOf(list)) ?? NO_NOTES;
+      // Nothing that is said about a deleted file waits any longer, also when another device deleted it.
+      return gone.size ? { ...there, files: new Map([...there.files, ...[...gone].map((key) => [key, SAID] as const)]) } : there;
+    },
 
-    remove: () => Promise.reject(new Problem('unknown')),
+    async remove(files, onStep, onWait = () => undefined) {
+      const { publicKey } = await me();
+      const parcel = async ({ service, owner, id }: FileEntry): Promise<Parcel> => {
+        // Private places take nothing that lies open, not even this.
+        const data64 = service.endsWith('_PRIVATE') ? await askHub({ action: 'ENCRYPT_DATA_WITH_SHARING_KEY', data64: GONE }, HUB_MS) : GONE;
+        if (typeof data64 !== 'string') throw new Problem('unknown');
+        return { service, name: owner, identifier: id, data64 };
+      };
+      const byKey = new Map(files.map((file) => [keyOf(file), file]));
+      const tell = (step: Step) => {
+        const file = step.state === 'done' ? byKey.get(step.id) : undefined;
+        if (file) {
+          deleted.set(versionOf(file), true);
+          gone.add(step.id);
+        }
+        onStep(step);
+      };
+      await sendBatch({ publicKey, items: files.map((file) => ({ id: keyOf(file), prepare: () => parcel(file) })), onStep: tell, onWait });
+    },
+
+    async isDeleted(file) {
+      const now = await newestOf(file);
+      if (!now || now.size > SEALED_BYTE) return false;
+      // A note of three words is small, too: only what is in it tells.
+      const is = (await open(now, file.seal, PATIENCE.tiny)).blob.size <= 1;
+      if (is) {
+        deleted.set(versionOf(file), true);
+        gone.add(keyOf(file));
+      }
+      return is;
+    },
   };
 }
 

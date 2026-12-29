@@ -1,5 +1,6 @@
 import { typeOf } from '../../files/kinds';
 import { keyOf } from '../../files/types';
+import { Problem } from '../source';
 import { groupListId, MY_LIST_ID } from './ids';
 import { address, askNode } from './node';
 
@@ -85,6 +86,13 @@ export const myListOf = async (names: readonly string[]): Promise<Found> => {
   const found = await ofNames(names, ['DOCUMENT_PRIVATE'], { identifier: MY_LIST_ID });
   return { ...found, hits: found.hits.filter((h) => h.id === MY_LIST_ID).sort((a, b) => b.at - a.at) };
 };
+
+/** The newest version of one file, also one that still waits for a block. undefined: the node lists none. */
+export async function newestOf({ service, owner, id }: Pick<Hit, 'service' | 'owner' | 'id'>): Promise<Hit | undefined> {
+  const found = await ofNames([owner], [service], { identifier: id });
+  if (found.missing) throw new Problem('node');
+  return found.hits.find((h) => h.id === id);
+}
 
 /** The lists of a group: everybody's, or only that of one name. */
 export const listsOfGroup = async (group: number, owner?: string): Promise<Found> => {

@@ -1,5 +1,5 @@
 import { publishAll, whilePublishing, type Parcel, type Sent } from '../../qortal/hub';
-import { AT_ONCE, Problem, reasonOf, wordsOf, type Step, type ToPublish } from '../source';
+import { AT_ONCE, Problem, reasonOf, wordsOf, type Step } from '../source';
 import { address, askNode } from './node';
 
 const LOOK_MS = 10_000;
@@ -25,36 +25,42 @@ export async function roomFor(count: number, publicKey: string, onWait: (waits: 
   if (waits) onWait(false);
 }
 
+/** One file of a batch. */
+export interface Item {
+  /** its key (keyOf) */
+  id: string;
+  /** makes what is sent, when its turn has come */
+  prepare: () => Promise<Parcel>;
+}
+
 export interface Batch {
   publicKey: string;
   /** the lists, ready to go; they are in the first portion */
-  lists: Parcel[];
-  files: readonly ToPublish[];
-  /** seals a file, when its turn has come */
-  prepare: (file: ToPublish) => Promise<Parcel>;
+  lists?: Parcel[];
+  items: readonly Item[];
   onStep: (step: Step) => void;
   onWait: (waits: boolean) => void;
   /** the lists are on QDN */
-  onLists: () => void;
+  onLists?: () => void;
 }
 
 /**
  * Sends a batch in portions, one approval for each. The lists go first. When somebody says no, or
  * nobody answers, nothing more is asked: what is left can go on later, under the same ids.
  */
-export async function sendBatch({ publicKey, lists, files, prepare, onStep, onWait, onLists }: Batch): Promise<void> {
-  const left = [...files];
-  const fail = (all: readonly ToPublish[], e: unknown) => all.forEach(({ entry }) => onStep({ id: entry.id, state: 'failed', reason: reasonOf(e), said: wordsOf(e) }));
+export async function sendBatch({ publicKey, lists = [], items, onStep, onWait, onLists }: Batch): Promise<void> {
+  const left = [...items];
+  const fail = (all: readonly Item[], e: unknown) => all.forEach(({ id }) => onStep({ id, state: 'failed', reason: reasonOf(e), said: wordsOf(e) }));
 
   let first = lists;
   while (left.length) {
     const portion = left.splice(0, AT_ONCE - first.length);
     await roomFor(portion.length + first.length, publicKey, onWait);
-    const sending: { item: ToPublish; parcel: Parcel }[] = [];
+    const sending: { item: Item; parcel: Parcel }[] = [];
     for (const item of portion) {
-      onStep({ id: item.entry.id, state: 'sending', progress: 0 });
+      onStep({ id: item.id, state: 'sending', progress: 0 });
       try {
-        sending.push({ item, parcel: await prepare(item) });
+        sending.push({ item, parcel: await item.prepare() });
       } catch (e) {
         fail([item], e);
       }
@@ -62,13 +68,15 @@ export async function sendBatch({ publicKey, lists, files, prepare, onStep, onWa
     // Nobody pays for a list of files that don't come.
     if (!sending.length) continue;
 
-    const ids = new Set(sending.map((s) => s.parcel.identifier));
-    const stop = whilePublishing((id, part, done) => ids.has(id) && onStep(done ? { id, state: 'done' } : { id, state: 'sending', progress: part }));
+    const stop = whilePublishing((isIt, part, done) => {
+      const id = sending.find((s) => isIt(s.parcel))?.item.id;
+      if (id) onStep(done ? { id, state: 'done' } : { id, state: 'sending', progress: part });
+    });
     let sent: Sent;
     try {
       sent = await publishAll([...first, ...sending.map((s) => s.parcel)]);
     } catch (e) {
-      if (reasonOf(e) === 'late') sending.forEach(({ item }) => onStep({ id: item.entry.id, state: 'unsure' }));
+      if (reasonOf(e) === 'late') sending.forEach(({ item }) => onStep({ id: item.id, state: 'unsure' }));
       else fail(sending.map((s) => s.item), e);
       return fail(left, e);
     } finally {
@@ -78,9 +86,9 @@ export async function sendBatch({ publicKey, lists, files, prepare, onStep, onWa
     for (const { item, parcel } of sending) {
       const said = sent.failed.get(parcel);
       if (said !== undefined) fail([item], stopped ?? new Problem('unknown', said));
-      else onStep({ id: item.entry.id, state: sent.unsure.has(parcel) ? 'unsure' : 'done' });
+      else onStep({ id: item.id, state: sent.unsure.has(parcel) ? 'unsure' : 'done' });
     }
-    if (first.length && first.every((p) => !sent.failed.has(p) && !sent.unsure.has(p))) onLists();
+    if (first.length && first.every((p) => !sent.failed.has(p) && !sent.unsure.has(p))) onLists?.();
     if (stopped) return fail(left, stopped);
     first = [];
   }

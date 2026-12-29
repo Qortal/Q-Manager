@@ -9,7 +9,6 @@ import { formatSize } from '../files/format';
 import { totalSize } from '../files/order';
 import { keyOf } from '../files/types';
 import { useNarrowLayout } from '../hub/frame';
-import { theSource } from '../source/current';
 import { canArrange, canDelete, canSave, saveToDisk } from '../state/actions';
 import type { Shown } from '../state/shown';
 import { chooseAll, clearSelection, show, view } from '../state/view';
@@ -27,7 +26,7 @@ export function SelectionBar({ shown }: { shown: Shown }) {
     { key: 'all', label: t('selectAll'), icon: <SelectAllIcon />, off: files.length === shown.files.length, run: () => chooseAll(shown.order) },
     { key: 'save', label: t('save'), icon: <DownloadOutlinedIcon />, off: !savable.length, run: () => void saveToDisk(savable) },
     { key: 'move', label: t('move'), icon: <DriveFileMoveOutlinedIcon />, off: !movable.length, run: () => show({ is: 'move', files: movable, folders: [] }) },
-    ...(theSource().keepsAll ? [] : [{ key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, off: !files.some(canDelete), danger: true, run: () => show({ is: 'delete', files }) }]),
+    { key: 'delete', label: t('remove'), icon: <DeleteOutlinedIcon />, off: !files.some(canDelete), danger: true, run: () => show({ is: 'delete', files }) },
   ];
   return (
     <Box role="toolbar" aria-label={t('selected', { n: files.length })} sx={{ display: 'flex', alignItems: 'center', gap: { xs: 0, md: 0.5 }, flex: 1, minWidth: 0 }}>

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planFiles, toPublish, type AddTo } from '../../files/plan';
 import { keyOf, MY_LIST, type FileEntry, type Listing } from '../../files/types';
-import { pack, writeNotes } from '../../lists/format';
+import { pack, unpack, writeNotes } from '../../lists/format';
 import { NO_NOTES, noteOf, notesOf, type FolderNote, type Notes } from '../../lists/notes';
 import { standIn } from '../../test/qdn';
-import { folder, from64, GARDEN, HARBOUR, ME, oldFile, oldList, oldPrivate, seal, textOf, unseal, unsealForGroup, type Resource, type Thing, type World } from '../../test/world';
+import { folder, from64, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, seal, textOf, unseal, unsealForGroup, type Resource, type Thing, type World } from '../../test/world';
 import type { Step, ToPublish, ToSave } from '../source';
 import { qdnSource } from './index';
 import { groupListId, MY_LIST_ID } from './ids';
@@ -27,7 +27,7 @@ async function send(source: Source, items: ToPublish[], lists = listOf(items)): 
   return steps;
 }
 /** How it ended for each file, in the order they were added. */
-const ends = (items: readonly ToPublish[], steps: readonly Step[]): string[] => items.map(({ entry }) => steps.filter((s) => s.id === entry.id).at(-1)?.state ?? 'nothing');
+const ends = (items: readonly ToPublish[], steps: readonly Step[]): string[] => items.map(({ entry }) => steps.filter((s) => s.id === keyOf(entry)).at(-1)?.state ?? 'nothing');
 const read = async (source: Source, file: FileEntry): Promise<string> => textOf(new Uint8Array(await (await source.content(file, new AbortController().signal)).arrayBuffer()));
 const find = (list: Listing, name: string): FileEntry => {
   const file = list.files.find((f) => f.name === name);
@@ -402,3 +402,113 @@ const unsealList = (thing: Thing): Uint8Array => from64((JSON.parse(textOf(unsea
 const gunzip = async (packed: Uint8Array): Promise<Uint8Array> => {
   return new Uint8Array(await new Response(new Response(Uint8Array.from(packed)).body?.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
+
+describe('deleting', () => {
+  const steps: Step[] = [];
+  const remove = async (source: Source, all: FileEntry[]): Promise<Record<string, string>> => {
+    steps.length = 0;
+    await source.remove(all, (step) => steps.push(step));
+    return Object.fromEntries(all.map((f) => [f.name, steps.filter((s) => s.id === keyOf(f)).at(-1)?.state ?? 'nothing']));
+  };
+  const publishedAs = (id: string, owner = MARA, service = 'DOCUMENT', data: Thing['data'] = LONG): Thing => ({ service, owner, id, data, files: [`${id.replace(/^\w+-q-manager-/, '')}.txt`] });
+
+  it('F8 F15: puts one byte in exactly the place of each file, under its own name', async () => {
+    const private1 = { service: 'DOCUMENT_PRIVATE', owner: MARA, id: 'pvt-q-manager-iFEaPTBMo4', data: seal.withKey(LONG, keyNo(1)) };
+    // 0.2.7 put some private files into public places, and deleted them somewhere else.
+    const private2 = { service: 'DOCUMENT', owner: MARA, id: 'pvt-q-manager-aFEaPTBMo4', data: seal.withKey(LONG, keyNo(2)) };
+    const { world, sent } = standIn({ names: [MARA, 'Mara Fotos'], things: [publishedAs('pub-q-manager-plan'), publishedAs('pub-q-manager-plan', 'Mara Fotos'), private1, private2] });
+    const source = qdnSource();
+    const all = (await source.mine()).files;
+    expect(all).toHaveLength(4);
+    expect(new Set(Object.values(await remove(source, all)))).toEqual(new Set(['done']));
+    // One approval, also for two names.
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].map((r) => [r.service, r.name, r.identifier]).sort()).toEqual([
+      ['DOCUMENT', 'Mara Fotos', 'pub-q-manager-plan'],
+      ['DOCUMENT', MARA, 'pub-q-manager-plan'],
+      ['DOCUMENT', MARA, 'pvt-q-manager-aFEaPTBMo4'],
+      ['DOCUMENT_PRIVATE', MARA, 'pvt-q-manager-iFEaPTBMo4'],
+    ]);
+    expect(world.things).toHaveLength(4);
+    for (const thing of world.things) {
+      const left = thing.service === 'DOCUMENT_PRIVATE' ? from64((JSON.parse(textOf(unseal(bytes(thing)))) as { data: string }).data) : bytes(thing);
+      expect(textOf(left)).toBe('D');
+      // Nothing next to it says any more what was there.
+      expect([thing.title, thing.files]).toEqual([undefined, undefined]);
+    }
+    expect(world.balance).toBeCloseTo(3.25 - 0.04);
+    // F17: gone here, and on every other device.
+    expect((await source.mine()).files).toEqual([]);
+    expect((await qdnSource().mine()).files).toEqual([]);
+  });
+
+  it('F17: stays away when the node still tells of the file for a while', async () => {
+    const { world } = standIn({ things: [publishedAs('pub-q-manager-plan')] });
+    const source = qdnSource();
+    const all = (await source.mine()).files;
+    const before = world.things;
+    await remove(source, all);
+    world.things = before;
+    expect((await source.mine()).files).toEqual([]);
+  });
+
+  it('one that is refused stops none of the others and can be looked up', async () => {
+    const { world } = standIn({ things: ['a', 'b', 'c'].map((x) => publishedAs(`pub-q-manager-${x}`)), fate: (r) => (r.identifier.endsWith('b') ? 'refused' : r.identifier.endsWith('c') ? 'thereAllTheSame' : 'there') });
+    const source = qdnSource();
+    const all = (await source.mine()).files;
+    expect(await remove(source, all)).toEqual({ 'a.txt': 'done', 'b.txt': 'failed', 'c.txt': 'failed' });
+    expect(await Promise.all(all.map((f) => source.isDeleted(f)))).toEqual([true, false, true]);
+    expect(names(await source.mine())).toEqual(['b.txt']);
+    world.fails = () => 500;
+    await expect(source.isDeleted(find({ files: all, folders: [], unread: [] }, 'b.txt'))).rejects.toBeTruthy();
+  });
+
+  it('a very small file isn’t taken for a deleted one', async () => {
+    const small = files({ 'Note.txt': 'ok' }, { access: 'public' });
+    standIn();
+    const source = qdnSource();
+    await send(source, small);
+    expect(await source.isDeleted((await source.mine()).files[0])).toBe(false);
+  });
+
+  it('60 files take three approvals, and after a no nothing more is asked', async () => {
+    const { world, sent } = standIn({ things: Array.from({ length: 60 }, (_, i) => publishedAs(`pub-q-manager-${i}`)) });
+    const source = qdnSource();
+    const all = (await source.mine()).files;
+    world.ends = 'declined';
+    expect(new Set(Object.values(await remove(source, all)))).toEqual(new Set(['failed']));
+    expect(sent()).toHaveLength(1);
+    world.ends = undefined;
+    await remove(source, all);
+    expect(sent().slice(1).map((s) => s.length)).toEqual([25, 25, 10]);
+    expect((await qdnSource().mine()).files).toEqual([]);
+  });
+
+  it('the list lets go of a deleted file the next time it is saved, and not for a payment of its own', async () => {
+    const { world, sent } = standIn();
+    const source = qdnSource();
+    const items = files({ 'Route.txt': LONG, 'Tent.txt': LONG });
+    await send(source, items);
+    await remove(source, [items[0].entry]);
+    await source.saveLists([{ ...MY_LIST, notes: NO_NOTES }]);
+    expect(sent()).toHaveLength(2);
+    // What was said about it on this device waits for nothing.
+    expect(source.saved(MY_LIST).files.get(keyOf(items[0].entry))?.changed).toBe(Infinity);
+    await source.saveLists([{ ...MY_LIST, notes: notesOf([], [trips]) }]);
+    expect(sent()).toHaveLength(3);
+    const list = await unpack(from64((JSON.parse(textOf(unseal(bytes(listed(world)[0])))) as { data: string }).data), MY_LIST);
+    expect([...(list as Notes).files.values()].map((f) => f.name)).toEqual(['Tent.txt']);
+  });
+
+  it('in a group takes only the byte, whether the group is private or not', async () => {
+    const { world } = standIn({ groups: [HARBOUR, GARDEN], members: { 812: [{ member: ME }], 640: [{ member: ME }] } });
+    const source = qdnSource();
+    const sealed = files({ 'Route.txt': LONG }, { access: 'group', group: 812 });
+    const open = files({ 'Seeds.txt': LONG }, { access: 'public', group: 640 });
+    await send(source, sealed);
+    await send(source, open);
+    await remove(source, [...sealed, ...open].map((i) => i.entry));
+    expect(world.things.filter((x) => /^qm[go]_/.test(x.id)).map((x) => textOf(bytes(x)))).toEqual(['D', 'D']);
+    expect([(await qdnSource().group(812)).files, (await qdnSource().group(640)).files]).toEqual([[], []]);
+  });
+});

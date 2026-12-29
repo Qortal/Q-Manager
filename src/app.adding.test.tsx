@@ -1,6 +1,8 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Problem } from './source/source';
+import { keyOf } from './files/types';
+import { madeUpSource } from './source/madeUp';
+import { Problem, type Source } from './source/source';
 import { library } from './state/library';
 import { queue } from './state/queue';
 import { add, dialogGone, file, open } from './test/openApp';
@@ -19,7 +21,7 @@ describe('adding', () => {
     expect(file('Garden plan.pdf')).toBeVisible();
     expect(file('Garden plan (2).pdf')).toBeVisible();
     expect(file('Tent.txt')).toBeVisible();
-    expect(library.get().account?.balance).toBeCloseTo(12.37);
+    await waitFor(() => expect(library.get().account?.balance).toBeCloseTo(12.37));
   });
 
   it('F3: one that did not get through is sent alone with "Go on"', async () => {
@@ -28,7 +30,7 @@ describe('adding', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Publish 3 files' }));
     expect(await screen.findByText('2 of 3 published, 1 is missing')).toBeVisible();
     expect(within(screen.getByRole('region', { name: 'Files on their way' })).getByText('two.txt')).toBeVisible();
-    expect(screen.getByText(/Files that are done are not paid again/)).toBeVisible();
+    expect(screen.getByText(/What is done is not paid again/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Go on' }));
     expect(await screen.findByText('3 files are published')).toBeVisible();
     expect(queue.get().items.map((i) => i.state)).toEqual(['done', 'done', 'done']);
@@ -102,31 +104,51 @@ describe('adding', () => {
 
 describe('deleting', () => {
   it('F13: says what goes, what stays and what it costs before anything happens', async () => {
-    const remove = vi.fn(async () => undefined);
+    const remove = vi.fn<Source['remove']>(async (files, onStep) => files.forEach((f) => onStep({ id: keyOf(f), state: 'done' })));
     const user = await open('', { remove });
     await user.click(screen.getByRole('checkbox', { name: 'Select Garden plan.pdf' }));
     await user.click(screen.getByRole('checkbox', { name: 'Select Under the red sail.jpg' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete 2 files?' });
-    for (const text of ['What goes', 'What stays', 'This can’t be undone.', /Costs 0.02 QORT.*They belong to Mara Lind, Mara Fotos/]) expect(within(dialog).getByText(text)).toBeVisible();
+    for (const text of ['What goes', 'What stays', 'This can’t be undone.', /Costs 0.02 QORT/]) expect(within(dialog).getByText(text)).toBeVisible();
     expect(remove).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Delete 2 files' }));
     await dialogGone();
+    expect(await screen.findByText('2 files are deleted')).toBeVisible();
+    // Files of two of one's names go in one call, so Hub asks once.
     expect(remove).toHaveBeenCalledTimes(1);
     expect(file('Garden plan.pdf')).toBeNull();
-    expect(screen.getByText('2 files are deleted')).toBeVisible();
   });
 
-  it('F7: declined in Hub, the file stays and the window says why', async () => {
+  it('F7: declined in Hub, the file stays and it says why', async () => {
     const user = await open('', { remove: () => Promise.reject(new Problem('declined')) });
     await user.click(screen.getByRole('button', { name: 'More about Garden plan.pdf' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Delete 1 file' }));
-    expect(await within(dialog).findByText('Not deleted, nothing has changed. You declined it in Hub.')).toBeVisible();
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('0 of 1 deleted, 1 is still there')).toBeVisible();
+    expect(screen.getByText(/You declined it in Hub\./)).toBeVisible();
     await dialogGone();
+    await user.click(screen.getByRole('button', { name: 'Keep the rest' }));
+    expect(screen.queryByText(/still there/)).toBeNull();
     expect(file('Garden plan.pdf')).toBeVisible();
+  });
+
+  it('needs enough QORT, and says how often Hub asks', async () => {
+    const user = await open('', { account: async () => ({ ...(await madeUpSource({ pause: 0 }).account()), balance: 0.01 }) });
+    await user.keyboard('{Control>}a{/Control}{Delete}');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('You have 0.01 QORT, that is not enough.')).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: /^Delete \d+ files$/ })).toBeDisabled();
+  });
+
+  it('says what it can’t delete, and that an entry in another app stays', async () => {
+    const user = await open('?made-up=names');
+    await user.click(screen.getByRole('button', { name: 'From other apps', current: false }));
+    await user.keyboard('{Control>}a{/Control}{Delete}');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/a website, an app or a collection and stays|websites, apps or collections and stay/)).toBeVisible();
+    expect(within(dialog).getByText(/If there is a page about it in that app, delete it there, too/)).toBeVisible();
   });
 
   it('leaves the files of others alone', async () => {

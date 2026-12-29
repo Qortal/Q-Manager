@@ -100,12 +100,7 @@ export function PlaceList({ notes = false, onPick }: { notes?: boolean; onPick?:
   );
 }
 
-/** What kind of version this is, as long as it isn't the whole app. */
-export const sourceNote = (): { title: string; body: string; short: string } =>
-  theSource().madeUp ? { title: t('madeUp'), body: t('madeUpBody'), short: t('madeUpShort') } : { title: t('notAll'), body: t('notAllBody'), short: t('notAllBody') };
-
 export function Rail() {
-  const note = sourceNote();
   return (
     <Box
       component="nav"
@@ -123,10 +118,12 @@ export function Rail() {
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 1, pb: 1 }}>
         <PlaceList />
       </Box>
-      <Box sx={{ m: 1.5, p: 1.5, borderRadius: 1.5, bgcolor: 'action.hover' }}>
-        <Typography sx={{ fontSize: 13, fontWeight: 650 }}>{note.title}</Typography>
-        <Typography sx={{ fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>{note.body}</Typography>
-      </Box>
+      {theSource().madeUp ? (
+        <Box sx={{ m: 1.5, p: 1.5, borderRadius: 1.5, bgcolor: 'action.hover' }}>
+          <Typography sx={{ fontSize: 13, fontWeight: 650 }}>{t('madeUp')}</Typography>
+          <Typography sx={{ fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>{t('madeUpBody')}</Typography>
+        </Box>
+      ) : null}
     </Box>
   );
 }

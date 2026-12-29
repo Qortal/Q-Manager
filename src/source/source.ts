@@ -34,6 +34,8 @@ export type Reason =
   | 'photo'
   /** the app was closed before it was there, and the file is gone from memory */
   | 'closed'
+  /** the app was closed before it was deleted */
+  | 'stopped'
   /** nobody answered in time: nobody knows */
   | 'late'
   | 'noName'
@@ -64,7 +66,7 @@ export interface ToSave extends ListId {
   notes: Notes;
 }
 
-/** What happens to one file while a batch is published, by its id. */
+/** What happens to one file while a batch is published or deleted. `id` is its key (keyOf). */
 export type Step =
   | { id: string; state: 'sending'; progress: number }
   | { id: string; state: 'done' }
@@ -78,8 +80,6 @@ export type Step =
  */
 export interface Source {
   readonly madeUp: boolean;
-  /** it can add and change files, not delete them yet */
-  readonly keepsAll?: boolean;
   account(): Promise<Account>;
   /**
    * The files of one's own names; a name that could not be read is in `unread`. `onPart` gets what is
@@ -107,8 +107,13 @@ export interface Source {
   saveLists(lists: ToSave[]): Promise<void>;
   /** What this list on QDN says, as far as it was read or saved. */
   saved(list: ListId): Notes;
-  /** Puts the empty byte in the place of each file, under the name that published it. */
-  remove(files: FileEntry[]): Promise<void>;
+  /**
+   * Puts one byte in the place of each file, under the name that published it: the way QDN deletes.
+   * Tells about every file, and needs one approval for each portion, as `publish` does.
+   */
+  remove(files: FileEntry[], onStep: (step: Step) => void, onWait?: (waits: boolean) => void): Promise<void>;
+  /** Whether the newest thing in the place of a file is that byte, also while it waits for a block. */
+  isDeleted(file: FileEntry): Promise<boolean>;
 }
 
 /** Core lets an account have this many publishes waiting for a block, and Hub asks for so many at once. */

@@ -1,16 +1,21 @@
 import { device } from '../device/device';
 import { words } from '../device/words';
-import type { FileEntry } from '../files/types';
+import { keyOf, type FileEntry } from '../files/types';
 import { theSource } from '../source/current';
 import { reasonOf, wordsOf, type Reason, type Step, type ToPublish } from '../source/source';
-import { addFile, letGo, library, listsFor, sent, whenSaved, withFiles } from './library';
+import { t } from '../text';
+import { addFile, dropFile, letGo, library, listsFor, sent, whenSaved, withFiles } from './library';
 import { createStore } from './store';
+import { toast } from './toasts';
 
 export type ItemState = 'waiting' | 'sending' | 'done' | 'failed' | 'unsure';
+/** What is to be done with a file. */
+export type Job = 'add' | 'delete';
 
 export interface QueueItem {
+  job: Job;
   entry: FileEntry;
-  /** missing when the app was closed on the way: then it can only be looked up */
+  /** what is published; missing when the app was closed on the way: then it can only be looked up */
   file?: Blob;
   clean?: boolean;
   state: ItemState;
@@ -19,6 +24,8 @@ export interface QueueItem {
   reason?: Reason;
   /** what Hub said to it */
   said?: string;
+  /** from a window that was closed: it is looked up, and only sent again when somebody says so */
+  left?: boolean;
 }
 
 interface Queue {
@@ -29,85 +36,112 @@ interface Queue {
 }
 
 /**
- * The files on their way to QDN. Every file keeps its id from the first try to the last, so trying
- * again can never make a second copy, and what is done is never sent, or paid, twice.
+ * The files on their way to QDN, or off it. Every file keeps its id from the first try to the last, so
+ * trying again can never make a second copy, and what is done is never sent, or paid, twice.
  */
 export const queue = createStore<Queue>({ items: [], running: false, waits: false });
 
 export const isOpen = (item: QueueItem): boolean => item.state !== 'done';
-/** Still in memory, so it can be sent (again). */
-export const canGoOn = (item: QueueItem): boolean => isOpen(item) && !!item.file;
+/** It can be sent (again): a deletion needs nothing for that, a file has to be in memory still. */
+export const canGoOn = (item: QueueItem): boolean => isOpen(item) && (item.job === 'delete' || !!item.file);
 
 function mark(id: string, change: Partial<QueueItem>): void {
-  queue.set((q) => ({ items: q.items.map((i) => (i.entry.id === id ? { ...i, ...change } : i)) }));
+  queue.set((q) => ({ items: q.items.map((i) => (keyOf(i.entry) === id ? { ...i, ...change } : i)) }));
 }
 
 function arrived(id: string): void {
-  const item = queue.get().items.find((i) => i.entry.id === id);
+  const item = queue.get().items.find((i) => keyOf(i.entry) === id);
   if (!item || item.state === 'done') return;
   mark(id, { state: 'done', progress: 1, reason: undefined, said: undefined });
-  addFile(item.entry);
+  if (item.job === 'delete') dropFile(item.entry);
+  else addFile(item.entry);
   void write();
 }
 
 function onStep(step: Step): void {
   if (step.state === 'done') return arrived(step.id);
   // What got through stays through, whatever is said about it later.
-  if (queue.get().items.some((i) => i.entry.id === step.id && i.state === 'done')) return;
+  if (queue.get().items.some((i) => keyOf(i.entry) === step.id && i.state === 'done')) return;
   if (step.state === 'sending') mark(step.id, { state: 'sending', progress: step.progress, reason: undefined, said: undefined });
   else if (step.state === 'failed') mark(step.id, { state: 'failed', reason: step.reason, said: step.said });
   else mark(step.id, { state: 'unsure' });
 }
 
 /**
- * Asks QDN for every file that was sent before. What Hub calls failed can have got there all the same,
- * and would be paid twice. Returns false when it could not be asked.
+ * Asks QDN what became of these. What Hub calls failed can have got there all the same, and would be
+ * paid twice. With `again`, what isn't there waits for its next try. Returns false when it could not be asked.
  */
-async function lookUp(): Promise<boolean> {
-  for (const item of queue.get().items.filter((i) => i.state === 'unsure' || i.state === 'failed')) {
+async function lookUp(which: (item: QueueItem) => boolean, again: boolean): Promise<boolean> {
+  for (const item of queue.get().items.filter((i) => (i.state === 'unsure' || i.state === 'failed') && which(i))) {
+    const { job, entry } = item;
+    const id = keyOf(entry);
     try {
-      if (await theSource().isPublished(item.entry)) arrived(item.entry.id);
-      else mark(item.entry.id, item.file ? { state: 'waiting', progress: 0 } : { state: 'failed', reason: 'closed' });
+      if (await (job === 'delete' ? theSource().isDeleted(entry) : theSource().isPublished(entry))) arrived(id);
+      else mark(id, again && canGoOn(item) ? { state: 'waiting', progress: 0, reason: undefined, said: undefined, left: undefined } : { state: 'failed', reason: job === 'delete' ? 'stopped' : 'closed' });
     } catch {
-      mark(item.entry.id, { state: 'unsure', reason: 'node', said: undefined });
+      mark(id, { state: 'unsure', reason: 'node', said: undefined });
       return false;
     }
   }
   return true;
 }
 
-/** Sends everything that is not on QDN yet. One run at a time; files added meanwhile go next. */
-export async function goOn(): Promise<void> {
+/** Sends some files that go together, and says of each what became of it. */
+async function send(job: Job, items: readonly QueueItem[]): Promise<void> {
+  const onWait = (waits: boolean) => queue.set({ waits });
+  const entries = items.map((i) => i.entry);
+  if (job === 'delete') return theSource().remove(entries, onStep, onWait);
+  // Names and folders that still wait in the same lists go along: the list is paid for anyway.
+  const lists = withFiles(listsFor(entries), entries);
+  await theSource().publish(items.flatMap(({ entry, file, clean }) => (file ? [{ entry, file, clean }] : [])), lists, onStep, onWait);
+  await sent(lists);
+}
+
+/** Sends what waits. One run at a time; what is added meanwhile goes next. Nothing is sent unless `first` says so. */
+async function run(first: () => Promise<boolean> = () => Promise.resolve(true)): Promise<void> {
   if (queue.get().running) return;
   queue.set({ running: true });
   try {
     await whenSaved();
-    if (!(await lookUp())) return;
-    let next = queue.get().items.filter(canGoOn);
-    while (next.length) {
+    if (!(await first())) return;
+    for (;;) {
+      const [next, ...others] = queue.get().items.filter((i) => i.state === 'waiting');
+      if (!next) break;
+      const { job } = next;
+      const batch = [next, ...others.filter((i) => i.job === job)];
+      const ids = new Set(batch.map((i) => keyOf(i.entry)));
+      const now = () => queue.get().items.filter((i) => ids.has(keyOf(i.entry)));
       // First written down, then sent: whatever happens, it can be looked up (F3).
       await write();
-      const batch = new Set(next.map((i) => i.entry.id));
-      for (const id of batch) mark(id, { state: 'waiting', progress: 0, reason: undefined, said: undefined });
-      // Names and folders that still wait in the same lists go along: the list is paid for anyway.
-      const entries = next.map((i) => i.entry);
-      const lists = withFiles(listsFor(entries), entries);
       try {
-        await theSource().publish(next.flatMap(({ entry, file, clean }) => (file ? [{ entry, file, clean }] : [])), lists, onStep, (waits) => queue.set({ waits }));
-        await sent(lists);
+        await send(job, batch);
         // Nobody said how it ended: not sure, so it is looked up before anything is sent again.
-        for (const i of queue.get().items) if (batch.has(i.entry.id) && (i.state === 'waiting' || i.state === 'sending')) mark(i.entry.id, { state: 'unsure' });
+        for (const i of now()) if (i.state === 'waiting' || i.state === 'sending') mark(keyOf(i.entry), { state: 'unsure' });
       } catch (e) {
-        for (const i of queue.get().items) if (batch.has(i.entry.id) && isOpen(i)) mark(i.entry.id, { state: 'failed', reason: reasonOf(e), said: wordsOf(e) });
+        for (const i of now()) if (isOpen(i)) mark(keyOf(i.entry), { state: 'failed', reason: reasonOf(e), said: wordsOf(e) });
         await letGo();
       }
-      next = queue.get().items.filter((i) => i.state === 'waiting' && canGoOn(i) && !batch.has(i.entry.id));
     }
   } finally {
     queue.set({ running: false, waits: false });
+    tellDeleted();
     void write();
     void refreshBalance();
   }
+}
+
+/** Somebody wants the rest, too. What was sent before is looked up first. */
+export const goOn = (): Promise<void> => run(() => lookUp(() => true, true));
+
+/** Finds out what became of files another window has left, and sends nothing. */
+const onlyLook = (): Promise<void> => run(() => lookUp((i) => !!i.left, false).then(() => false));
+
+/** When nothing but deletions was to do and all are done, a short word is enough. What didn't work stays on the card. */
+function tellDeleted(): void {
+  const { items } = queue.get();
+  if (!items.length || items.some((i) => isOpen(i) || i.job !== 'delete')) return;
+  queue.set({ items: [] });
+  toast(t('deleted', { n: items.length }), { kind: 'success' });
 }
 
 async function refreshBalance(): Promise<void> {
@@ -119,12 +153,22 @@ async function refreshBalance(): Promise<void> {
   }
 }
 
-export function enqueue(files: readonly ToPublish[]): void {
+function put(items: readonly Omit<QueueItem, 'state' | 'progress'>[]): void {
   // A finished batch makes room for the new one.
   const left = queue.get().items.some(isOpen) ? queue.get().items : [];
-  queue.set({ items: [...left, ...files.map(({ entry, file, clean }): QueueItem => ({ entry, file, clean, state: 'waiting', progress: 0 }))] });
-  void goOn();
+  const open = new Set(left.filter(isOpen).map((i) => keyOf(i.entry)));
+  const fresh = items.filter((i) => !open.has(keyOf(i.entry)));
+  const again = new Set(fresh.map((i) => keyOf(i.entry)));
+  queue.set({ items: [...left.filter((i) => !again.has(keyOf(i.entry))), ...fresh.map((i): QueueItem => ({ ...i, state: 'waiting', progress: 0 }))] });
+  // What is stuck stays so until somebody wants it again: whoever adds a file isn't asked once more for what they declined.
+  const wanted = new Set(items.map((i) => keyOf(i.entry)));
+  void run(() => lookUp((i) => wanted.has(keyOf(i.entry)), true));
 }
+
+export const enqueue = (files: readonly ToPublish[]): void => put(files.map(({ entry, file, clean }) => ({ job: 'add', entry, file, clean })));
+
+/** A file leaves the list when QDN has taken its deletion, not before (F7). */
+export const deleteFiles = (files: readonly FileEntry[]): void => put(files.map((entry) => ({ job: 'delete', entry })));
 
 /** Forgets what is not on QDN. What is on its way right now can't be called back. */
 export function leaveRest(): void {
@@ -140,6 +184,8 @@ interface Kept {
   /** when that window last said that it is there */
   at: number;
   entries: FileEntry[];
+  /** keys of those that were to be deleted */
+  leaving?: string[];
 }
 
 const WINDOW = Math.random().toString(36).slice(2);
@@ -154,16 +200,25 @@ const LOOK_AGAIN = 20;
 
 let signs: ReturnType<typeof setInterval> | undefined;
 
+/** Up to Hub 3.0.3 every app can read what lies on the device. The lists on QDN have the keys. */
+function withoutKeys({ small: _small, ...entry }: FileEntry): FileEntry {
+  if (!entry.seal) return entry;
+  const { key: _key, iv: _iv, sum: _sum, ...seal } = entry.seal;
+  return { ...entry, seal };
+}
+
 /** Writes down what is on its way. */
 async function write(): Promise<void> {
   const address = library.get().account?.address;
-  const entries = queue.get().items.filter(isOpen).map(({ entry }) => entry);
+  const open = queue.get().items.filter(isOpen);
+  const entries = open.map(({ entry }) => withoutKeys(entry));
+  const leaving = open.filter((i) => i.job === 'delete').map((i) => keyOf(i.entry));
   clearInterval(signs);
   if (entries.length) signs = setInterval(() => void write(), SIGN_MS);
   if (!address) return;
   await device().update<Record<string, Kept>>(`batches ${address}`, (all = {}) => {
     const { [WINDOW]: _mine, ...others } = all;
-    const next = entries.length ? { ...others, [WINDOW]: { at: Date.now(), entries } } : others;
+    const next = entries.length ? { ...others, [WINDOW]: { at: Date.now(), entries, ...(leaving.length ? { leaving } : {}) } } : others;
     return Object.keys(next).length ? next : undefined;
   });
 }
@@ -172,26 +227,24 @@ async function write(): Promise<void> {
 export async function takeOver(): Promise<void> {
   const address = library.get().account?.address;
   if (!address) return;
-  let found: FileEntry[] = [];
+  let found: Pick<QueueItem, 'job' | 'entry'>[] = [];
   const said = closed.all();
   await device().update<Record<string, Kept>>(`batches ${address}`, (all = {}) => {
     const isGone = ([window, { at }]: [string, Kept]) => window !== WINDOW && (said.includes(window) || Date.now() - at > GONE_MS);
-    found = Object.entries(all).filter(isGone).flatMap(([, kept]) => kept.entries);
+    found = Object.entries(all).filter(isGone).flatMap(([, { entries, leaving = [] }]) => entries.map((entry) => ({ job: leaving.includes(keyOf(entry)) ? 'delete' : 'add', entry }) as const));
     const rest = Object.entries(all).filter((one) => !isGone(one));
     return rest.length ? Object.fromEntries(rest) : undefined;
   });
   closed.drop(said);
-  const here = new Set(queue.get().items.map((i) => i.entry.id));
-  const items = found.filter((entry) => !here.has(entry.id)).map((entry): QueueItem => ({ entry, state: 'unsure', progress: 0 }));
+  const here = new Set(queue.get().items.map((i) => keyOf(i.entry)));
+  const items = found.filter(({ entry }) => !here.has(keyOf(entry))).map((i): QueueItem => ({ ...i, state: 'unsure', progress: 0, left: true }));
   if (!items.length) return;
   queue.set((q) => ({ items: [...items, ...q.items] }));
-  await write();
-  await goOn();
-  for (let i = 0; i < LOOK_AGAIN && queue.get().items.some((x) => x.reason === 'closed'); i += 1) {
+  await onlyLook();
+  for (let i = 0; i < LOOK_AGAIN && queue.get().items.some((x) => x.left && isOpen(x)); i += 1) {
     await new Promise((go) => setTimeout(go, LOOK_AGAIN_MS));
-    if (!queue.get().running) await lookUp();
+    await onlyLook();
   }
-  await write();
 }
 
 /** Begins to look after files that were left on their way. */

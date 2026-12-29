@@ -14,8 +14,12 @@ export function isMine(file: FileEntry): boolean {
   return !!library.get().account?.names.includes(file.owner);
 }
 
-/** Deleting files on QDN comes with a later version. */
-export const canDelete = (file: FileEntry): boolean => isMine(file) && !theSource().keepsAll;
+/** Core looks at what comes into these places, and wouldn't take the byte that deletes. */
+const WHOLE = /^(WEBSITE|GIF_REPOSITORY|JSON|QCHAT_ATTACHMENT)$/;
+
+/** Websites and apps are more than a file, and what has no id can't be named to Hub. */
+export const canBeDeleted = (file: FileEntry): boolean => !!file.id && kindOf(file) !== 'page' && !WHOLE.test(file.service);
+export const canDelete = (file: FileEntry): boolean => isMine(file) && canBeDeleted(file);
 
 /** What another app published has its name there, and no place in folders here. */
 export const canArrange = (file: FileEntry): boolean => isMine(file) && typeof file.from !== 'object';

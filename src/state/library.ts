@@ -254,13 +254,19 @@ export function deleteFolder(place: Place, folder: Folder): void {
 /** Only whoever made a folder in a group can change it. */
 export const canChangeFolder = (folder: Folder): boolean => !folder.owner || !!library.get().account?.names.includes(folder.owner);
 
-/** Off QDN first, off the list after. When it fails, everything is as it was. */
-export async function deleteFiles(files: readonly FileEntry[]): Promise<void> {
-  await theSource().remove([...files]);
-  files.forEach(forgetContent);
-  const gone = new Set(files.map(keyOf));
-  const of = new Map(files.map((f) => [f.group ?? -1, placeOfFile(f)]));
-  for (const place of of.values()) change(place, (list) => ({ ...list, files: list.files.filter((f) => !gone.has(keyOf(f))) }));
+/** A file that is no longer on QDN leaves the list, and nothing about it waits any longer. */
+export function dropFile(file: FileEntry): void {
+  const key = keyOf(file);
+  forgetContent(file);
+  void keep((changes) =>
+    Object.fromEntries(
+      Object.entries(changes).flatMap(([list, { notes, ...id }]) => {
+        const rest = { ...notes, files: new Map([...notes.files].filter(([k]) => k !== key)) };
+        return sizeOf(rest) ? [[list, { ...id, notes: rest }]] : [];
+      }),
+    ),
+  );
+  change(placeOfFile(file), (list) => ({ ...list, files: list.files.filter((f) => keyOf(f) !== key) }));
 }
 
 // ---- saving --------------------------------------------------------------------------------------

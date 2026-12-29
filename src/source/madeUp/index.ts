@@ -122,21 +122,22 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
       const stumbles = !stumbled && files.length >= 3 ? files.length - 2 : -1;
       for (const [i, item] of files.entries()) {
         const { entry } = item;
+        const id = keyOf(entry);
         let file: Blob;
         try {
           file = await contentToSend(item);
         } catch (e) {
-          onStep({ id: entry.id, state: 'failed', reason: reasonOf(e) });
+          onStep({ id, state: 'failed', reason: reasonOf(e) });
           continue;
         }
         for (let progress = 0; progress < 1; progress += 0.2) {
-          onStep({ id: entry.id, state: 'sending', progress });
+          onStep({ id, state: 'sending', progress });
           await wait(150 * pause);
           if (i === stumbles && progress > 0.5) break;
         }
         if (i === stumbles) {
           stumbled = true;
-          onStep({ id: entry.id, state: 'failed', reason: 'node' });
+          onStep({ id, state: 'failed', reason: 'node' });
           continue;
         }
         added.set(entry.id, file);
@@ -144,7 +145,7 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
         balance -= costOf(1);
         const list = listAt(entry.group);
         put(entry.group, { ...list, files: [entry, ...list.files] });
-        onStep({ id: entry.id, state: 'done' });
+        onStep({ id, state: 'done' });
       }
     },
 
@@ -157,17 +158,21 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
 
     saved,
 
-    async remove(files: FileEntry[]) {
-      await wait(700 * pause);
-      balance -= costOf(files.length);
+    async remove(files: FileEntry[], onStep: (step: Step) => void) {
       for (const f of files) {
+        onStep({ id: keyOf(f), state: 'sending', progress: 0 });
+        await wait(400 * pause);
+        balance -= costOf(1);
         const url = pictures.get(f.id);
         if (url) URL.revokeObjectURL(url);
         pictures.delete(f.id);
         added.delete(f.id);
         const list = listAt(f.group);
         put(f.group, { ...list, files: list.files.filter((x) => keyOf(x) !== keyOf(f)) });
+        onStep({ id: keyOf(f), state: 'done' });
       }
     },
+
+    isDeleted: async (file) => !listAt(file.group).files.some((f) => keyOf(f) === keyOf(file)),
   };
 }

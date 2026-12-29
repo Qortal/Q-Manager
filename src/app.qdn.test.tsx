@@ -33,23 +33,27 @@ describe('the app on QDN', () => {
     await dialogGone();
   });
 
-  it('only offers what this version can do: everything but deleting files', async () => {
+  it('offers what can be done with a file of one’s own, and not what can’t', async () => {
     known();
     const { user, hub } = await open(world);
     expect(screen.getByRole('button', { name: 'Add files' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'New folder' })).toBeVisible();
-    expect(screen.getByText(/Deleting files and links to private files come with the next version/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'More about Trips' }));
     expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Rename', 'Move to…', 'Delete folder']);
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Open the folder Trips' }));
     await user.click(screen.getByRole('button', { name: 'More about fjord.txt' }));
-    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Details', 'Copy link', 'Save', 'Rename', 'Move to…', 'Unpin']);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Open', 'Details', 'Copy link', 'Save', 'Rename', 'Move to…', 'Unpin', 'Delete']);
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('checkbox', { name: 'Select fjord.txt' }));
-    expect(within(screen.getByRole('toolbar')).queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Delete' })).toBeEnabled();
     await user.keyboard('{Delete}');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    await dialogGone();
+    // A website is more than a file.
+    await user.click(screen.getByRole('button', { name: 'From other apps', current: false }));
+    await user.click(screen.getByRole('button', { name: 'More about My garden' }));
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
     expect(hub.map((r) => r.action)).toEqual(['GET_USER_ACCOUNT']);
   });
 

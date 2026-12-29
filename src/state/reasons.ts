@@ -14,6 +14,7 @@ export const REASON_TEXT: Record<Reason, TextKey> = {
   list: 'reasonList',
   photo: 'reasonPhoto',
   closed: 'reasonClosed',
+  stopped: 'reasonStopped',
   late: 'reasonLate',
   noName: 'noName',
   unknown: 'reasonUnknown',
