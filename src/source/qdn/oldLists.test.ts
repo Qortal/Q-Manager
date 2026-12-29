@@ -3,6 +3,13 @@ import type { Notes } from '../../lists/notes';
 import { folder, oldFile, oldList, oldPrivate } from '../../test/world';
 import { joinOldLists, readOldList, type OldList } from './oldLists';
 
+interface Used {
+  user: number;
+  system: number;
+}
+/** Tests run in Node, the app doesn't. */
+declare const process: { cpuUsage: (since?: Used) => Used };
+
 const read = (raw: unknown): OldList => {
   const list = readOldList(raw);
   if (!list) throw new Error('not a list');
@@ -88,9 +95,11 @@ describe('a list of 0.2.7', () => {
     const folders = Array.from({ length: 200 }, (_, i) => folder(`Folder ${i}`, ...Array.from({ length: 10 }, (__, j) => oldFile(`file ${i * 10 + j}.txt`, { identifier: `q-manager-858-${i}x${j}` }))));
     let deep = folder('end');
     for (let i = 0; i < 3000; i++) deep = folder(`${i}`, deep);
-    const start = performance.now();
+    // The work it takes, not the time: that also depends on what else the computer does.
+    const start = process.cpuUsage();
     const known = join(oldList({ public: [folder('Root', ...folders, deep)] }), oldList({ public: [folder('Root', ...folders)] }, NOW - DAY));
-    expect(performance.now() - start).toBeLessThan(2000);
+    const { user, system } = process.cpuUsage(start);
+    expect((user + system) / 1000).toBeLessThan(2000);
     expect(known.files.size).toBe(2000);
     expect(known.folders.size).toBe(3201);
   });

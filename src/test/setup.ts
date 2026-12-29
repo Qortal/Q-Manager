@@ -1,6 +1,6 @@
 /** What a browser has and jsdom doesn't, and a fresh app for every test. Nothing here reaches a node or a Hub. */
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { memoryDevice, setDevice } from '../device/device';
 import { forgetMode } from '../hub-theme/mode';
@@ -9,6 +9,9 @@ import { library } from '../state/library';
 import { queue } from '../state/queue';
 import { clearToasts } from '../state/toasts';
 import { view } from '../state/view';
+
+// On a busy computer a window takes longer than a second to come up.
+configure({ asyncUtilTimeout: 5000 });
 
 let width = 1280;
 const lists = new Set<{ query: string; listeners: Set<(e: { matches: boolean }) => void> }>();
