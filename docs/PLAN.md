@@ -80,7 +80,7 @@ Hub's colours, changing with Hub at once. Three layouts by width: places at the 
 
 **Languages.** The 12 that Hub speaks: Arabic, Chinese, English, Estonian, Finnish, French, German, Italian, Japanese, Portuguese, Russian, Spanish. The app starts in Hub's language and changes with it at once, also while a window is open. Only the texts of the language that shows are loaded. Numbers, days and names in a row are written the way the language does it, and every text has the forms it needs for one, two or many. For Arabic the whole page turns round; names, pictures and texts keep their own direction. A test looks that no language lacks a text or a form, and the picture check that no word is cut off.
 
-**Long lists.** Only what is near the window is drawn. With 10,000 files the first ones show after about a second, at the second start after less than half of one, and a tick or a letter in the search takes one or two tenths.
+**Long lists.** Only what is near the window is drawn. With 10,000 files the first ones show after about a second, at the second start after about half of one, and a tick or a letter in the search takes one or two tenths.
 
 ## 7. Stages
 
