@@ -20,7 +20,7 @@ import { queue } from '../state/queue';
 import { remember, wasSeen } from '../state/seen';
 import { useShown, type Shown } from '../state/shown';
 import { chooseAll, clearFilter, clearSelection, enter, show, view } from '../state/view';
-import { t, type TextKey } from '../text';
+import { listed, sentences, t, type TextKey } from '../text';
 import { EmptyState } from './common/EmptyState';
 import { BottomBars } from './BottomBars';
 import { DropZone } from './DropZone';
@@ -108,12 +108,12 @@ function OldFolders() {
 function Notes({ shelf, again }: { shelf: Shelf; again: () => void }) {
   const { unread = [], notes = [] } = shelf.list ?? {};
   const said = (['someFiles', 'savedFolders'] as const).filter((n) => notes.includes(n)).map((n) => t(NOTE_TEXT[n]));
-  const missing = [shelf.failed ? t('notFresh') : '', unread.length ? t('notReadSome', { n: unread.length, names: unread.join(', ') }) : '', ...said].filter(Boolean);
+  const missing = sentences([shelf.failed ? t('notFresh') : '', unread.length ? t('notReadSome', { n: unread.length, names: listed(unread) }) : '', ...said]);
   return (
     <>
       {missing.length ? (
         <Alert severity="warning" sx={{ mt: 1.5, alignItems: 'center' }} action={<Button color="inherit" onClick={again} sx={{ minHeight: 44, whiteSpace: 'nowrap' }}>{t('tryAgain')}</Button>}>
-          {missing.join(' ')}
+          {missing}
         </Alert>
       ) : null}
       {notes.includes('noFolders') ? <Hint note="noFolders" /> : null}

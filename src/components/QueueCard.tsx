@@ -13,7 +13,7 @@ import { scrollStop, usePhoneLayout } from '../hub/frame';
 import { AT_ONCE } from '../source/source';
 import { canGoOn, goOn, isOpen, leaveRest, queue, type ItemState, type Job, type QueueItem } from '../state/queue';
 import { sayWhy } from '../state/reasons';
-import { someNames, t, type TextKey } from '../text';
+import { sentences, someNames, t, type TextKey } from '../text';
 import { GRAPHIC_CONTRAST, statusText } from '../theme/tone';
 import { ProgressLine } from './common/ProgressLine';
 
@@ -27,7 +27,7 @@ function Row({ item }: { item: QueueItem }) {
   return (
     <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 34 }}>
       <Icon aria-hidden sx={{ fontSize: 18, color, flexShrink: 0 }} />
-      <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: 14 }}>
+      <Typography noWrap dir="auto" sx={{ flex: 1, minWidth: 0, fontSize: 14 }}>
         {item.entry.name}
       </Typography>
       <Typography noWrap sx={{ fontSize: 13, color: item.state === 'failed' ? statusText('error') : 'text.secondary', flexShrink: 0 }}>
@@ -89,7 +89,7 @@ export function QueueCard() {
               {t('queueWaits', { most: AT_ONCE })}
             </Typography>
           ) : at && !openList ? (
-            <Typography noWrap sx={{ mt: 0.75, fontSize: 13, color: 'text.secondary' }}>
+            <Typography noWrap dir="auto" sx={{ mt: 0.75, fontSize: 13, color: 'text.secondary' }}>
               {at.entry.name}
             </Typography>
           ) : null}
@@ -107,7 +107,7 @@ export function QueueCard() {
         <Box sx={{ px: 2, pb: 1.5 }}>
           {openList ? null : <Typography sx={{ fontSize: 13.5, lineHeight: 1.45, overflowWrap: 'anywhere' }}>{someNames(missing.map((i) => i.entry.name))}</Typography>}
           <Typography sx={{ fontSize: 13.5, lineHeight: 1.45, color: 'text.secondary' }}>
-            {[...reasons, more === 'goOn' ? t('queueStuckBody') : ''].filter(Boolean).join(' ')}
+            {sentences([...reasons, more === 'goOn' ? t('queueStuckBody') : ''])}
           </Typography>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 1 }}>
             {more ? (

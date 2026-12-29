@@ -9,6 +9,7 @@ import { library } from '../state/library';
 import { queue } from '../state/queue';
 import { clearToasts } from '../state/toasts';
 import { view } from '../state/view';
+import { forgetLanguage } from '../text/language';
 
 // On a busy computer a window takes longer than a second to come up.
 configure({ asyncUtilTimeout: 5000 });
@@ -64,6 +65,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   forgetMode();
+  forgetLanguage();
   setSource(null);
   setDevice(memoryDevice());
   [library, view, queue].forEach((store) => store.reset());

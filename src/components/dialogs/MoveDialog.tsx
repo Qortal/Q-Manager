@@ -38,7 +38,7 @@ export function MoveDialog({ files, folders, all }: { files: FileEntry[]; folder
     <ListItem key={id ?? 'root'} disablePadding>
       <ListItemButton selected={to === id} aria-current={to === id ? 'true' : undefined} disabled={!!id && own.has(id)} onClick={() => setTo(id)} sx={{ minHeight: 46, borderRadius: 1, pl: 1.5 + Math.min(depth, 6) * 2.5 }}>
         <ListItemIcon sx={{ minWidth: 36 }}>{id ? <FolderOutlinedIcon /> : <FolderSharedOutlinedIcon />}</ListItemIcon>
-        <ListItemText primary={name} slotProps={{ primary: { noWrap: true, sx: { fontSize: 15 } } }} />
+        <ListItemText primary={name} slotProps={{ primary: { noWrap: true, dir: 'auto', sx: { fontSize: 15 } } }} />
         {to === id ? <CheckIcon aria-hidden sx={{ color: 'primary.main', fontSize: 20 }} /> : null}
       </ListItemButton>
     </ListItem>

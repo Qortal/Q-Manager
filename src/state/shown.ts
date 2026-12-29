@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { branchOf, countKinds, filterFiles, isFiltered, placesIn, sections, sortFiles, sortFolders, type Filter, type Section, type Sort } from '../files/order';
 import { keyOf, type FileEntry, type Folder, type Kind, type Listing } from '../files/types';
+import { useLanguage } from '../text';
 import { library, shelfOf, type Place } from './library';
 import { view } from './view';
 
@@ -56,5 +57,10 @@ export function useShown(): Shown {
   const filter = view.use((v) => v.filter);
   const sort = view.use((v) => v.sort);
   const list = library.use((s) => shelfOf(s, place).list);
-  return useMemo(() => shownOf(list, place, folder, filter, sort), [list, place, folder, filter, sort]);
+  const language = useLanguage();
+  return useMemo(() => {
+    // The headings are texts, and names are put in order the way the language does it.
+    void language;
+    return shownOf(list, place, folder, filter, sort);
+  }, [language, list, place, folder, filter, sort]);
 }

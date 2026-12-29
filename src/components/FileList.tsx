@@ -11,7 +11,7 @@ import { canChangeFolder } from '../state/library';
 import { queue } from '../state/queue';
 import type { Shown } from '../state/shown';
 import { choose, enter, openFile, view } from '../state/view';
-import { t } from '../text';
+import { t, useLanguage } from '../text';
 import { AccessIcon } from './Badge';
 import { ActionMenu, type ActionMenuItem } from './common/ActionMenu';
 import { dragged, OVER, useDrop } from './dragging';
@@ -27,6 +27,24 @@ export interface ListProps {
   columns: boolean;
   /** whether it matters who a file is from: in a group, or with several names */
   withOwner: boolean;
+}
+
+/** "3.4 MB · Today · Mara Lind". When there is no room for all of it, the names get shorter, each at its own end. */
+function Facts({ facts, names = [], size = 13 }: { facts: string[]; names?: string[]; size?: number }) {
+  const first = facts.filter(Boolean).join(' · ');
+  return (
+    <Typography noWrap component="span" sx={{ display: 'flex', minWidth: 0, fontSize: size, color: 'text.secondary', whiteSpace: 'pre' }}>
+      {first}
+      {names.filter(Boolean).map((name, i) => (
+        <Fragment key={i}>
+          {first || i ? ' · ' : ''}
+          <Box component="span" dir="auto" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {name}
+          </Box>
+        </Fragment>
+      ))}
+    </Typography>
+  );
 }
 
 /** Name, who, when, size, menu. */
@@ -131,7 +149,7 @@ const drag = ({ file, shown, mouse }: FileProps) => (mouse && canArrange(file) ?
 const FileRow = memo(function FileRow({ columns, ...props }: FileProps & { columns: boolean }) {
   const { file, shown, withOwner, where, inGroup, leaving } = props;
   const { selected, choosing, onClick, handlers, toggle } = useFileClick(file, shown.order);
-  const small = [formatSize(file.size), formatDay(file.at), withOwner ? ownerText(file, inGroup) : '', where].filter(Boolean).join(' · ');
+  const owner = withOwner ? ownerText(file, inGroup) : '';
   return (
     <Box component="li" {...inSpot(props)} {...drag(props)} sx={[rowSx(selected), leaving && LEAVING] as SxProps<Theme>}>
       <Box sx={{ pl: 1, py: 0.75, position: 'relative', zIndex: 1 }} onClick={onClick}>
@@ -150,20 +168,18 @@ const FileRow = memo(function FileRow({ columns, ...props }: FileProps & { colum
         sx={{ flex: 1, minWidth: 0, minHeight: 58, px: 1.5, textAlign: 'start', justifyContent: 'flex-start', borderRadius: 1.5, display: 'grid', gridTemplateColumns: columns ? COLUMNS.replace(' 44px', '') : 'minmax(0, 1fr)', alignItems: 'center', columnGap: 2 }}
       >
         <Box sx={{ minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35 }}>
+          <Typography noWrap dir="auto" sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35 }}>
             {file.name}
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
             <AccessIcon access={file.access} />
-            <Typography noWrap component="span" sx={{ fontSize: 13, color: 'text.secondary' }}>
-              {leaving ? t('leaving') : columns ? [t(file.access === 'public' ? 'public' : file.access === 'private' ? 'private' : 'groupOnly'), where].filter(Boolean).join(' · ') : small}
-            </Typography>
+            {leaving ? <Facts facts={[t('leaving')]} /> : columns ? <Facts facts={[t(file.access === 'public' ? 'public' : file.access === 'private' ? 'private' : 'groupOnly')]} names={[where]} /> : <Facts facts={[formatSize(file.size), formatDay(file.at)]} names={[owner, where]} />}
           </Box>
         </Box>
         {columns ? (
           <>
-            <Typography noWrap component="span" sx={{ fontSize: 14, color: 'text.secondary' }}>
-              {withOwner ? ownerText(file, inGroup) : ''}
+            <Typography noWrap component="span" dir="auto" sx={{ fontSize: 14, color: 'text.secondary' }}>
+              {owner}
             </Typography>
             <Typography noWrap component="span" sx={{ fontSize: 14, color: 'text.secondary' }}>
               {formatDay(file.at)}
@@ -180,8 +196,9 @@ const FileRow = memo(function FileRow({ columns, ...props }: FileProps & { colum
 });
 
 /** How much lies in a folder, and in a group whose it is. */
-const aboutFolder = (folder: Folder, count: number, inGroup: boolean): string =>
-  [t('itemsInFolder', { n: count }), !inGroup ? '' : !folder.owner ? t('onlyYouSee') : canChangeFolder(folder) ? t('you') : folder.owner].filter(Boolean).join(' · ');
+const AboutFolder = ({ folder, count, inGroup, size }: { folder: Folder; count: number; inGroup: boolean; size?: number }) => (
+  <Facts facts={[t('items', { n: count })]} names={[!inGroup ? '' : !folder.owner ? t('onlyYouSee') : canChangeFolder(folder) ? t('you') : folder.owner]} size={size} />
+);
 
 interface FolderProps extends Spot {
   folder: Folder;
@@ -193,6 +210,7 @@ interface FolderProps extends Spot {
 const dragFolder = (folder: Folder, mouse: boolean) => (mouse && canChangeFolder(folder) ? dragged(() => ({ files: [], folders: [folder] })) : {});
 
 const FolderRow = memo(function FolderRow({ folder, count, inGroup, mouse, ...spot }: FolderProps) {
+  useLanguage();
   const { over, target } = useDrop(folder.id);
   return (
     <Box component="li" {...inSpot(spot)} {...target} {...dragFolder(folder, mouse)} sx={[rowSx(false), over && OVER] as SxProps<Theme>}>
@@ -201,12 +219,10 @@ const FolderRow = memo(function FolderRow({ folder, count, inGroup, mouse, ...sp
           <FolderThumb />
         </Box>
         <Box sx={{ minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35 }}>
+          <Typography noWrap dir="auto" sx={{ fontSize: 15, fontWeight: 600, lineHeight: 1.35 }}>
             {folder.name}
           </Typography>
-          <Typography noWrap sx={{ fontSize: 13, color: 'text.secondary' }}>
-            {aboutFolder(folder, count, inGroup)}
-          </Typography>
+          <AboutFolder folder={folder} count={count} inGroup={inGroup} />
         </Box>
       </ButtonBase>
       {canChangeFolder(folder) ? <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ mr: 0.5 }} /> : null}
@@ -224,14 +240,12 @@ const FileTile = memo(function FileTile(props: FileProps) {
           <Thumb file={file} icon={40} />
         </Box>
         <Box sx={{ pl: 1.25, pr: 5, py: 1, minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35 }}>
+          <Typography noWrap dir="auto" sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35 }}>
             {file.name}
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
             <AccessIcon access={file.access} size={14} />
-            <Typography noWrap component="span" sx={{ fontSize: 12.5, color: 'text.secondary' }}>
-              {leaving ? t('leaving') : [where || formatDay(file.at), withOwner ? ownerText(file, inGroup) : formatSize(file.size)].join(' · ')}
-            </Typography>
+            {leaving ? <Facts facts={[t('leaving')]} size={12.5} /> : <Facts facts={[where ? '' : formatDay(file.at), withOwner ? '' : formatSize(file.size)]} names={[where, withOwner ? ownerText(file, inGroup) : '']} size={12.5} />}
           </Box>
         </Box>
       </ButtonBase>
@@ -246,6 +260,7 @@ const FileTile = memo(function FileTile(props: FileProps) {
 });
 
 const FolderTile = memo(function FolderTile({ folder, count, inGroup, mouse, ...spot }: FolderProps) {
+  useLanguage();
   const { over, target } = useDrop(folder.id);
   return (
     <Box component="li" {...inSpot(spot)} {...target} {...dragFolder(folder, mouse)} sx={{ position: 'relative', minWidth: 0, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: 'background.paper', '@media (hover: hover)': { '&:hover': { borderColor: 'text.secondary' } }, ...(over ? OVER : {}) }}>
@@ -254,12 +269,10 @@ const FolderTile = memo(function FolderTile({ folder, count, inGroup, mouse, ...
           <FolderThumb />
         </Box>
         <Box sx={{ minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35 }}>
+          <Typography noWrap dir="auto" sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35 }}>
             {folder.name}
           </Typography>
-          <Typography noWrap sx={{ fontSize: 12.5, color: 'text.secondary' }}>
-            {aboutFolder(folder, count, inGroup)}
-          </Typography>
+          <AboutFolder folder={folder} count={count} inGroup={inGroup} size={12.5} />
         </Box>
       </ButtonBase>
       {canChangeFolder(folder) ? <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ position: 'absolute', right: 0, top: 8 }} /> : null}

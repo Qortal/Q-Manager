@@ -43,7 +43,7 @@ export function PlaceRow({ place, icon, label, note, end, onPick, big = false }:
         {icon}
       </Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography noWrap sx={{ fontSize: big ? 15.5 : 14.5, fontWeight: here || big ? 650 : 500, lineHeight: 1.35 }}>
+        <Typography noWrap dir="auto" sx={{ fontSize: big ? 15.5 : 14.5, fontWeight: here || big ? 650 : 500, lineHeight: 1.35 }}>
           {label}
         </Typography>
         {note ? (

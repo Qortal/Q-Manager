@@ -1,9 +1,8 @@
-/** English. A text with two forms is chosen by {n}. */
+/** English. A text with several forms is chosen by {n}. */
 export const en = {
   // places
   appName: 'Q-Manager',
   myFiles: 'My files',
-  groupFiles: 'Group files',
   groups: 'Groups',
   otherApps: 'From other apps',
   otherAppsBody: 'What your names have published with other apps.',
@@ -27,6 +26,11 @@ export const en = {
   more: 'More about {name}',
   items: { one: '{n} item', other: '{n} items' },
   namesAndMore: '{names} and {n} more',
+  /** between names, and between sentences */
+  comma: ', ',
+  gap: ' ',
+  /** from bytes up */
+  units: 'B KB MB GB TB',
   broke: 'Something went wrong',
   brokeBody: 'This part could not be shown. Try again, or reload if it keeps happening.',
 
@@ -44,9 +48,7 @@ export const en = {
   asList: 'List',
   asTiles: 'Tiles',
   sortDate: 'Newest first',
-  sortName: 'Name',
   sortSize: 'Largest first',
-  sortKind: 'Kind',
   allNames: 'All my names',
   everyone: 'Everyone',
   whoseFiles: 'Whose files',
@@ -61,7 +63,6 @@ export const en = {
   openFolder: 'Open the folder {name}',
   openFile: 'Open {name}',
   selectFile: 'Select {name}',
-  itemsInFolder: { one: '{n} item', other: '{n} items' },
   onlyYouSee: 'only you see it',
   today: 'Today',
   yesterday: 'Yesterday',
@@ -157,9 +158,9 @@ export const en = {
   emptyFile: 'This file is empty and can’t be published.',
   tooBig: 'Larger than {size}, the most a file can have here.',
   cost: 'Costs {qort} QORT',
-  costAdd: { one: '{n} file and your list, 0.01 QORT each.', other: '{n} files and your list, 0.01 QORT each.' },
-  costGroup: { one: '{n} file and your list for this group, 0.01 QORT each.', other: '{n} files and your list for this group, 0.01 QORT each.' },
-  costLists: '{files} and {lists} lists with folders that wait, 0.01 QORT each.',
+  costAdd: { one: '{n} file and your list, {fee} QORT each.', other: '{n} files and your list, {fee} QORT each.' },
+  costGroup: { one: '{n} file and your list for this group, {fee} QORT each.', other: '{n} files and your list for this group, {fee} QORT each.' },
+  costLists: '{files} and {lists} lists with folders that wait, {fee} QORT each.',
   approvals: 'Hub asks you {n} times, for up to {most} at once.',
   balance: 'You have {qort} QORT.',
   notEnough: 'You have {qort} QORT, that is not enough.',
@@ -240,7 +241,6 @@ export const en = {
   onQdn: 'On QDN',
   name: 'Name',
   nameUnknown: 'Not known here. It was only in the list of the earlier Q-Manager.',
-  renameTitle: 'Rename',
   renameBody: 'The new name shows in Q-Manager. Links that are already out keep the old one.',
   nameMissing: 'Give it a name.',
   nameTaken: 'There is already something with this name here.',
@@ -275,7 +275,7 @@ export const en = {
 
   // deleting
   deleteTitle: { one: 'Delete {n} file?', other: 'Delete {n} files?' },
-  deleteAnd: { one: 'and {n} more', other: 'and {n} more' },
+  deleteAnd: 'and {n} more',
   deleteGoes: 'What goes',
   deleteGoesBody: { one: 'New visitors no longer get it, its links stop working and nodes drop it.', other: 'New visitors no longer get them, their links stop working and nodes drop them.' },
   deleteStays: 'What stays',
@@ -301,10 +301,9 @@ export const en = {
   openingPart: 'Opening… {percent}%',
   notOpened: 'This file could not be opened',
   noViewer: 'This kind of file doesn’t open here',
-  noViewerBody: 'Save it and open it with another program.',
+  openElsewhere: 'Save it and open it with another program.',
   noFilm: 'There is no real film behind this made-up file',
   notPlayed: 'This can’t be played here',
-  notPlayedBody: 'Save it and open it with another program.',
   pageElsewhere: 'Websites and apps open in a tab of their own',
   pageMadeUp: 'There is nothing real behind this made-up one.',
   pageNotOpened: 'Hub could not open it.',
@@ -320,7 +319,6 @@ export const en = {
   pdfControls: 'PDF controls',
   pdfOpening: 'Opening the PDF…',
   pdfPassword: 'This PDF is protected by a password',
-  pdfPasswordBody: 'Save it and open it with another program.',
   pdfBroken: 'This file isn’t a readable PDF. It may be damaged.',
   pdfNotOpened: 'This PDF could not be opened here',
   pdfTooLong: 'The PDF took too long to open.',
@@ -333,5 +331,10 @@ export const en = {
   pageNotDrawn: 'This page could not be drawn.',
 } satisfies Record<string, string | { one: string; other: string }>;
 
+/**
+ * The forms a language has for numbers. `only` is for exactly 1, where a sentence says "it": in
+ * Russian `one` also stands for 21, 31 and so on.
+ */
+export type Forms = Partial<Record<Intl.LDMLPluralRule | 'only', string>> & { other: string };
 export type TextKey = keyof typeof en;
-export type Texts = Record<TextKey, string | { one: string; other: string }>;
+export type Texts = Record<TextKey, string | Forms>;

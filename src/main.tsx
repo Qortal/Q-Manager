@@ -6,6 +6,7 @@ import App from './App';
 import { watchFrameHeight } from './hub/frame';
 import { installPreloadErrorReload } from './lib/lazyWithRetry';
 import { start } from './state/start';
+import { startLanguage } from './text/language';
 
 // The size of Hub's or GO's frame, not of the screen.
 watchFrameHeight();
@@ -14,7 +15,7 @@ installPreloadErrorReload();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('No #root element');
-void start(window.location.search).then(() =>
+void Promise.all([startLanguage(), start(window.location.search)]).then(() =>
   createRoot(root).render(
     <StrictMode>
       <App />

@@ -3,6 +3,7 @@ import { Badge, Box, Button, IconButton, List, ListItem, ListItemButton, ListSub
 import CheckIcon from '@mui/icons-material/Check';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { usePhoneLayout } from '../hub/frame';
+import { lineEnd } from '../text';
 import { menuItemSizes, menuPaperProps } from './common/ActionMenu';
 import { BottomSheet } from './common/BottomSheet';
 
@@ -61,7 +62,7 @@ export function Choices({ label, groups, icon, text, marked = false }: { label: 
           ))}
         </BottomSheet>
       ) : (
-        <Menu anchorEl={anchor} open={!!anchor} onClose={close} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }} slotProps={{ list: { 'aria-label': label }, paper: { ...menuPaperProps(label), sx: { maxHeight: 420 } } }}>
+        <Menu anchorEl={anchor} open={!!anchor} onClose={close} anchorOrigin={{ vertical: 'bottom', horizontal: lineEnd() }} transformOrigin={{ vertical: 'top', horizontal: lineEnd() }} slotProps={{ list: { 'aria-label': label }, paper: { ...menuPaperProps(label), sx: { maxHeight: 420 } } }}>
           {groups.flatMap((g, i) => [
             ...(several
               ? [

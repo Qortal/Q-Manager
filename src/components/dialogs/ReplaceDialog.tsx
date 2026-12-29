@@ -10,7 +10,7 @@ import { costOf } from '../../source/source';
 import { groupOf, library, listsFor } from '../../state/library';
 import { busyKeys, enqueue, queue } from '../../state/queue';
 import { closeDialog, show } from '../../state/view';
-import { t } from '../../text';
+import { listed, t } from '../../text';
 import { statusText } from '../../theme/tone';
 import { accessText } from '../access';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
@@ -25,10 +25,10 @@ function Version({ label, picture, name, says, children }: { label: string; pict
       <Typography component="h3" sx={{ fontSize: 14, fontWeight: 650, mb: 0.5 }}>
         {label}
       </Typography>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minHeight: 48 }}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', columnGap: 1.25, minHeight: 48 }}>
         {picture}
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.35 }}>
+        <Box sx={{ flex: '1 1 120px', minWidth: 0 }}>
+          <Typography noWrap dir="auto" sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.35 }}>
             {name}
           </Typography>
           <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: 'text.secondary' }}>{says}</Typography>
@@ -66,7 +66,7 @@ export function ReplaceDialog({ file, picked }: { file: FileEntry; picked?: File
       title={t('replaceTitle')}
       actions={
         <>
-          <Price cost={cost} says={[t(file.group === undefined ? 'costAdd' : 'costGroup', { n: 1 })]} why={busy ? t('stillOnWay', { n: 1 }) : poor ? t('notEnough', { qort: formatQort(balance) }) : ''} />
+          <Price cost={cost} says={[t(file.group === undefined ? 'costAdd' : 'costGroup', { n: 1, fee: costOf(1) })]} why={busy ? t('stillOnWay', { n: 1 }) : poor ? t('notEnough', { qort: formatQort(balance) }) : ''} />
           <Button
             variant="contained"
             disabled={!picked || !!problem || poor || busy}
@@ -93,10 +93,10 @@ export function ReplaceDialog({ file, picked }: { file: FileEntry; picked?: File
             </Box>
           }
           name={file.name}
-          says={`${formatSize(file.size)}, ${formatDateTime(file.at)}`}
+          says={listed([formatSize(file.size), formatDateTime(file.at)])}
         />
         {picked ? (
-          <Version label={t('replaceNew')} picture={<PickedPicture name={picked.name} file={picked} />} name={picked.name} says={`${formatSize(picked.size)}, ${formatDateTime(picked.lastModified)}`}>
+          <Version label={t('replaceNew')} picture={<PickedPicture name={picked.name} file={picked} />} name={picked.name} says={listed([formatSize(picked.size), formatDateTime(picked.lastModified)])}>
             {choose}
           </Version>
         ) : (

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { List, ListItem, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, MenuList, Popover, type PopoverVirtualElement } from '@mui/material';
 import type { Theme } from '@mui/material/styles';
 import { usePhoneLayout } from '../../hub/frame';
-import { t } from '../../text';
+import { lineEnd, lineStart, t } from '../../text';
 import { statusText } from '../../theme/tone';
 import { BottomSheet } from './BottomSheet';
 
@@ -102,8 +102,8 @@ export function ActionMenu({ anchorEl, open, onClose, items, title, id, header, 
         anchorEl={anchorEl}
         open={open && !!anchorEl}
         onClose={onClose}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: lineEnd() }}
+        transformOrigin={{ vertical: 'top', horizontal: lineEnd() }}
         slotProps={{ paper: menuPaperProps(title ?? t('actions')) }}
       >
         <div
@@ -128,8 +128,8 @@ export function ActionMenu({ anchorEl, open, onClose, items, title, id, header, 
       anchorEl={anchorEl}
       open={open && !!anchorEl}
       onClose={onClose}
-      anchorOrigin={atPointer ? { vertical: 'top', horizontal: 'left' } : { vertical: 'bottom', horizontal: 'right' }}
-      transformOrigin={{ vertical: 'top', horizontal: atPointer ? 'left' : 'right' }}
+      anchorOrigin={atPointer ? { vertical: 'top', horizontal: 'left' } : { vertical: 'bottom', horizontal: lineEnd() }}
+      transformOrigin={{ vertical: 'top', horizontal: atPointer ? lineStart() : lineEnd() }}
       slotProps={{ list: { id, 'aria-label': title ?? t('actions'), dense: false }, paper: menuPaperProps(title ?? t('actions')) }}
     >
       {menuItems}

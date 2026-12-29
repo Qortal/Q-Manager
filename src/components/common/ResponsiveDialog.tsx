@@ -77,9 +77,9 @@ export function ResponsiveDialog({ open, onClose, title, children, actions, maxW
           }}
         >
           <IconButton aria-label={t('back')} onClick={close} disabled={busy} sx={TAP}>
-            <ArrowBackIcon />
+            <ArrowBackIcon className="mirrored" />
           </IconButton>
-          <Typography id={titleId} component="h2" noWrap sx={{ flex: 1, fontSize: 18, fontWeight: 700 }}>
+          <Typography id={titleId} component="h2" sx={{ flex: 1, fontSize: 18, lineHeight: 1.25, fontWeight: 700, overflow: 'hidden', overflowWrap: 'anywhere', display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2 }}>
             {title}
           </Typography>
         </Box>

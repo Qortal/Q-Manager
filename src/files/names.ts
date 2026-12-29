@@ -1,4 +1,6 @@
+import { t } from '../text';
 import { endingOf } from './kinds';
+import type { Seal } from './types';
 
 /** Names are told apart without upper and lower case, as most disks do. */
 export const sameName = (name: string): string => name.normalize('NFC').toLocaleLowerCase();
@@ -52,3 +54,6 @@ export function cutName(name: string, most: number): string {
  * more than 255 bytes; one such file would stop for everybody who has such a node.
  */
 export const diskName = (name: string): string => cutName(name.replace(/[<>:"|?*]/g, '_').replace(/[. ]+$/, ''), 180) || 'file';
+
+/** What a sealed file is called whose name nobody knows. */
+export const namelessName = ({ for: whom }: Seal): string => t(whom === 'group' ? 'groupFile' : 'privateFile');

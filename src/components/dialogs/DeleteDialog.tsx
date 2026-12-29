@@ -6,7 +6,7 @@ import { canBeDeleted, canDelete, isMine } from '../../state/actions';
 import { library } from '../../state/library';
 import { busyKeys, deleteFiles, queue } from '../../state/queue';
 import { clearSelection, closeDialog, view } from '../../state/view';
-import { t } from '../../text';
+import { listed, sentences, t } from '../../text';
 import { statusText } from '../../theme/tone';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
 import { Thumb } from '../Thumb';
@@ -73,7 +73,7 @@ export function DeleteDialog({ files, next }: { files: FileEntry[]; next: string
               <Box sx={{ width: 36, height: 36, borderRadius: 1, overflow: 'hidden', flexShrink: 0 }}>
                 <Thumb file={f} icon={20} />
               </Box>
-              <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 600 }}>
+              <Typography noWrap dir="auto" sx={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: 600 }}>
                 {f.name}
               </Typography>
               <Typography sx={{ fontSize: 13, color: 'text.secondary', flexShrink: 0 }}>{formatSize(f.size)}</Typography>
@@ -87,12 +87,12 @@ export function DeleteDialog({ files, next }: { files: FileEntry[]; next: string
         </Box>
         {others ? <Typography sx={{ fontSize: 14 }}>{t('deleteNotYours', { n: others })}</Typography> : null}
         {pages ? <Typography sx={{ fontSize: 14 }}>{t('deleteNotHere', { n: pages })}</Typography> : null}
-        <Part title={t('deleteGoes')} body={[t('deleteGoesBody', { n }), apps.length ? t('deleteOtherApps', { apps: apps.join(', ') }) : ''].filter(Boolean).join(' ')} />
+        <Part title={t('deleteGoes')} body={sentences([t('deleteGoesBody', { n }), apps.length ? t('deleteOtherApps', { apps: listed(apps) }) : ''])} />
         <Part title={t('deleteStays')} body={t('deleteStaysBody', { n })} />
         <Box>
           <Typography sx={{ fontSize: 14.5, fontWeight: 650, color: statusText('error') }}>{t('deleteForGood')}</Typography>
           <Typography sx={{ fontSize: 14, lineHeight: 1.5, color: 'text.secondary' }}>
-            {[t('deleteCost', { n, qort: formatQort(cost) }), approvals > 1 ? t('approvals', { n: approvals, most: AT_ONCE }) : ''].filter(Boolean).join(' ')}
+            {sentences([t('deleteCost', { n, qort: formatQort(cost) }), approvals > 1 ? t('approvals', { n: approvals, most: AT_ONCE }) : ''])}
           </Typography>
           {busy || poor ? <Typography sx={{ fontSize: 14, lineHeight: 1.5, color: statusText('error') }}>{busy ? t('stillOnWay', { n: busy }) : t('notEnough', { qort: formatQort(balance ?? 0) })}</Typography> : null}
         </Box>

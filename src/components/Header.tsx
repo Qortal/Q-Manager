@@ -18,7 +18,7 @@ import { useHeightVar, useNarrowLayout, usePhoneLayout } from '../hub/frame';
 import { canMakeFolder, groupOf, library, type Place } from '../state/library';
 import type { Shown } from '../state/shown';
 import { enter, setFilter, show, view } from '../state/view';
-import { t, type TextKey } from '../text';
+import { lineStart, t, type TextKey } from '../text';
 import { BottomSheet } from './common/BottomSheet';
 import { Chips } from './Chips';
 import { Choices, type ChoiceGroup } from './Choices';
@@ -47,18 +47,18 @@ function PlaceSwitcher({ name }: { name: string }) {
   return (
     <>
       <ButtonBase aria-haspopup="dialog" aria-expanded={!!anchor} onClick={(e) => setAnchor(e.currentTarget)} sx={{ minHeight: 44, minWidth: 0, maxWidth: '100%', px: 1, mx: -1, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}>
-        <Typography component="h1" noWrap sx={TITLE}>
+        <Typography component="h1" noWrap dir="auto" sx={TITLE}>
           {name}
         </Typography>
         <ExpandMoreIcon aria-hidden sx={{ color: 'text.secondary', flexShrink: 0 }} />
-        <span className="sr-only">, {t('places')}</span>
+        <span className="sr-only">{`${t('comma')}${t('places')}`}</span>
       </ButtonBase>
       {phone ? (
         <BottomSheet open={!!anchor} onClose={close} title={t('places')}>
           {list}
         </BottomSheet>
       ) : (
-        <Popover open={!!anchor} anchorEl={anchor} onClose={close} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }} slotProps={{ paper: { role: 'dialog', 'aria-label': t('places'), sx: { width: 300, p: 1, maxHeight: '70dvh' } } }}>
+        <Popover open={!!anchor} anchorEl={anchor} onClose={close} anchorOrigin={{ vertical: 'bottom', horizontal: lineStart() }} transformOrigin={{ vertical: 'top', horizontal: lineStart() }} slotProps={{ paper: { role: 'dialog', 'aria-label': t('places'), sx: { width: 300, p: 1, maxHeight: '70dvh' } } }}>
           {list}
         </Popover>
       )}
@@ -71,7 +71,7 @@ function Step({ id, name, first }: { id: string | null; name: string; first: boo
   const { over, target } = useDrop(id);
   return (
     <ButtonBase {...target} onClick={() => enter(id)} sx={{ minHeight: 44, minWidth: 44, px: 0.75, ml: first ? -0.75 : 0, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' }, ...(over ? OVER : {}) }}>
-      <Typography component="span" noWrap sx={{ ...TITLE, fontWeight: 500, color: 'text.secondary' }}>
+      <Typography component="span" noWrap dir="auto" sx={{ ...TITLE, fontWeight: 500, color: 'text.secondary' }}>
         {name}
       </Typography>
     </ButtonBase>
@@ -87,9 +87,9 @@ function Path({ root, path }: { root: string; path: Folder[] }) {
           const last = i === all.length - 1;
           return (
             <Box component="li" key={step.id ?? 'root'} aria-current={last ? 'location' : undefined} sx={{ display: 'flex', alignItems: 'center', minWidth: last ? 60 : 0, flexShrink: last ? 1 : 2 }}>
-              {i ? <ChevronRightIcon aria-hidden sx={{ color: 'text.secondary', flexShrink: 0, '[dir=rtl] &': { transform: 'scaleX(-1)' } }} /> : null}
+              {i ? <ChevronRightIcon aria-hidden className="mirrored" sx={{ color: 'text.secondary', flexShrink: 0 }} /> : null}
               {last ? (
-                <Typography component="h1" noWrap sx={TITLE}>
+                <Typography component="h1" noWrap dir="auto" sx={TITLE}>
                   {step.name}
                 </Typography>
               ) : (
@@ -147,9 +147,9 @@ function SearchField({ place, onClose }: { place: string; onClose?: () => void }
 
 const SORTS: [Sort, TextKey][] = [
   ['date', 'sortDate'],
-  ['name', 'sortName'],
+  ['name', 'name'],
   ['size', 'sortSize'],
-  ['kind', 'sortKind'],
+  ['kind', 'kind'],
 ];
 
 function useChoiceGroups(shown: Shown): { sort: ChoiceGroup; layout: ChoiceGroup; owner: ChoiceGroup | null; access: ChoiceGroup | null } {
@@ -207,7 +207,7 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
   const title = (
     <Box sx={{ flex: 1, minWidth: 0 }}>
       {narrow && path.length ? (
-        <Typography component="h1" noWrap sx={{ ...TITLE, lineHeight: 1.25 }}>
+        <Typography component="h1" noWrap dir="auto" sx={{ ...TITLE, lineHeight: 1.25 }}>
           {path[path.length - 1].name}
         </Typography>
       ) : narrow ? (
@@ -237,8 +237,8 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
         ) : (
           <>
             {narrow && path.length ? (
-              <IconButton aria-label={t('back')} onClick={() => enter(parent?.id ?? null)} sx={{ width: 44, height: 44, ml: -1, '[dir=rtl] & svg': { transform: 'scaleX(-1)' } }}>
-                <ArrowBackIcon />
+              <IconButton aria-label={t('back')} onClick={() => enter(parent?.id ?? null)} sx={{ width: 44, height: 44, ml: -1 }}>
+                <ArrowBackIcon className="mirrored" />
               </IconButton>
             ) : null}
             {title}

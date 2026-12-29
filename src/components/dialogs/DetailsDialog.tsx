@@ -43,7 +43,7 @@ export function DetailsDialog({ file, folders }: { file: FileEntry; folders: rea
         <Box sx={{ width: 64, height: 64, borderRadius: 1.5, overflow: 'hidden', flexShrink: 0 }}>
           <Thumb file={file} icon={30} />
         </Box>
-        <Typography component="h3" sx={{ fontSize: 16, fontWeight: 650, minWidth: 0, overflowWrap: 'anywhere' }}>
+        <Typography component="h3" dir="auto" sx={{ fontSize: 16, fontWeight: 650, minWidth: 0, overflowWrap: 'anywhere' }}>
           {file.name}
         </Typography>
       </Box>
@@ -53,7 +53,7 @@ export function DetailsDialog({ file, folders }: { file: FileEntry; folders: rea
             <Box component="dt" sx={{ color: 'text.secondary' }}>
               {label}
             </Box>
-            <Box component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>
+            <Box component="dd" dir="auto" sx={{ m: 0, overflowWrap: 'anywhere' }}>
               {value}
             </Box>
           </Fragment>

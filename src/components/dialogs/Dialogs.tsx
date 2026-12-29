@@ -52,9 +52,9 @@ export function Dialogs() {
       return <NameDialog title={t('newFolder')} button={t('create')} taken={namesIn(parent)} onName={(name) => createFolder(place, name, parent)} />;
     }
     case 'renameFile':
-      return <NameDialog title={t('renameTitle')} button={t('rename')} first={dialog.file.name} taken={namesIn(placeOf(dialog.file.folder), keyOf(dialog.file))} body={t('renameBody')} onName={(name) => renameFile(dialog.file, name)} />;
+      return <NameDialog title={t('rename')} button={t('rename')} first={dialog.file.name} taken={namesIn(placeOf(dialog.file.folder), keyOf(dialog.file))} body={t('renameBody')} onName={(name) => renameFile(dialog.file, name)} />;
     case 'renameFolder':
-      return <NameDialog title={t('renameTitle')} button={t('rename')} first={dialog.folder.name} taken={namesIn(placeOf(dialog.folder.parent), dialog.folder.id)} onName={(name) => renameFolder(place, dialog.folder, name)} />;
+      return <NameDialog title={t('rename')} button={t('rename')} first={dialog.folder.name} taken={namesIn(placeOf(dialog.folder.parent), dialog.folder.id)} onName={(name) => renameFolder(place, dialog.folder, name)} />;
     case 'deleteFolder':
       return (
         <ResponsiveDialog

@@ -34,7 +34,7 @@ function FileLine({ planned, onRemove, onReplace }: { planned: Planned; onRemove
     <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minHeight: 52, py: 0.5 }}>
       <PickedPicture name={planned.name} file={planned.file} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography noWrap sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.35 }}>
+        <Typography noWrap dir="auto" sx={{ fontSize: 14.5, fontWeight: 600, lineHeight: 1.35 }}>
           {planned.name}
         </Typography>
         <Typography sx={{ fontSize: 13, lineHeight: 1.4, color: planned.problem ? statusText('error') : 'text.secondary', overflowWrap: 'anywhere' }}>{note || formatSize(planned.file.size)}</Typography>
@@ -112,7 +112,7 @@ export function AddDialog({ files }: { files: File[] }) {
   const poor = balance !== null && balance < cost;
   // Why nothing can be published, when it isn't about the files.
   const why = failed ? t(lost && account ? 'notReadGroups' : 'notReadNames') : account && !account.names.length ? t('noName') : poor ? t('notEnough', { qort: formatQort(balance) }) : '';
-  const price = !n ? '' : lists > 1 ? t('costLists', { files: t('files', { n }), lists }) : t(group ? 'costGroup' : 'costAdd', { n });
+  const price = !n ? '' : lists > 1 ? t('costLists', { files: t('files', { n }), lists, fee: costOf(1) }) : t(group ? 'costGroup' : 'costAdd', { n, fee: costOf(1) });
   // Somebody who changed a file and adds it again may want that rather than two of them.
   const same = files.length === 1 && planned[0].wanted ? list.files.find((f) => f.folder === folder && f.name === planned[0].wanted && canReplace(f) && whyNotNewer(f, files[0]) !== 'kind') : undefined;
   const target = [group?.name ?? t('myFiles'), ...pathTo(list.folders, folder).map((f) => f.name)].join(' › ');
@@ -144,11 +144,13 @@ export function AddDialog({ files }: { files: File[] }) {
     >
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
         <Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, color: 'text.secondary', mb: 0.5 }}>
-            <FolderOutlinedIcon aria-hidden sx={{ fontSize: 18 }} />
-            <Typography noWrap sx={{ flex: 1, minWidth: 0, fontSize: 14 }}>
-              {t('addTo')}: {target}
-            </Typography>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, color: 'text.secondary', mb: 0.5 }}>
+            <Box sx={{ flex: '1 1 auto', maxWidth: '100%', display: 'flex', alignItems: 'center', gap: 0.75 }}>
+              <FolderOutlinedIcon aria-hidden sx={{ fontSize: 18 }} />
+              <Typography noWrap sx={{ minWidth: 0, fontSize: 14 }}>
+                {t('addTo')}: {target}
+              </Typography>
+            </Box>
             <Button size="small" startIcon={<AddIcon />} onClick={pickFiles} sx={{ minHeight: 44, flexShrink: 0 }}>
               {t('addMore')}
             </Button>

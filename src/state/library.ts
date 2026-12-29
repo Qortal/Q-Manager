@@ -1,12 +1,13 @@
 import { device } from '../device/device';
 import { newFolderId } from '../files/ids';
-import { freeName } from '../files/names';
+import { freeName, namelessName } from '../files/names';
 import { pathTo } from '../files/order';
 import { keyOf, listKeyOf, MY_LIST, type FileEntry, type Folder, type Group, type Listing, type ListId } from '../files/types';
 import { folderIn } from '../lists/format';
 import { inPlace, join, NO_NOTES, noteOf, notesOf, sizeOf, without, withNotes, type FileNote, type FolderNote, type Notes } from '../lists/notes';
 import { forgetContent, theSource } from '../source/current';
 import { reasonOf, SURE_MS, type Account, type Reason, type ToSave } from '../source/source';
+import { watchLanguage } from '../text';
 import { createStore } from './store';
 
 /** Where one is: the own files, what other apps published, the list of groups, or one group. */
@@ -389,3 +390,9 @@ export const whenSaved = (): Promise<void> =>
       go();
     });
   });
+
+/** Files whose name nobody knows are called by what they are: in another language they are called anew. */
+watchLanguage(() => {
+  const anew = (shelf: Shelf): Shelf => (shelf.list ? { ...shelf, list: { ...shelf.list, files: shelf.list.files.map((f) => (f.nameless && f.seal ? { ...f, name: namelessName(f.seal) } : f)) } } : shelf);
+  library.set(({ mine, groups }) => ({ mine: anew(mine), groups: Object.fromEntries(Object.entries(groups).map(([id, shelf]) => [id, anew(shelf)])) }));
+});

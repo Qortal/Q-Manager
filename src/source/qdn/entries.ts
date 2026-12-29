@@ -1,7 +1,7 @@
 import { typeOf } from '../../files/kinds';
+import { namelessName } from '../../files/names';
 import type { FileEntry, Seal } from '../../files/types';
 import { noteFor, type Notes } from '../../lists/notes';
-import { t } from '../../text';
 import { appOf, readId } from './ids';
 import { isFileService, type Hit } from './search';
 
@@ -59,7 +59,7 @@ export function entryOf(hit: Hit, known: Notes, title?: Title | null): FileEntry
     service: hit.service,
     owner: hit.owner,
     id: hit.id,
-    name: name || (seal ? t(seal.for === 'group' ? 'groupFile' : 'privateFile') : hit.id || hit.owner),
+    name: name || (seal ? namelessName(seal) : hit.id || hit.owner),
     type: realType(typeOf(name, note?.type || title?.type)),
     size: note?.size || hit.size,
     at: hit.at,
