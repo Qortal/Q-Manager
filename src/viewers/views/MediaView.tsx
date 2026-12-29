@@ -39,7 +39,11 @@ export function MediaView({ from, size, name, onSave, sound }: Omit<ViewProps, '
     if (e.currentTarget.error?.code !== 1) setFailed(true);
   };
   const scheme = (theme: Theme) => theme.palette.mode;
-  if (!sound) return <Box component="video" ref={attach} controls playsInline preload="metadata" aria-label={name} onError={onError} sx={{ flex: 1, minHeight: 0, width: '100%', bgcolor: '#000', colorScheme: scheme }} />;
+  // On a phone a film stays black until it plays. Moved a little, it shows its first picture.
+  const firstPicture = (e: { currentTarget: HTMLMediaElement }) => {
+    if (e.currentTarget.currentTime === 0) e.currentTarget.currentTime = 0.001;
+  };
+  if (!sound) return <Box component="video" ref={attach} controls playsInline preload="metadata" aria-label={name} onError={onError} onLoadedData={firstPicture} sx={{ flex: 1, minHeight: 0, width: '100%', bgcolor: '#000', colorScheme: scheme }} />;
   return (
     <Box sx={{ m: 'auto', width: '100%', maxWidth: 460, p: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1 }}>
       <Box aria-hidden sx={{ width: 112, height: 112, borderRadius: 4, display: 'grid', placeItems: 'center', bgcolor: 'action.selected', color: kindTone('sound') }}>
