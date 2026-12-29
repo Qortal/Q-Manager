@@ -26,6 +26,8 @@ const { origin, close: closeServer } = await serve({ root: path.join(root, 'dist
 
 // ---- the browser ----------------------------------------------------------------------------------
 const browser = await openBrowser(option('electron'));
+/** Electron's windows know no touch: in a phone's size they still have a mouse. */
+const fingers = !option('electron');
 const axe = readFileSync(path.join(root, 'node_modules', 'axe-core', 'axe.min.js'), 'utf8');
 
 // Real JPEGs to add: the app's own drawings, photographed.
@@ -256,7 +258,7 @@ async function mine(size, mode) {
   if (await page.getByRole('button', { name: 'Open Garden plan for next year.pdf' }).count()) fail('a moved file is still in its old place');
   await shot('4-moved', { deep: false });
   // With the mouse: into a folder, and out of it onto the path at the top. A finger scrolls instead.
-  if ((await page.locator('li[draggable=true]').count()) > 0 === phone) fail(phone ? 'a finger would drag files' : 'the mouse can not drag files');
+  if ((!phone || fingers) && (await page.locator('li[draggable=true]').count()) > 0 === phone) fail(phone ? 'a finger would drag files' : 'the mouse can not drag files');
   if (!phone) {
     const tune = page.getByRole('button', { name: 'Open Morning tune.wav', exact: true });
     const [from, onto] = [await tune.boundingBox(), await page.getByRole('button', { name: 'Open the folder Garden', exact: true }).boundingBox()];
@@ -326,7 +328,7 @@ async function group(size, mode) {
   await page.getByRole('table').waitFor();
   await shot('g3-text');
   await press('Close');
-  if (a.size.startsWith('phone')) {
+  if (fingers && a.size.startsWith('phone')) {
     // F45: a finger on a row scrolls the list.
     const box = await page.getByRole('button', { name: 'Open Tide times.txt' }).boundingBox();
     const cdp = await a.context.newCDPSession(page);
