@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { formatDay, formatMonth, formatQort, formatSize } from '../files/format';
 import { en, type Forms, type TextKey, type Texts } from './en';
 import { listed, sentences, setTexts, someNames, t } from './index';
@@ -25,6 +25,31 @@ beforeAll(async () => {
 });
 
 const KEYS = Object.keys(en) as TextKey[];
+
+describe('in GO', () => {
+  const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 7; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/138.0.0.0 Mobile Safari/537.36';
+  afterEach(() => vi.restoreAllMocks());
+
+  it('no text speaks of Hub, in no language', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(PHONE);
+    for (const code of LANGUAGES) {
+      setTexts(code, all[code]);
+      for (const key of KEYS) expect(t(key, { n: 2 }), `${code} ${key}`).not.toContain('Hub');
+    }
+    setTexts('en', en);
+    expect(t('reasonDeclined')).toBe('It wasn’t approved in GO.');
+    setTexts('fi', all.fi);
+    expect(t('reasonDeclined')).toBe('Sitä ei hyväksytty GO:ssa.');
+    setTexts('et', all.et);
+    expect(t('reasonDeclined')).toBe('Seda ei kinnitatud GO-s.');
+  });
+
+  it('a file called so keeps its name', () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(PHONE);
+    expect(someNames(['Hub plan.pdf'])).toBe('Hub plan.pdf');
+    expect(t('notSaved', { name: 'Hub plan.pdf' })).toContain('Hub plan.pdf');
+  });
+});
 /** Numbers of every kind the twelve languages tell apart. */
 const SOME = [0, 1, 2, 3, 5, 11, 21, 22, 100, 101, 103, 1_000_000];
 /** Between other words, so they don't stand at the end of a sentence. */

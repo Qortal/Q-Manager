@@ -52,13 +52,19 @@ const FROM_RIGHT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 /** A name keeps its own direction inside a sentence of the other one: "plan (2).pdf" would fall apart. */
 const inside = (value: string): string => (fromRight() || FROM_RIGHT.test(value) ? `\u2068${value}\u2069` : value);
 
+/** On a phone the app runs in Qortal GO, which never calls itself Hub. Hub is the one with Electron in it. */
+const inGo = (): boolean => typeof navigator !== 'undefined' && /Android|iPhone|iPad/.test(navigator.userAgent) && !/Electron/.test(navigator.userAgent);
+/** Finnish and Estonian put their endings to the name: in letters of its own a word gets a colon or a hyphen first. */
+const ENDINGS: Record<string, string> = { issa: ':ssa', is: '-s' };
+const nameIt = (text: string): string => (inGo() ? text.replace(/Hub(issa|is)?/g, (_, ending: string | undefined) => `GO${ENDINGS[ending ?? ''] ?? ''}`) : text);
+
 const formFor = (forms: Forms, n: number, rules: Intl.PluralRules): string => (n === 1 ? forms.only : undefined) ?? forms[rules.select(n)] ?? forms.other;
 
 export function t(key: TextKey, values: Record<string, string | number> = {}): string {
   const { texts, rules, locale: where } = words.get();
   const entry = texts[key];
   const text = typeof entry === 'string' ? entry : formFor(entry, Number(values.n ?? 0), rules);
-  return text.replace(/\{(\w+)\}/g, (all, name: string) => {
+  return nameIt(text).replace(/\{(\w+)\}/g, (all, name: string) => {
     const value = values[name];
     if (value === undefined) return all;
     return typeof value === 'number' ? value.toLocaleString(where) : inside(value);
