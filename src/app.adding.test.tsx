@@ -134,6 +134,19 @@ describe('deleting', () => {
     expect(file('Garden plan.pdf')).toBeVisible();
   });
 
+  it('a file on its way out says so in the list, and is as before when it stays', async () => {
+    let end: (e: Error) => void = () => undefined;
+    const user = await open('', { remove: () => new Promise((_, stop) => (end = stop)) });
+    await user.click(screen.getByRole('button', { name: 'More about Garden plan.pdf' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete 1 file' }));
+    await dialogGone();
+    const row = file('Garden plan.pdf')?.closest('li') as HTMLElement;
+    expect(await within(row).findByText('Deleting…')).toBeVisible();
+    act(() => end(new Problem('declined')));
+    await waitFor(() => expect(within(row).queryByText('Deleting…')).toBeNull());
+  });
+
   it('needs enough QORT, and says how often Hub asks', async () => {
     const user = await open('', { account: async () => ({ ...(await madeUpSource({ pause: 0 }).account()), balance: 0.01 }) });
     await user.keyboard('{Control>}a{/Control}{Delete}');

@@ -121,6 +121,17 @@ describe('dragging with the mouse', () => {
     expect(screen.queryByText(/only on this device/)).toBeNull();
   });
 
+  it('files from the computer are never taken for a row that was dragged before', async () => {
+    await open();
+    // The row was scrolled away meanwhile, so nobody heard of the end of it.
+    fireEvent.dragStart(row('Open Garden plan.pdf'), { dataTransfer: { setData: () => undefined, setDragImage: () => undefined } });
+    const dataTransfer = { types: ['Files'], files: [] };
+    fireEvent.dragOver(row('Open the folder Papers'), { dataTransfer });
+    fireEvent.drop(row('Open the folder Papers'), { dataTransfer });
+    expect(file('Garden plan.pdf')).toBeVisible();
+    expect(screen.queryByText('1 item moved')).toBeNull();
+  });
+
   it('a folder goes into another one, never into itself', async () => {
     await open();
     expect(drag(row('Open the folder Trips'), row('Open the folder Trips'))).toBe(false);

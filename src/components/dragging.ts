@@ -13,6 +13,8 @@ interface Held {
 
 /** What hangs on the mouse. A browser tells what it is only when it is dropped, and a folder has to know before. */
 let held: Held | null = null;
+/** Not a file, so nothing takes it for one that comes from outside, and the other way round. */
+const OURS = 'application/x-q-manager';
 /** Many laptops have a mouse and a touch screen. */
 let finger = false;
 
@@ -40,8 +42,7 @@ export const dragged = (what: () => Held) => ({
     const n = all.files.length + all.folders.length;
     held = all;
     e.dataTransfer.effectAllowed = 'move';
-    // Not a file, so nothing takes it for one that comes from outside.
-    e.dataTransfer.setData('application/x-q-manager', String(n));
+    e.dataTransfer.setData(OURS, String(n));
     e.dataTransfer.setDragImage(label(n === 1 ? (all.files[0] ?? all.folders[0]).name : t('items', { n })), -14, -6);
   },
   onDragEnd: () => {
@@ -50,8 +51,9 @@ export const dragged = (what: () => Held) => ({
 });
 
 /** A folder doesn't take what lies in it already, nor itself or one it lies in. */
-function takes(to: string | null): boolean {
-  if (!held) return false;
+function takes(to: string | null, { dataTransfer }: DragEvent): boolean {
+  // Nobody hears of the end of a drag whose row was scrolled away, so `held` can be from the last one.
+  if (!held || !dataTransfer.types.includes(OURS)) return false;
   const all = shelfOf(library.get(), view.get().place).list?.folders ?? [];
   if (to && held.folders.some((f) => branchOf(all, f.id).has(to))) return false;
   return held.files.some((f) => f.folder !== to) || held.folders.some((f) => f.parent !== to);
@@ -61,7 +63,7 @@ function takes(to: string | null): boolean {
 export function useDrop(to: string | null) {
   const [over, setOver] = useState(false);
   const onOver = (e: DragEvent<HTMLElement>) => {
-    if (!takes(to)) return;
+    if (!takes(to, e)) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     setOver(true);
@@ -76,7 +78,7 @@ export function useDrop(to: string | null) {
       },
       onDrop: (e: DragEvent<HTMLElement>) => {
         setOver(false);
-        if (!held || !takes(to)) return;
+        if (!held || !takes(to, e)) return;
         e.preventDefault();
         moveTo(view.get().place, held.files, held.folders, to);
         held = null;

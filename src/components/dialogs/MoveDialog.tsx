@@ -3,7 +3,7 @@ import { Box, Button, List, ListItem, ListItemButton, ListItemIcon, ListItemText
 import CheckIcon from '@mui/icons-material/Check';
 import FolderOutlinedIcon from '@mui/icons-material/FolderOutlined';
 import FolderSharedOutlinedIcon from '@mui/icons-material/FolderSharedOutlined';
-import { branchOf, placeOf, sortFolders } from '../../files/order';
+import { branchOf, placesIn, sortFolders } from '../../files/order';
 import type { FileEntry, Folder } from '../../files/types';
 import { moveTo } from '../../state/actions';
 import { groupOf, library } from '../../state/library';
@@ -12,8 +12,12 @@ import { t } from '../../text';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
 
 /** All folders, each below its own, with how deep it lies. */
-function tree(folders: readonly Folder[], parent: string | null = null, depth = 1): { folder: Folder; depth: number }[] {
-  return sortFolders(folders.filter((f) => placeOf(folders, f.parent) === parent)).flatMap((folder) => [{ folder, depth }, ...tree(folders, folder.id, depth + 1)]);
+function tree(folders: readonly Folder[]): { folder: Folder; depth: number }[] {
+  const placeOf = placesIn(folders);
+  const inside = new Map<string | null, Folder[]>();
+  for (const f of sortFolders(folders)) inside.set(placeOf(f.parent), [...(inside.get(placeOf(f.parent)) ?? []), f]);
+  const below = (parent: string | null, depth: number): { folder: Folder; depth: number }[] => (inside.get(parent) ?? []).flatMap((folder) => [{ folder, depth }, ...below(folder.id, depth + 1)]);
+  return below(null, 1);
 }
 
 export function MoveDialog({ files, folders, all }: { files: FileEntry[]; folders: Folder[]; all: readonly Folder[] }) {

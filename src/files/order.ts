@@ -18,12 +18,16 @@ export const NO_FILTER: Filter = { text: '', kind: 'all', owner: '', access: 'al
 
 export const isFiltered = (f: Filter): boolean => !!f.text.trim() || f.kind !== 'all' || !!f.owner || f.access !== 'all';
 
-/** Every word has to be in the name (or in who it is from), in any order. */
-function matchesText(file: FileEntry, words: string[]): boolean {
-  if (!words.length) return true;
-  const hay = `${sameName(file.name)} ${sameName(file.owner)}`;
-  return words.every((w) => hay.includes(w));
+/** What a search looks through, made once for each file: with every letter all of them are searched. */
+const searched = new WeakMap<FileEntry, string>();
+function searchedIn(file: FileEntry): string {
+  let text = searched.get(file);
+  if (text === undefined) searched.set(file, (text = `${sameName(file.name)} ${sameName(file.owner)}`));
+  return text;
 }
+
+/** Every word has to be in the name (or in who it is from), in any order. */
+const matchesText = (file: FileEntry, words: string[]): boolean => words.every((w) => searchedIn(file).includes(w));
 
 export function filterFiles(files: readonly FileEntry[], filter: Filter, withKind = true): FileEntry[] {
   const words = sameName(filter.text).split(/\s+/).filter(Boolean);
@@ -65,11 +69,13 @@ export function sections(files: readonly FileEntry[], by: Sort, now: number = Da
   const rest = files.filter((f) => !f.pinned);
   const out: Section[] = pinned.length ? [{ title: t('pinned'), files: pinned }] : [];
   if (by !== 'date') return rest.length ? [...out, { title: pinned.length ? t('moreFiles') : '', files: rest }] : out;
+  let month = '';
   for (const f of rest) {
-    const title = formatMonth(f.at, now);
-    const last = out[out.length - 1];
-    if (last && last.title === title) last.files.push(f);
-    else out.push({ title, files: [f] });
+    const day = new Date(f.at);
+    const its = `${day.getFullYear()} ${day.getMonth()}`;
+    if (its !== month) out.push({ title: formatMonth(f.at, now), files: [] });
+    month = its;
+    out[out.length - 1].files.push(f);
   }
   return out;
 }
@@ -105,7 +111,8 @@ export function branchOf(folders: readonly Folder[], id: string): Set<string> {
   return out;
 }
 
-/** A file or folder whose own folder is gone shows at the top level, never nowhere. */
-export function placeOf(folders: readonly Folder[], folder: string | null): string | null {
-  return folder && folders.some((f) => f.id === folder) ? folder : null;
+/** Tells where something shows: a file or folder whose own folder is gone is at the top level, never nowhere. */
+export function placesIn(folders: readonly Folder[]): (folder: string | null) => string | null {
+  const there = new Set(folders.map((f) => f.id));
+  return (folder) => (folder && there.has(folder) ? folder : null);
 }

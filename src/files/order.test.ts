@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branchOf, countKinds, filterFiles, NO_FILTER, pathTo, placeOf, sections, sortFiles } from './order';
+import { branchOf, countKinds, filterFiles, NO_FILTER, pathTo, placesIn, sections, sortFiles } from './order';
 import type { FileEntry, Folder } from './types';
 
 const make = (name: string, more: Partial<FileEntry> = {}): FileEntry => ({ service: 'FILE', owner: 'Mara Lind', id: name, name, type: '', size: 10, at: 0, access: 'public', folder: null, ...more });
@@ -60,7 +60,7 @@ describe('folders', () => {
   });
 
   it('what lies in a folder that is gone shows at the top, never nowhere', () => {
-    expect(placeOf(folders, 'gone')).toBeNull();
-    expect(placeOf(folders, 'b')).toBe('b');
+    expect(placesIn(folders)('gone')).toBeNull();
+    expect(placesIn(folders)('b')).toBe('b');
   });
 });

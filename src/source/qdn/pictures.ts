@@ -31,12 +31,14 @@ export interface SmallPictures {
   draw: (file: FileEntry) => Promise<string | null>;
   /** makes one from a file that is in memory anyway, opened or just published, so sealed pictures get one too */
   keep: (file: FileEntry, blob: Blob) => void;
+  watch: (tell: () => void) => () => void;
 }
 
 /** `load` fetches a picture, `mayLoad` says whether it is worth it without being asked. */
 export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad: (file: FileEntry) => boolean): SmallPictures {
   const known = new Map<string, string | null>();
   const onTheWay = new Map<string, Promise<string | null>>();
+  const watchers = new Set<() => void>();
   // The last one asked for goes first: that is where somebody is looking now.
   const inTurn = queueOf(2, true);
   // Another file can come under an old id. A new id is used once, and its time is only known when it is on QDN.
@@ -49,6 +51,7 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
       if (url) URL.revokeObjectURL(url);
       known.delete(old);
     }
+    watchers.forEach((tell) => tell());
     return picture;
   };
   const make = (key: string, from: () => Promise<Blob>): Promise<string | null> => {
@@ -75,6 +78,10 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
     keep(file, blob) {
       const key = keyFor(file);
       if (!known.get(key) && !onTheWay.has(key)) void make(key, () => Promise.resolve(blob));
+    },
+    watch(tell) {
+      watchers.add(tell);
+      return () => watchers.delete(tell);
     },
   };
 }

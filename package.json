@@ -13,7 +13,8 @@
     "test": "vitest run",
     "screens": "node e2e/screens.mjs",
     "old-data": "node e2e/old-data.mjs",
-    "saving": "node e2e/saving.mjs"
+    "saving": "node e2e/saving.mjs",
+    "many": "node e2e/many.mjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",

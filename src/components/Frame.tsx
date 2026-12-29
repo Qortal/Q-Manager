@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Alert, Box, Button, IconButton, Skeleton, Typography } from '@mui/material';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
@@ -216,12 +216,12 @@ export function Frame() {
   const shown = useShown();
   useKeys(shown);
 
-  // Another place or folder starts at its top. (In braces: newer browsers return a promise from
-  // scrollTo, and what an effect returns is called when it ends.)
-  const where = `${place.at} ${place.at === 'group' ? place.id : ''} ${folder ?? ''}`;
-  useEffect(() => {
+  // Another place or folder starts at its top, and so does what was found, or another order. (In
+  // braces: newer browsers return a promise from scrollTo, and what an effect returns is called when it ends.)
+  const begins = view.use(({ place: at, folder: inside, filter, sort, layout }) => JSON.stringify([at, inside, filter, sort, layout]));
+  useLayoutEffect(() => {
     window.scrollTo(0, 0);
-  }, [where]);
+  }, [begins]);
 
   // A folder that is gone leads back up instead of to an empty page.
   const lost = !!folder && folders.length > 0 && !folders.some((f) => f.id === folder);

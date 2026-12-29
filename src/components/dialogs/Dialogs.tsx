@@ -1,5 +1,5 @@
 import { Button, Typography } from '@mui/material';
-import { placeOf } from '../../files/order';
+import { placesIn } from '../../files/order';
 import { keyOf, type Folder } from '../../files/types';
 import { createFolder, deleteFolder, library, renameFile, renameFolder, shelfOf } from '../../state/library';
 import { useShown } from '../../state/shown';
@@ -25,11 +25,12 @@ export function Dialogs() {
   const folders = list?.folders ?? NO_FOLDERS;
   const shown = useShown();
   if (!dialog) return null;
+  const placeOf = placesIn(folders);
 
   /** Everything with a name in one folder. */
   const namesIn = (id: string | null, but = ''): string[] => [
-    ...folders.filter((f) => placeOf(folders, f.parent) === id && f.id !== but).map((f) => f.name),
-    ...(list?.files ?? []).filter((f) => typeof f.from !== 'object' && placeOf(folders, f.folder) === id && keyOf(f) !== but).map((f) => f.name),
+    ...folders.filter((f) => placeOf(f.parent) === id && f.id !== but).map((f) => f.name),
+    ...(list?.files ?? []).filter((f) => typeof f.from !== 'object' && placeOf(f.folder) === id && keyOf(f) !== but).map((f) => f.name),
   ];
 
   switch (dialog.is) {
@@ -44,13 +45,13 @@ export function Dialogs() {
     case 'move':
       return <MoveDialog files={dialog.files} folders={dialog.folders} all={folders} />;
     case 'newFolder': {
-      const parent = placeOf(folders, folder);
+      const parent = placeOf(folder);
       return <NameDialog title={t('newFolder')} button={t('create')} taken={namesIn(parent)} onName={(name) => createFolder(place, name, parent)} />;
     }
     case 'renameFile':
-      return <NameDialog title={t('renameTitle')} button={t('rename')} first={dialog.file.name} taken={namesIn(placeOf(folders, dialog.file.folder), keyOf(dialog.file))} body={t('renameBody')} onName={(name) => renameFile(dialog.file, name)} />;
+      return <NameDialog title={t('renameTitle')} button={t('rename')} first={dialog.file.name} taken={namesIn(placeOf(dialog.file.folder), keyOf(dialog.file))} body={t('renameBody')} onName={(name) => renameFile(dialog.file, name)} />;
     case 'renameFolder':
-      return <NameDialog title={t('renameTitle')} button={t('rename')} first={dialog.folder.name} taken={namesIn(placeOf(folders, dialog.folder.parent), dialog.folder.id)} onName={(name) => renameFolder(place, dialog.folder, name)} />;
+      return <NameDialog title={t('renameTitle')} button={t('rename')} first={dialog.folder.name} taken={namesIn(placeOf(dialog.folder.parent), dialog.folder.id)} onName={(name) => renameFolder(place, dialog.folder, name)} />;
     case 'deleteFolder':
       return (
         <ResponsiveDialog

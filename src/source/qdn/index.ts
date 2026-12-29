@@ -26,6 +26,8 @@ const FOR_FOLDERS_MS = 1500;
 const PATIENCE = { list: 30_000, tiny: 8000, picture: 12_000 };
 /** Names are asked for in steps, the newest files first, and only so many at one start. */
 const NAMES_STEP = 40;
+/** With many files, drawing up the list takes a moment: while names come in, this often is enough. */
+const TELL_MS = 500;
 const NAMES_MAX = 600;
 const HUB_MS = 10 * 60_000;
 /** "D": the one byte that other apps, too, put in the place of a deleted file. */
@@ -155,7 +157,7 @@ export function qdnSource(): Source {
     labels.set(keyOf(hit), { service: hit.service, owner: hit.owner, id: hit.id, name: label.name, type: typeOf(label.name), size: 0, sealed: seal.for, changed: 0, ...(label.key ? { key: to64(label.key) } : {}), ...(label.iv ? { iv: to64(label.iv) } : {}), ...(group === undefined ? {} : { group }) });
   };
 
-  /** Asks QDN what files were called, and tells after every step. */
+  /** Asks QDN what files were called, and tells now and then. Whoever calls it tells once more at the end. */
   const askTitles = async (hits: readonly Hit[], old: Notes, tell: () => void): Promise<void> => {
     const all = known(old);
     const nameless = alive(hits, all).filter((hit) => !titles.has(versionOf(hit)) && !noteFor(all, hit)?.name && entryOf(hit, all));
@@ -179,9 +181,12 @@ export function qdnSource(): Source {
       })
       .sort((a, b) => b.hit.at - a.hit.at)
       .slice(0, NAMES_MAX);
+    let told = Date.now();
     for (let i = 0; i < mine.length; i += NAMES_STEP) {
       await Promise.all(mine.slice(i, i + NAMES_STEP).map(({ hit, seal, label }) => (label ? readLabel(hit, label) : askName(hit, !!seal).then((title) => void titles.set(versionOf(hit), title))).catch(() => undefined)));
+      if (Date.now() - told < TELL_MS) continue;
       tell();
+      told = Date.now();
     }
   };
 
@@ -468,6 +473,7 @@ export function qdnSource(): Source {
 
     smallPicture: pictures.of,
     drawSmall: pictures.draw,
+    watchSmall: pictures.watch,
 
     async publish(files, lists, onStep, onWait = () => undefined) {
       const { publicKey } = await me();

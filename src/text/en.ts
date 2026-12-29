@@ -187,6 +187,7 @@ export const en = {
   stateUnsure: 'Not sure, will be looked up first',
   stateGone: 'Deleted',
   stateNotGone: 'Still there',
+  leaving: 'Deleting…',
   showQueue: 'Show the files',
   hideQueue: 'Hide the files',
   reasonNode: 'The connection to the node broke off.',

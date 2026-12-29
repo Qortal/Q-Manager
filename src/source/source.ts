@@ -104,6 +104,8 @@ export interface Source {
   smallPicture(file: FileEntry): string | null | undefined;
   /** Makes the small picture of a file somebody has in front of them. */
   drawSmall?(file: FileEntry): Promise<string | null>;
+  /** Calls `tell` whenever there is a new small picture. Gives back what ends it. */
+  watchSmall?(tell: () => void): () => void;
   /**
    * Publishes files, and with them the lists they belong to: the lists go first, so that no file is
    * there without its name. Large batches need several approvals. Tells about every file, and throws

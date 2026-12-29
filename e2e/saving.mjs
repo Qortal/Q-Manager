@@ -22,7 +22,7 @@ const text = (name, content) => ({ name, mimeType: 'text/plain', buffer: Buffer.
 const pick = (page, files) => page.getByTestId('pick').setInputFiles(files);
 const publish = async (page, n) => {
   await page.getByRole('button', { name: n === 1 ? 'Publish 1 file' : `Publish ${n} files`, exact: true }).click();
-  await page.getByText(n === 1 ? '1 file is published' : `${n} files are published`).waitFor();
+  await page.getByText(n === 1 ? '1 file is published' : `${n} files are published`, { exact: true }).waitFor();
 };
 const reads = async (page, name, content) => {
   await open(page, name).click();
@@ -155,7 +155,7 @@ const jobs = {
     go();
     await isDone;
     page = await a.visit();
-    await page.getByText('2 files are published').waitFor();
+    await page.getByText('2 files are published', { exact: true }).waitFor();
     await reads(page, 'Two.txt', 'the second one');
     if (a.calls.filter((c) => c.action.startsWith('PUBLISH')).length !== 1) a.fail('it was sent twice');
     if (thing(qdn, 'qmp_').length !== 2) a.fail('there are more or fewer than two files');
@@ -218,7 +218,8 @@ const jobs = {
     const b = await device(`${name}, the other one`, qdn);
     const other = await b.visit();
     await open(other, 'Page 29.txt').waitFor();
-    if ((await other.getByRole('button', { name: /^Open Page/ }).count()) !== 30) b.fail('not all are there');
+    // Only what is near the window is drawn, but each says of how many it is.
+    if (!(await other.locator('main li[aria-setsize="30"]').count())) b.fail('not all are there');
     await b.close();
   },
 };

@@ -259,9 +259,16 @@ const jobs = {
     await a.putBack({ version: 2, stores: { fileSystemQManager: [list], privateResourceIndex: [] }, local: {} });
     const page = await a.visit();
     const start = Date.now();
-    await inFolder(page, 'Folder 199').waitFor();
+    await inFolder(page, 'Folder 0').waitFor();
     if (Date.now() - start > 3000) a.fail(`the first look took ${Date.now() - start} ms`);
-    if ((await page.getByRole('button', { name: /^Open Loose/ }).count()) !== 200) a.fail('not all loose files are there');
+    // Only what is near the window is drawn, so one looks further down for the rest.
+    const seen = new Set();
+    for (let y = 0; y < (await page.evaluate(() => document.documentElement.scrollHeight)); y += 700) {
+      await page.evaluate((to) => window.scrollTo(0, to), y);
+      await page.waitForTimeout(20);
+      for (const label of await page.getByRole('button', { name: /^Open / }).evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))) seen.add(label);
+    }
+    for (const [what, all] of [[/^Open the folder Folder \d+$/, 200], [/^Open Loose /, 200]]) if ([...seen].filter((label) => what.test(label)).length !== all) a.fail(`not all ${all} of ${what} are there`);
     await a.close();
   },
 };

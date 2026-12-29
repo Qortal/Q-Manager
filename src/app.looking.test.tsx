@@ -1,5 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Problem } from './source/source';
 import { view } from './state/view';
 import { dialogGone, file, open } from './test/openApp';
@@ -55,6 +55,18 @@ describe('finding', () => {
     await user.click(screen.getByRole('button', { name: /^Sound/ }));
     expect(file('Morning tune.wav')).toBeVisible();
     expect(file('Garden plan.pdf')).toBeNull();
+  });
+
+  it('what was found shows from its beginning, however far down one was', async () => {
+    const user = await open();
+    const scrollTo = vi.spyOn(window, 'scrollTo');
+    await user.type(screen.getByRole('textbox', { name: 'Search in My files' }), 'f');
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    await user.click(screen.getByRole('button', { name: /^Pictures/ }));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    // A tick is no reason to jump.
+    await user.click(screen.getAllByRole('checkbox')[0]);
+    expect(scrollTo).toHaveBeenCalledTimes(2);
   });
 
   it('chooses from one file to another with Shift, all with Ctrl+A, and lets go with Escape', async () => {

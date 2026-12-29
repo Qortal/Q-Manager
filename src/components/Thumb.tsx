@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Box } from '@mui/material';
 import { alpha, type Theme } from '@mui/material/styles';
 import type { SvgIconComponent } from '@mui/icons-material';
@@ -46,13 +46,15 @@ export function KindIcon({ file, size = 24 }: { file: FileEntry; size?: number }
   return <Icon aria-hidden sx={{ fontSize: size, color: kindTone(isPdf(file) ? 'pdf' : kind) }} />;
 }
 
+const watchSmall = (tell: () => void): (() => void) => theSource().watchSmall?.(tell) ?? (() => undefined);
+
 /** The small picture of a file. One that has to be made first is made when somebody has it in front of them. */
 function useSmallPicture(file: FileEntry) {
   const box = useRef<HTMLDivElement>(null);
-  const [drawn, setDrawn] = useState<string | null>(null);
   const [broken, setBroken] = useState('');
-  const known = theSource().smallPicture(file);
-  const missing = known === undefined && !drawn;
+  // A sealed picture has one as soon as it was opened.
+  const picture = useSyncExternalStore(watchSmall, () => theSource().smallPicture(file));
+  const missing = picture === undefined;
   const key = keyOf(file);
   const latest = useRef(file);
   useEffect(() => {
@@ -60,20 +62,8 @@ function useSmallPicture(file: FileEntry) {
   });
   useEffect(() => {
     if (!missing || !box.current) return;
-    let gone = false;
-    const stop = whenSeen(box.current, () => {
-      void theSource()
-        .drawSmall?.(latest.current)
-        .then((picture) => {
-          if (!gone) setDrawn(picture);
-        });
-    });
-    return () => {
-      gone = true;
-      stop();
-    };
+    return whenSeen(box.current, () => void theSource().drawSmall?.(latest.current));
   }, [missing, key]);
-  const picture = known ?? drawn;
   return { box, picture: picture && picture !== broken ? picture : null, onError: () => setBroken(picture ?? '') };
 }
 

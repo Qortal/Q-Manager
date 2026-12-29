@@ -220,4 +220,18 @@ describe('the app on QDN', () => {
     await waitFor(() => expect(drawn).toHaveBeenCalledTimes(1));
     expect(file('boat.jpg')).toBeVisible();
   });
+
+  it('a sealed picture has its small one in the list as soon as it was opened', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 800, height: 600, close: () => undefined }));
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['small'], { type: 'image/webp' })));
+    const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(900).fill(0)]);
+    const { user } = await open({ ...world, things: [thing('IMAGE', 'grp-q-manager_0_group_812_eB3dE5gH7j', seal.forGroup(jpg, 812), { owner: 'Lea Brandt', files: ['Pier.jpg'] })] }, '?groupId=812');
+    const row = file('Pier.jpg')?.closest('li') as HTMLElement;
+    expect(row.querySelector('img')).toBeNull();
+    await user.click(file('Pier.jpg') as HTMLElement);
+    await user.click(await screen.findByRole('button', { name: 'Close' }));
+    await dialogGone();
+    await waitFor(() => expect(row.querySelector('img')).toHaveAttribute('src', expect.stringMatching(/^blob:/)));
+  });
 });
