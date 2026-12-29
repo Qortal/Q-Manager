@@ -2,7 +2,7 @@
 /**
  * Clicks through the built app in every size and in Hub's light and dark, and takes the pictures.
  *
- *   npm run build && node e2e/screens.mjs [--sizes tab,phone] [--modes dark] [--electron <program>] [--out folder]
+ *   npm run build && node e2e/screens.mjs [--sizes tab,phone] [--modes dark] [--only states] [--electron <program>] [--out folder]
  *
  * It serves dist/ the way Core does (a deep address, Core's rules for what a page may load) and
  * lets nothing else through: a request to any other address fails the check. On every screen it
@@ -258,7 +258,7 @@ async function mine(size, mode) {
   if (!phone) {
     const held = await page.evaluateHandle(() => {
       const data = new DataTransfer();
-      data.items.add(new File(['x'], 'Dropped.txt', { type: 'text/plain' }));
+      data.items.add(new File(['dropped'], 'Dropped.txt', { type: 'text/plain' }));
       return data;
     });
     await page.dispatchEvent('main', 'dragenter', { dataTransfer: held });
@@ -347,15 +347,35 @@ async function states(size, mode) {
   }
   // The names can't be read: the window for adding opens all the same, says why it has to wait and tries again.
   const a = await openApp(size, mode, 'made-up=names');
-  await a.page.getByTestId('pick').setInputFiles({ name: 'Tent.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  await a.page.getByTestId('pick').setInputFiles({ name: 'Tent.txt', mimeType: 'text/plain', buffer: Buffer.from('sleeps four') });
   await a.page.getByText(/Your names could not be read/).waitFor();
   await a.shot('s4-no-names');
   await a.press('Try again');
   await a.page.getByRole('button', { name: 'Publish 1 file' }).waitFor();
+  // More than Hub takes at once, and a film nobody can take the place out of.
+  await a.press(a.phone ? 'Back' : 'Close');
+  await a.page.getByRole('dialog').waitFor({ state: 'detached' });
+  await a.page.getByTestId('pick').setInputFiles([FILES[0], { name: 'Boat trip.mov', mimeType: 'video/quicktime', buffer: Buffer.from('no real film') }, ...Array.from({ length: 28 }, (_, i) => ({ name: `Page ${i + 1}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`the text of page ${i + 1}`) }))]);
+  await a.page.getByText(/Hub asks you 2 times/).waitFor();
+  await a.page.waitForTimeout(150);
+  await a.shot('s5-many');
+  await a.page.getByText(/can say where and when it was taken/).scrollIntoViewIfNeeded();
+  await a.shot('s5-many-below', { deep: false });
+  await a.press('Show all 30 files');
+  if ((await a.page.getByRole('dialog').getByRole('listitem').count()) !== 30) a.fail('not all 30 files show');
   await a.context.close();
+  // Folders of 0.2.7 that lie only here: one tap, and nobody asks any more.
+  const b = await openApp(size, mode, 'made-up=old');
+  await b.page.getByText(/Folders and names from your earlier Q-Manager are only on this device/).waitFor();
+  await b.shot('s6-old-folders');
+  await b.press('Save for 0.01 QORT');
+  await b.page.getByText('Your list is saved to QDN').waitFor();
+  await b.shot('s6-saved', { deep: false });
+  if (await b.page.getByText(/only on this device/).count()) b.fail('it still offers to save the old folders');
+  await b.context.close();
 }
 
-const jobs = sizes.flatMap((size) => modes.flatMap((mode) => [...(SIZES[size].search ? [] : [mine]), group, ...(['tab', 'narrow', 'phone'].includes(size) ? [states] : [])].map((run) => ({ name: `${size} ${mode} ${run.name}`, run: () => run(size, mode) }))));
+const jobs = sizes.flatMap((size) => modes.flatMap((mode) => [...(SIZES[size].search ? [] : [mine]), group, ...(['tab', 'narrow', 'phone'].includes(size) ? [states] : [])].map((run) => ({ name: `${size} ${mode} ${run.name}`, run: () => run(size, mode) })))).filter((job) => job.name.includes(option('only', '')));
 const started = Date.now();
 await Promise.all(
   Array.from({ length: Number(option('at-once', '4')) }, async () => {

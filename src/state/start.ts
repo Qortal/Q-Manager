@@ -8,8 +8,8 @@ import { startPlace, view } from './view';
 
 /**
  * Begins at the place the address names, with the files on QDN. Without a Hub there are none: then
- * made-up files stand in, and `?made-up=names|mine|group|some|nothing|slow` shows how it looks when
- * something is wrong.
+ * made-up files stand in, and `?made-up=names|mine|group|some|nothing|old|slow` shows how it looks
+ * when something is wrong.
  */
 export async function start(search: string): Promise<void> {
   const wish = new URLSearchParams(search).get('made-up');
