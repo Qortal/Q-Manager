@@ -15,7 +15,7 @@ import { MAX_BYTES, planFiles, ready, toPublish, whyNotNewer, type Planned } fro
 import type { Access, Listing } from '../../files/types';
 import { AT_ONCE, costOf } from '../../source/source';
 import { canReplace } from '../../state/actions';
-import { groupOf, library, listsFor, loadAccount, shelfOf } from '../../state/library';
+import { countLists, groupOf, library, listsFor, loadAccount, shelfOf } from '../../state/library';
 import { enqueue, queue } from '../../state/queue';
 import { closeDialog, show, view } from '../../state/view';
 import { t } from '../../text';
@@ -105,7 +105,7 @@ export function AddDialog({ files }: { files: File[] }) {
   const n = good.length;
   const access: Access = group ? (group.open ? 'public' : 'group') : forWhom;
   // The list with names and folders is published too: once for the whole batch.
-  const lists = n ? listsFor([{ owner, group: groupId, folder }], changes).length : 0;
+  const lists = n ? countLists(listsFor([{ owner, group: groupId, folder }], changes), true) : 0;
   const cost = costOf(n + lists);
   const approvals = Math.ceil((n + lists) / AT_ONCE);
   const balance = account?.balance ?? null;

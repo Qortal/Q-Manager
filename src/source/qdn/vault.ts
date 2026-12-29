@@ -11,6 +11,8 @@ import { makeLock, openLock, type Lock } from './seal';
 /** What the newest version of a list says, word for word. */
 export interface KnownList {
   id: ListId;
+  /** it lies open in a group */
+  open?: true;
   version: string;
   at: number;
   notes: Notes;
@@ -45,7 +47,7 @@ export interface Remembered {
 }
 
 /** Another number, and an earlier version of the app makes nothing of it. */
-const FORM = 1;
+const FORM = 2;
 /** So many small pictures stay on the device. */
 export const PICTURES_KEPT = 1000;
 

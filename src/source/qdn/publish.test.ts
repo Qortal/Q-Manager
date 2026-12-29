@@ -1,50 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { newerVersion, planFiles, toPublish, type AddTo } from '../../files/plan';
-import { keyOf, MY_LIST, type FileEntry, type Listing } from '../../files/types';
-import { pack, unpack, writeNotes } from '../../lists/format';
+import { newerVersion } from '../../files/plan';
+import { keyOf, MY_LIST, type FileEntry } from '../../files/types';
+import { unpack } from '../../lists/format';
 import { NO_NOTES, noteOf, notesOf, type FolderNote, type Notes } from '../../lists/notes';
 import { linkTo } from '../../qortal/hub';
+import { bytes, ends, files, find, listed, listOf, LONG, MARA, names, published, read, send, tree, trips } from '../../test/publishing';
 import { standIn } from '../../test/qdn';
 import { folder, from64, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, openLink, seal, textOf, unseal, unsealForGroup, type Resource, type Thing, type World } from '../../test/world';
-import type { Step, ToPublish, ToSave } from '../source';
+import type { Source, Step } from '../source';
 import { qdnSource } from './index';
-import { groupListId, MY_LIST_ID } from './ids';
-
-type Source = ReturnType<typeof qdnSource>;
-
-const MARA = 'Mara Lind';
-const LONG = 'a text that is longer than anything that was deleted';
-const names = (list: Listing): string[] => list.files.map((f) => f.name).sort();
-const files = (contents: Record<string, string | Uint8Array<ArrayBuffer>>, to: Partial<AddTo> = {}): ToPublish[] =>
-  toPublish(planFiles(Object.entries(contents).map(([name, content]) => new File([content], name)), []), { folder: null, access: 'private', owner: MARA, ...to });
-/** The lists that go along, as the library puts them together. */
-const listOf = (items: readonly ToPublish[], folders: readonly FolderNote[] = []): ToSave[] => {
-  const { group, owner } = items[0].entry;
-  return [{ ...(group === undefined ? MY_LIST : { owner, group }), notes: notesOf(items.map((i) => noteOf(i.entry)), folders) }];
-};
-async function send(source: Source, items: ToPublish[], lists = listOf(items)): Promise<Step[]> {
-  const steps: Step[] = [];
-  await source.publish(items, lists, (step) => steps.push(step));
-  return steps;
-}
-/** How it ended for each file, in the order they were added. */
-const ends = (items: readonly ToPublish[], steps: readonly Step[]): string[] => items.map(({ entry }) => steps.filter((s) => s.id === keyOf(entry)).at(-1)?.state ?? 'nothing');
-const read = async (source: Source, file: FileEntry): Promise<string> => textOf(new Uint8Array(await (await source.content(file, new AbortController().signal)).arrayBuffer()));
-const find = (list: Listing, name: string): FileEntry => {
-  const file = list.files.find((f) => f.name === name);
-  if (!file) throw new Error(`${name} is not there, but ${names(list).join(', ')}`);
-  return file;
-};
-const tree = ({ files: all, folders }: Listing): Record<string, string[]> => Object.fromEntries(folders.map((f) => [f.name, all.filter((x) => x.folder === f.id).map((x) => x.name)]));
-const bytes = (thing: Thing): Uint8Array => (typeof thing.data === 'string' ? new TextEncoder().encode(thing.data) : thing.data);
-const listed = (world: World, id: string = MY_LIST_ID): Thing[] => world.things.filter((x) => x.id === id);
-const trips: FolderNote = { id: 'f_trips', name: 'Trips', parent: null, changed: 5 };
-
-/** A list somebody published. */
-const published = async (notes: Notes, owner: string, group?: number, sealed = true): Promise<Thing> => {
-  const content = await pack(writeNotes(notes, { owner: group === undefined ? '' : owner, group }, 1));
-  return group === undefined ? { service: 'DOCUMENT_PRIVATE', owner, id: MY_LIST_ID, data: seal.forMe(content) } : { service: 'DOCUMENT', owner, id: groupListId(group), data: sealed ? seal.forGroup(content, group) : content };
-};
+import { MY_LIST_ID } from './ids';
 
 afterEach(() => vi.useRealTimers());
 
@@ -211,7 +176,7 @@ describe('files in a group', () => {
   });
 
   it('a list that lies open in a private group is from nobody with a key, and doesn’t count', async () => {
-    standIn({ ...world, things: [leasThing, await published(notesOf([{ ...noteOf(leas.entry), name: 'Click me.txt' }], [walk]), 'Lea Brandt', 812, false)] });
+    standIn({ ...world, things: [leasThing, await published(notesOf([{ ...noteOf(leas.entry), name: 'Click me.txt' }], [walk]), 'Lea Brandt', 812, 'bare')] });
     const all = await qdnSource().group(812);
     expect(all.folders).toEqual([]);
     expect(names(all)).toEqual([]);

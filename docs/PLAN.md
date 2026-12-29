@@ -19,11 +19,14 @@ TypeScript, React, MUI. The windows only know one door to the files (`src/source
 | A file for a private group | `FILE`, `qmg_…` | sealed with the group's key; the filename is always `group.sealed` |
 | A file for an open group | by its kind, `qmo_…` | as it is |
 | My list, one for all my names | `DOCUMENT_PRIVATE`, `qmf-list-v1` | sealed for one's own account: folders, and for each file name, kind, size, folder, pin, date and how it is sealed |
-| A group's list, one for each name that put something there | `DOCUMENT`, `grp-<group>-files-v1` | the same for what this name put into the group; sealed in private groups |
+| The list of a private group, one for each name that put something there | `DOCUMENT`, `grp-<group>-files-v1` | the same for what this name put into the group, sealed for its members |
+| The list of an open group | `DOCUMENT`, `gpub-<group>-files-v1` | the same, as it is |
 
 - **Ids are random** and used once, so a new file can never replace another (F1–F5). They tell nobody the kind, the name or the group, only how a file is sealed.
 - **`FILE`, not `FILE_PRIVATE`:** what goes into a private service, Hub takes only as one long text and not as a file it can send in pieces. Large private files would never get through.
 - **One list for all names**, because a folder can hold files of several. It lies under the primary name: of several names that is the only one Core lets nobody sell or rename. Files go out under the name chosen in Hub, or another one. In a group each name has its own list, and only its owner can rename, move or delete a folder there.
+- **The id of a group's list says whether it is sealed**, not what the group is at the moment: a private group can be opened, and an open one closed. What was sealed once stays in the sealed list, with its names, folders and keys, and only new things go into the open one. In a private group, an open list counts when it is from a member: it is from the time when the group was open.
+- **Everybody can publish a list for a group.** So one of somebody else is only read up to 3 MB (20 MB unpacked), only places that exist are asked for, and an empty folder of somebody who isn't in the group doesn't show.
 - **Lists are joined, not replaced.** Every line says when it was changed. Before a list is saved, the newest one is read again and both are joined line by line, so two devices don't undo each other. A list that couldn't be read is never replaced (F16), and what only the list on QDN knows stays, unless somebody deleted it (F49). What a later version writes and this one doesn't know is kept.
 - **Two devices within the same minute:** before the node knows the first list, the second one replaces it. So the device remembers for an hour what it saved. When a newer list on QDN doesn't know it, it counts as a change again and waits to be saved.
 - **A lost list can be made again.** Public files carry their name anyway. A sealed file carries it, and its key where that is needed, in title and description, sealed for the same readers.

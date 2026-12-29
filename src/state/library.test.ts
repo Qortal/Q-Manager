@@ -4,7 +4,7 @@ import { NO_NOTES } from '../lists/notes';
 import { setSource, theSource } from '../source/current';
 import { madeUpSource } from '../source/madeUp';
 import { Problem, type Source, type ToSave } from '../source/source';
-import { countChanges, createFolder, deleteFolder, dropFile, library, loadAccount, loadGroup, loadMine, moveItems, pinFile, renameFile, renameFolder, saveLists, type Place } from './library';
+import { countChanges, countLists, createFolder, deleteFolder, dropFile, library, loadAccount, loadGroup, loadMine, moveItems, pinFile, renameFile, renameFolder, saveLists, type Place } from './library';
 
 const MINE: Place = { at: 'mine' };
 const made = (change: Partial<Source> = {}) => setSource({ ...madeUpSource({ pause: 0 }), ...change });
@@ -107,6 +107,22 @@ describe('names and folders', () => {
     moveItems(place, [mine], [], maps.id);
     expect(waiting()).toEqual({ '812/Mara Lind': 3 });
     expect(here()?.folders.map((f) => f.name).sort()).toEqual(['Maps', 'Songs', 'Walk in April']);
+  });
+
+  it('made while a group is private are marked, so that they stay sealed when it is opened, and then cost a list of their own', async () => {
+    await loadGroup(812);
+    const place: Place = { at: 'group', id: 812 };
+    const walk = createFolder(place, 'Secret walk', null);
+    const lists = () => Object.values(library.get().changes);
+    expect([...lists()[0].notes.folders.values()]).toMatchObject([{ name: 'Secret walk', sealed: 'group' }]);
+    expect(countLists(lists())).toBe(1);
+    library.set((s) => ({ account: s.account && { ...s.account, groups: s.account.groups?.map((g) => ({ ...g, open: true })) ?? null } }));
+    // The mark stays when it gets another name later. A new one lies open, in another list.
+    renameFolder(place, library.get().groups[812].list?.folders.find((f) => f.id === walk.id) as typeof walk, 'Secret way');
+    expect(countLists(lists())).toBe(1);
+    createFolder(place, 'Tide tables', null);
+    expect(Object.fromEntries([...lists()[0].notes.folders.values()].map((f) => [f.name, f.sealed]))).toEqual({ 'Secret way': 'group', 'Tide tables': undefined });
+    expect(countLists(lists())).toBe(2);
   });
 
   it('stay waiting when saving fails, also when the files are read again', async () => {

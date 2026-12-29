@@ -239,8 +239,9 @@ const listOfFolder = (group: number | undefined, { owner }: Folder): ListId => (
 /** Later than what was there, also when the clock of another device is ahead. */
 const later = (before = 0): number => Math.max(Date.now(), before + 1);
 
-const said = ({ service, owner, id, group, changed }: FileEntry, what: Pick<Partial<FileNote>, 'name' | 'folder' | 'pinned'>): FileNote => ({ service, owner, id, name: '', type: '', size: 0, ...(group === undefined ? {} : { group }), ...what, changed: later(changed) });
-const folderNote = (group: number | undefined, folder: Folder, what: Partial<FolderNote>): FolderNote => ({ ...folder, ...(group === undefined ? {} : { group }), ...what, changed: later(folder.changed) });
+const said = ({ service, owner, id, group, seal, changed }: FileEntry, what: Pick<Partial<FileNote>, 'name' | 'folder' | 'pinned'>): FileNote => ({ service, owner, id, name: '', type: '', size: 0, ...(group === undefined ? {} : { group }), ...(seal?.for === 'group' ? { sealed: seal.for } : {}), ...what, changed: later(changed) });
+/** Whoever names a folder in a private group tells only its members, also when it is opened before that is saved. */
+const folderNote = (group: number | undefined, folder: Folder, what: Partial<FolderNote>): FolderNote => ({ ...folder, ...(group === undefined ? {} : { group }), ...(folder.owner && !groupOf(library.get(), group)?.open ? { sealed: 'group' } : {}), ...what, changed: later(folder.changed) });
 
 /** Changes only what is shown. */
 function change(place: Place, fn: (list: Listing) => Listing): void {
@@ -348,6 +349,15 @@ export function listsFor(files: readonly Pick<FileEntry, 'owner' | 'group' | 'fo
     if (above.length && !lists.has(key)) take(change);
   }
   return [...lists.values()];
+}
+
+/** How many lists on QDN that is. In an open group, what is sealed from the time when it was private has one of its own. */
+export function countLists(lists: readonly ToSave[], adding = false, s: Library = library.get()): number {
+  return lists.reduce((n, { group, notes }) => {
+    if (!groupOf(s, group)?.open) return n + 1;
+    const sealed = [...notes.files.values(), ...notes.folders.values()].map((note) => !!note.sealed);
+    return n + (sealed.includes(true) && (adding || sealed.includes(false)) ? 2 : 1);
+  }, 0);
 }
 
 /** The same lists with what is to be said about new files. */

@@ -7,7 +7,7 @@ import { formatDateTime, formatQort, formatSize } from '../../files/format';
 import { mostFor, newerVersion, whyNotNewer } from '../../files/plan';
 import { keyOf, type FileEntry } from '../../files/types';
 import { costOf } from '../../source/source';
-import { groupOf, library, listsFor } from '../../state/library';
+import { countLists, groupOf, library, listsFor, withFiles } from '../../state/library';
 import { busyKeys, enqueue, queue } from '../../state/queue';
 import { closeDialog, show } from '../../state/view';
 import { listed, t } from '../../text';
@@ -48,7 +48,7 @@ export function ReplaceDialog({ file, picked }: { file: FileEntry; picked?: File
   const group = library.use((s) => groupOf(s, file.group));
   const busy = queue.use((q) => busyKeys(q.items).has(keyOf(file)));
   const problem = picked ? whyNotNewer(file, picked) : null;
-  const cost = costOf(1 + listsFor([file], changes).length);
+  const cost = costOf(1 + countLists(withFiles(listsFor([file], changes), [{ ...file, before: file.at }])));
   const poor = balance !== null && balance < cost;
   const AccessIcon = file.access === 'public' ? PublicOutlinedIcon : file.access === 'private' ? LockOutlinedIcon : GroupOutlinedIcon;
   const why = problem === 'empty' ? t('emptyFile') : problem === 'tooBig' ? t('tooBig', { size: formatSize(mostFor(file)) }) : problem ? t('replaceKind', { name: file.name }) : '';

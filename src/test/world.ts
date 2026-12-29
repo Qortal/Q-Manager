@@ -163,7 +163,7 @@ export function answerNode(world: World, url: string): Response {
   }
   if (start === 'groups/member') return json(world.groups);
   if (start === 'groups/members') return json({ memberCount: world.members[Number(path[2])]?.length ?? 0, members: world.members[Number(path[2])] ?? [] });
-  if (path[0] === 'groups') return json([HARBOUR, GARDEN, ...world.groups].find((g) => g.groupId === Number(path[1])) ?? { error: 1101 });
+  if (path[0] === 'groups') return json([...world.groups, HARBOUR, GARDEN].find((g) => g.groupId === Number(path[1])) ?? { error: 1101 });
   if (start === 'addresses/balance') return json(world.balance);
   if (path.slice(0, 3).join('/') === 'arbitrary/resources/search') return search(world, searchParams);
   if (path.slice(0, 3).join('/') === 'arbitrary/resource/status') {

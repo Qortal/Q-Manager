@@ -1,7 +1,7 @@
 import { typeOf } from '../../files/kinds';
 import { keyOf } from '../../files/types';
 import { Problem } from '../source';
-import { groupListId, MY_LIST_ID } from './ids';
+import { groupListEnd, groupOfList, MY_LIST_ID } from './ids';
 import { address, askNode } from './node';
 
 /** One thing on QDN, as the node lists it. */
@@ -79,7 +79,7 @@ const NEW = 'qm';
 
 /** What the names have on QDN, their lists with it, without the odd places. */
 export const filesOf = async (names: readonly string[]): Promise<Found> =>
-  together(...(await Promise.all([ofNames(names, FILES), ofNames(names, MIXED, { identifier: 'q-manager' }), ofNames(names, ['DOCUMENT', 'DOCUMENT_PRIVATE'], { identifier: NEW }), ofNames(names, ['DOCUMENT'], { identifier: '-files-v1' })])));
+  together(...(await Promise.all([ofNames(names, FILES), ofNames(names, MIXED, { identifier: 'q-manager' }), ofNames(names, ['DOCUMENT', 'DOCUMENT_PRIVATE'], { identifier: NEW }), ofNames(names, ['DOCUMENT'], { identifier: groupListEnd() })])));
 
 /** The newest version of one's own list, under whichever of the names it lies. */
 export const myListOf = async (names: readonly string[]): Promise<Found> => {
@@ -96,13 +96,13 @@ export async function newestOf({ service, owner, id }: Pick<Hit, 'service' | 'ow
 
 /** The lists of a group: everybody's, or only that of one name. */
 export const listsOfGroup = async (group: number, owner?: string): Promise<Found> => {
-  const identifier = groupListId(group);
+  const identifier = groupListEnd(group);
   const found = owner === undefined ? await ask([{ service: 'DOCUMENT', values: { identifier } }]) : await ofNames([owner], ['DOCUMENT'], { identifier });
-  return { ...found, hits: found.hits.filter((h) => h.id === identifier) };
+  return { ...found, hits: found.hits.filter((h) => groupOfList(h.id)?.group === group) };
 };
 
-/** New files of these names. Which of them belong to a group is only in their lists. */
-export const newFilesOf = (names: readonly string[], services: readonly string[]): Promise<Found> => ofNames(names, services, { identifier: NEW });
+/** New files of these names. Which of them belong to a group is only in their lists, and those can name any place: only real ones are asked for. */
+export const newFilesOf = (names: readonly string[], services: readonly string[]): Promise<Found> => ofNames(names, services.filter((s) => FOR_GROUPS.includes(s)), { identifier: NEW });
 
 /** The odd places, and those only an old list knows. */
 export const oddFilesOf = (names: readonly string[], known: readonly string[]): Promise<Found> => ofNames(names, [...new Set([...ODD, ...known])].filter((s) => !FILES.includes(s) && !MIXED.includes(s)), { identifier: 'q-manager' });

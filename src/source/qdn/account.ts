@@ -47,10 +47,10 @@ export async function balanceOf({ address: mine }: Me): Promise<number> {
   return Number(qort);
 }
 
-/** Those of these names whose owner is no member (any more). Empty when the node doesn't say who is one. */
-export async function whoLeft(group: number, owners: readonly string[]): Promise<Set<string>> {
+/** Those of these names whose owner is no member (any more). null when the node doesn't say who is one. */
+export async function whoLeft(group: number, owners: readonly string[]): Promise<Set<string> | null> {
   const answer = record(await askNode(address(['groups', 'members', group], { limit: 0 })).catch(() => null));
-  if (!Array.isArray(answer.members)) return new Set();
+  if (!Array.isArray(answer.members)) return null;
   const members = answer.members.map(record);
   const addresses = new Set(members.map((m) => String(m.member ?? '')));
   const names = new Set(members.map((m) => String(m.primaryName ?? '')).filter(Boolean));

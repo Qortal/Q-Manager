@@ -12,7 +12,7 @@ import { inGo } from '../hub/go';
 import { useHeightVar, useNarrowLayout, usePhoneLayout } from '../hub/frame';
 import { costOf } from '../source/source';
 import { saveToQdn } from '../state/actions';
-import { canMakeFolder, countChanges, library } from '../state/library';
+import { canMakeFolder, countChanges, countLists, library } from '../state/library';
 import { queue } from '../state/queue';
 import { go, show, view } from '../state/view';
 import { t } from '../text';
@@ -24,7 +24,7 @@ import { RAIL_WIDTH } from './Rail';
 /** Names and folders that are only on this device so far. All in one list go with one payment, or with the next file. */
 function ChangesBar() {
   const changes = library.use((s) => s.changes);
-  const lists = Object.keys(changes).length;
+  const lists = library.use((s) => countLists(Object.values(s.changes), false, s));
   const sending = queue.use((q) => q.running);
   const saving = library.use((s) => s.saving);
   const phone = usePhoneLayout();

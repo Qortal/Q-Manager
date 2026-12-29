@@ -3,13 +3,19 @@ import { FILE_IDS } from '../../files/ids';
 /** The list 0.2.7 saves to QDN, and the one before it: DOCUMENT_PRIVATE, sealed for one's own account. */
 export const OLD_BACKUPS: readonly string[] = ['q-manager-filesystem-v1', 'qmgr-db-backup'];
 
-/** The new lists: one's own, sealed for one's own account, and that of one's name in a group. */
+/** The new list of one's own, sealed for one's own account. */
 export const MY_LIST_ID = 'qmf-list-v1';
-export const groupListId = (group: number): string => `grp-${group}-files-v1`;
+/**
+ * The lists of a name in a group. The id says how one lies there, whatever the group is at the moment:
+ * sealed for its members, or open. A private group can be opened, and what was sealed must stay so.
+ */
+export const groupListId = (group: number, open = false): string => `${open ? 'gpub' : 'grp'}-${group}-files-v1`;
+/** What both of them end with, for one group or for all. */
+export const groupListEnd = (group?: number): string => (group === undefined ? '-files-v1' : `-${group}-files-v1`);
 /** The group a list belongs to, undefined when it is none. */
-export const groupOfList = (id: string): number | undefined => {
-  const group = /^grp-([1-9]\d*)-files-v1$/.exec(id)?.[1];
-  return group === undefined ? undefined : Number(group);
+export const groupOfList = (id: string): { group: number; open: boolean } | undefined => {
+  const [, kind, group] = /^(grp|gpub)-([1-9]\d*)-files-v1$/.exec(id) ?? [];
+  return kind ? { group: Number(group), open: kind === 'gpub' } : undefined;
 };
 
 /** What an id says about the thing behind it. */
