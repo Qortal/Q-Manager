@@ -1,6 +1,6 @@
 # Faults of Q-Manager 0.2.7
 
-What goes wrong in the version that is on QDN now, each with the steps that show it and the place in its code. The list is the checklist for the new version: every fault gets a test there, named by its number (`F1`, `F2`, …). The last part, `C1` to `C18`, holds the tests for everybody who comes from 0.2.7 with files and folders.
+What went wrong in version 0.2.7, the last one before the new app, each with the steps that show it and the place in its code. The list was the checklist for the new version: every fault has a test there, named by its number (`F1`, `F2`, …). The last part, `C1` to `C18`, holds the tests for everybody who comes from 0.2.7 with files and folders.
 
 **How it was found.** The published build was run in a browser against a stand-in node and a stand-in Hub that answer like Core 6.2 and Hub 3.0.3, and the source was read completely. Nothing was published. *Tried* means it was seen happening in the published build, *read* means it follows from the code and was not run. Places are in the branch of version 0.2.7: `M` is `src/Manager.tsx`, `multi` is `src/actions/PUBLISH_MULTIPLE_QDN_RESOURCES.jsx`, `single` is `src/actions/PUBLISH_QDN_RESOURCE.jsx`.
 
