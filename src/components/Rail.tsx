@@ -11,6 +11,7 @@ import { REASON_TEXT } from '../state/reasons';
 import { go, view } from '../state/view';
 import { t } from '../text';
 import { Initials } from './Badge';
+import { Logo } from './Logo';
 import { pickFiles } from './pick';
 
 export const RAIL_WIDTH = 248;
@@ -107,9 +108,12 @@ export function Rail() {
       aria-label={t('places')}
       sx={{ width: RAIL_WIDTH, flexShrink: 0, position: 'sticky', top: 0, height: 'var(--qm-height)', display: 'flex', flexDirection: 'column', bgcolor: 'background.surface', borderInlineEnd: 1, borderColor: 'divider' }}
     >
-      <Typography component="p" sx={{ px: 2.25, pt: 2, pb: 1.5, fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em' }}>
-        {t('appName')}
-      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 2, pt: 1.75, pb: 1.5 }}>
+        <Logo size={30} />
+        <Typography component="p" sx={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em' }}>
+          {t('appName')}
+        </Typography>
+      </Box>
       <Box sx={{ px: 1.5, pb: 1.5 }}>
         <Button variant="contained" fullWidth startIcon={<AddIcon />} onClick={pickFiles} sx={{ minHeight: 44 }}>
           {t('addFiles')}

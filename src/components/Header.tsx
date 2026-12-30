@@ -23,6 +23,7 @@ import { BottomSheet } from './common/BottomSheet';
 import { Chips } from './Chips';
 import { Choices, type ChoiceGroup } from './Choices';
 import { OVER, useDrop } from './dragging';
+import { Logo } from './Logo';
 import { pickFiles } from './pick';
 import { groupNote, PlaceList } from './Rail';
 import { SelectionBar } from './SelectionBar';
@@ -214,7 +215,11 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
           {path[path.length - 1].name}
         </Typography>
       ) : narrow ? (
-        <PlaceSwitcher name={name} />
+        <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0, gap: 1.25, '@media (max-width: 399.95px)': { gap: 1 } }}>
+          {/* The name of the place needs the room more. */}
+          <Logo size={28} sx={{ '@media (max-width: 399.95px)': { width: 24, height: 24 }, '@media (max-width: 339.95px)': { display: 'none' } }} />
+          <PlaceSwitcher name={name} />
+        </Box>
       ) : (
         <Path root={name} path={path} />
       )}
