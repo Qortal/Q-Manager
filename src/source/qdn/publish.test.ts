@@ -7,6 +7,7 @@ import { linkTo } from '../../qortal/hub';
 import { bytes, ends, files, find, listed, listOf, LONG, MARA, names, published, read, send, tree, trips } from '../../test/publishing';
 import { standIn } from '../../test/qdn';
 import { folder, from64, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, openLink, seal, textOf, unseal, unsealForGroup, type Resource, type Thing, type World } from '../../test/world';
+import { contentOf, setSource } from '../current';
 import type { Source, Step } from '../source';
 import { qdnSource } from './index';
 import { MY_LIST_ID } from './ids';
@@ -420,6 +421,18 @@ const gunzip = async (packed: Uint8Array): Promise<Uint8Array> => {
 
 describe('a newer version', () => {
   const next = (old: FileEntry, content: string) => newerVersion(old, new File([content], old.name), false);
+
+  it('opens here as soon as the list says that another device has published it', async () => {
+    standIn();
+    const [here, there] = [qdnSource(), qdnSource()];
+    setSource(here);
+    const items = files({ 'Plan.txt': LONG });
+    await send(here, items, listOf(items));
+    const open = async () => textOf(new Uint8Array(await (await contentOf(find(await here.mine(), 'Plan.txt'))).arrayBuffer()));
+    expect(await open()).toBe(LONG);
+    await send(there, [next(find(await there.mine(), 'Plan.txt'), `${LONG}, and newer`)]);
+    expect(await open()).toBe(`${LONG}, and newer`);
+  });
   const NEWER = 'what is in it from now on, and it is a good bit longer than before';
   /** What lies there for a file, without the content. */
   const label = (world: World, { id }: FileEntry) => world.things.filter((x) => x.id === id).map(({ service, owner, title, description, files: filename }) => ({ service, owner, title, description, filename }));

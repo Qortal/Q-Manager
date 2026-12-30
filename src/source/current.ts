@@ -8,6 +8,8 @@ const KEEP_BYTES = 256 * 1024 * 1024;
 interface Opening {
   run: Promise<Blob>;
   stop: AbortController;
+  /** which version of the file this is */
+  at: number;
   /** how many want it; when nobody does any more, it isn't loaded to the end */
   wanted: number;
   /** how large it is, once it is here */
@@ -38,15 +40,19 @@ function tidy(): void {
   });
 }
 
-/** A file's content, fetched once and kept while it is being looked at. It stops when nobody waits for it any more. */
+/**
+ * A file's content, fetched once and kept while it is being looked at. It stops when nobody waits for it any
+ * more. Another device can put a newer version in its place: that one is fetched anew.
+ */
 export function contentOf(file: FileEntry, onPart?: (part: number) => void, signal?: AbortSignal): Promise<Blob> {
   const key = keyOf(file);
   let opening = contents.get(key);
-  if (!opening) {
+  if (opening?.at !== file.at) {
     const stop = new AbortController();
     const onParts: Opening['onPart'] = new Set();
-    const mine: Opening = { run: theSource().content(file, stop.signal, (part) => onParts.forEach((tell) => tell(part))), stop, wanted: 0, onPart: onParts };
+    const mine: Opening = { run: theSource().content(file, stop.signal, (part) => onParts.forEach((tell) => tell(part))), stop, at: file.at, wanted: 0, onPart: onParts };
     opening = mine;
+    contents.delete(key);
     contents.set(key, mine);
     mine.run.then(
       (blob) => {

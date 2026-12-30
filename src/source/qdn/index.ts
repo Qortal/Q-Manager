@@ -173,8 +173,6 @@ export function qdnSource({ later = 2000 } = {}): Source {
     done.set(key, { hit, at, here: Date.now() });
     if (!entry.before) labels.set(key, { ...noteOf(entry), changed: 0 });
     deleted.set(versionOf(hit), false);
-    // What the one before was opened with says nothing about this one.
-    opened.delete(key);
   };
 
   const wentAway = (file: FileEntry): void => {
@@ -735,7 +733,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
       const seal = file.seal ? { ...keys.get(keyOf(file)), ...file.seal } : undefined;
       const { blob, key, bare, label } = await openFile({ ...file, seal }, opener, signal, onPart);
       if (key) keys.set(keyOf(file), { ...keys.get(keyOf(file)), key });
-      opened.set(keyOf(file), { key, bare, large: !!label?.iv });
+      opened.set(versionOf(file), { key, bare, large: !!label?.iv });
       pictures.keep(file, blob);
       return blob;
     },
@@ -751,7 +749,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
       const { seal } = file;
       if (!seal && !maybeSealed(file.id)) return '';
       const known = { ...keys.get(keyOf(file)), ...seal };
-      const found = opened.get(keyOf(file));
+      const found = opened.get(versionOf(file));
       if (known.iv || found?.large) throw new Problem('large');
       if (seal?.for === 'group' || found?.bare) return '';
       // The new ones were sealed here. The list of an old one can have a key that doesn't fit (F10).
