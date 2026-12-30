@@ -18,7 +18,7 @@ import { readOldDevice } from './oldDevice';
 import { joinOldLists, readOldList, type OldList } from './oldLists';
 import { smallPictures } from './pictures';
 import { roomFor, sendBatch } from './publish';
-import { keyInLabel, labelForGroup, labelForMe, makeKey, newIv, newKey, sealForGroup, sealForMe, sumOf, type OwnKey } from './seal';
+import { keyInLabel, labelForGroup, labelForMe, makeKey, newIv, newKey, openGroupLabel, sealForGroup, sealForMe, sumOf, type OwnKey } from './seal';
 import { keyFor, PICTURES_KEPT, sealedDevice, vaultOf, type KnownList, type Remembered, type SeenGroup, type Vault } from './vault';
 import { askName, filesOf, filesOfGroup, formerFilesOf, listsOfGroup, myListOf, newestOf, newFilesOf, NOTHING_FOUND, oddFilesOf, titlesOf, together, type Found, type Hit } from './search';
 
@@ -171,7 +171,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
     const key = keyOf(entry);
     const hit: Hit = { service, owner, id, size, at };
     done.set(key, { hit, at, here: Date.now() });
-    if (!entry.before) labels.set(key, { ...noteOf(entry), changed: 0 });
+    if (!entry.before) labels.set(key, { ...noteOf(entry), ...keys.get(key), changed: 0 });
     deleted.set(versionOf(hit), false);
   };
 
@@ -314,8 +314,14 @@ export function qdnSource({ later = 2000 } = {}): Source {
     unreadLists.delete(place);
   };
 
+  /** What opens a file, as it stands next to it. A list that is saved later than its files names it, too. */
+  const inLabel = (id: string): Keys => {
+    const { key, iv, sum } = labels.get(id) ?? {};
+    return { ...(key ? { key } : {}), ...(iv ? { iv } : {}), ...(sum ? { sum } : {}) };
+  };
+
   /** The way a list is written: without files that are gone and, when it is sealed, with the keys that came to light. */
-  const forQdn = ({ files, folders, ...rest }: Notes, sealed: boolean): Notes => ({ ...rest, folders, files: new Map([...files].flatMap(([key, note]) => (gone.has(key) ? [] : [[key, sealed ? { ...note, ...keys.get(key) } : note]]))) });
+  const forQdn = ({ files, folders, ...rest }: Notes, sealed: boolean): Notes => ({ ...rest, folders, files: new Map([...files].flatMap(([key, note]) => (gone.has(key) ? [] : [[key, sealed ? { ...inLabel(key), ...note, ...keys.get(key) } : note]]))) });
 
   /**
    * Lists as they go to QDN: what is there now, read again, with what is new. So two devices don't undo each
@@ -592,6 +598,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
   const nextParcel = async (item: ToPublish, seal: Seal): Promise<Parcel> => {
     const { entry } = item;
     const { service, owner, id } = entry;
+    // A key and its beginning are never used for two contents.
+    if (seal.iv || keys.get(keyOf(entry))?.iv) throw new Problem('unknown');
     const { title, description } = await textNextTo(entry);
     if (!title && entry.from !== 'old') throw new Problem('waiting');
     const content = await contentToSend(item);
@@ -600,6 +608,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
     if (seal.for === 'group') {
       const group = seal.group ?? entry.group;
       if (group === undefined) throw new Problem('unknown');
+      // Even when no list says how it was sealed: `keyInLabel` looks for the same with one's own.
+      if ('fresh' in readId(service, id) && (await openGroupLabel(title + description, group)).iv) throw new Problem('unknown');
       sealed = await sealForGroup(content, group);
     } else {
       // An old one has nothing next to it. Without a key of its own no link opens it, so it can get a new one.
@@ -745,7 +755,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
     async content(file, signal, onPart) {
       const seal = file.seal ? { ...keys.get(keyOf(file)), ...file.seal } : undefined;
       const { blob, key, bare, label } = await openFile({ ...file, seal }, opener, signal, onPart);
-      if (key) keys.set(keyOf(file), { ...keys.get(keyOf(file)), key });
+      if (key) keys.set(keyOf(file), { ...keys.get(keyOf(file)), key, ...(label?.iv ? { iv: to64(label.iv) } : {}) });
       opened.set(versionOf(file), { key, bare, large: !!label?.iv });
       pictures.keep(file, blob);
       return blob;
@@ -757,6 +767,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
       // With the time in it: a player remembers for a while what it got from an address, and a newer version has the same one.
       return maybeSealed(file.id) && (await isSealed(file, signal)) ? null : `${fileAddress(file)}?v=${file.at}`;
     },
+
+    sealOf: (file) => file.seal && { ...keys.get(keyOf(file)), ...file.seal },
 
     linkKey(file) {
       const { seal } = file;

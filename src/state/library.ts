@@ -266,7 +266,10 @@ export function learnType(file: FileEntry, type: string): void {
 /** A file that is on QDN now, new or as the next version of one. Its place and its name wait here until its list is there, too. */
 export function addFile(file: FileEntry): void {
   const place = placeOfFile(file);
-  const { before, ...now } = file;
+  const { before, ...rest } = file;
+  // How it was sealed says what can be done with it, also before its list is read again.
+  const seal = theSource().sealOf(file);
+  const now: FileEntry = { ...rest, ...(seal ? { seal } : {}) };
   const isIt = (f: FileEntry) => keyOf(f) === keyOf(file);
   if (before) forgetContent(file);
   change(place, (list) => {
