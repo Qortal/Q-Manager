@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: '版本 {version}',
   whatsNew: '新功能',
+  newIn102: '可以看到你使用的是哪个版本，以及其中的新功能',
   newIn101: [
     '文件以带预览的图块显示：照片、PDF 和部分视频，私密文件也一样。预览在你的设备上生成，并加密保存在那里',
     '点一下即可在图块和列表之间切换',

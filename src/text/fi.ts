@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: 'Versio {version}',
   whatsNew: 'Mitä uutta',
+  newIn102: 'Näet, mikä versio sinulla on ja mitä uutta siinä on',
   newIn101: [
     'Tiedostot näkyvät ruutuina, joissa on esikatselu: valokuvat, PDF-tiedostot ja osa videoista, myös yksityiset. Esikatselut tehdään laitteellasi ja pysyvät siellä salattuina',
     'Yksi napautus vaihtaa ruutujen ja luettelon välillä',

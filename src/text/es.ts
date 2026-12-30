@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: 'Versión {version}',
   whatsNew: 'Novedades',
+  newIn102: 'Ves qué versión tienes y qué hay de nuevo en ella',
   newIn101: [
     'Los archivos se muestran en mosaico con vistas previas: fotos, PDF y algunos vídeos, también los privados. Las vistas previas se crean en tu dispositivo y se quedan ahí, cifradas',
     'Un toque cambia entre mosaico y lista',

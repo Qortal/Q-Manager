@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: 'Versioon {version}',
   whatsNew: 'Mis on uut',
+  newIn102: 'Näed, milline versioon sul on ja mis selles uut on',
   newIn101: [
     'Faile näidatakse paanidena koos eelvaadetega: fotod, PDF-id ja mõned videod, ka privaatsed. Eelvaated tehakse sinu seadmes ja jäävad sinna krüpteerituna',
     'Üks puudutus vahetab paanide ja loendi vahel',

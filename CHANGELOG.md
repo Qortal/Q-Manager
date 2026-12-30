@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.2] - 2026-12-30
+
+### Added
+
+- **The app says which version it is**, at the bottom of the panel on the left. On phones and in small windows it stands below the other places, which open with a tap on the title. A tap on the version says what is new in it, and what the versions before brought, in all 12 languages.
+
+### Fixed
+
+- Two builds of the same source are the same now. Before, the app's picture went into the code or lay beside it, as it happened.
+
 ## [1.0.1] - 2026-12-30
 
 ### Added

@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: 'الإصدار {version}',
   whatsNew: 'ما الجديد',
+  newIn102: 'ترى أي إصدار لديك وما الجديد فيه',
   newIn101: [
     'تظهر الملفات كمربعات مع معاينات: الصور وملفات PDF وبعض مقاطع الفيديو، والخاصة أيضًا. تُنشأ المعاينات على جهازك وتبقى فيه مشفّرة',
     'نقرة واحدة تبدّل بين المربعات والقائمة',

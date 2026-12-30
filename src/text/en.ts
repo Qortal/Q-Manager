@@ -337,6 +337,7 @@ export const en = {
   // which version is running, and what each one brought: a line for each point
   version: 'Version {version}',
   whatsNew: 'What’s new',
+  newIn102: 'See which version you have, and what is new in it',
   newIn101: [
     'Files show as tiles with previews: photos, PDFs and some films, private ones too. The previews are made on your device and stay there, sealed',
     'One tap changes between tiles and a list',
