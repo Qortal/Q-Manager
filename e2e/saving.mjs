@@ -84,9 +84,10 @@ const jobs = {
       const db = await new Promise((done) => (indexedDB.open('q-manager-2').onsuccess = (e) => done(e.target.result)));
       const all = await new Promise((done) => (db.transaction('things').objectStore('things').getAll().onsuccess = (e) => done(e.target.result)));
       db.close();
-      return all.map((x) => `${x.lock ?? ''}${x.data ? new TextDecoder('latin1').decode(x.data) : ''}`);
+      return all.map((x) => (typeof x === 'string' ? x : x.data ? new TextDecoder('latin1').decode(x.data) : JSON.stringify(x)));
     });
-    if (kept.filter(Boolean).length !== 2) a.fail(`it lies there wrongly: ${kept.map((x) => x.length)}`);
+    // The key, what the app knows, what it saved just now, and one small picture.
+    if (kept.length !== 4) a.fail(`it lies there wrongly: ${kept.map((x) => x.length)}`);
     for (const word of ['Harbour', 'Packing', 'qmp_', 'webp', 'Mara']) if (kept.join().includes(word)) a.fail(`"${word}" can be read on the device`);
     await page.close();
 
