@@ -1,4 +1,5 @@
 import { kindOf, withEnding } from '../files/kinds';
+import { whole, type Measures } from '../files/measures';
 import type { FileEntry } from '../files/types';
 import { Problem } from '../source/source';
 
@@ -153,8 +154,11 @@ export const openPage = (file: FileEntry): Promise<unknown> => askHub({ action: 
 /** In an address nothing but letters, numbers and -_.~ stays as it is, so no chat cuts a link at a bracket. */
 const inLink = (value: string): string => encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
-/** What a link says about a file, with the names Hub has for it. `key` is that of a private one. */
-function linkParts(file: FileEntry, key: string): { type: string; parts: Record<string, string> } {
+/**
+ * What a link says about a file, with the names Hub has for it. `key` is that of a private one. What is `known` of its
+ * size and length is for a card that shows it before the file is there; a Hub that doesn't know these names leaves them out.
+ */
+function linkParts(file: FileEntry, key: string, known: Measures): { type: string; parts: Record<string, string> } {
   const group = !key && file.seal?.for === 'group';
   const all = {
     name: file.owner,
@@ -166,25 +170,29 @@ function linkParts(file: FileEntry, key: string): { type: string; parts: Record<
     key,
     // Hub leaves it out so far and takes the group on the screen. One that reads it can open the link anywhere (F28).
     groupId: group && file.group !== undefined ? String(file.group) : '',
+    sizeBytes: whole(known.bytes),
+    durationMs: whole(known.ms),
+    width: whole(known.width),
+    height: whole(known.height),
   };
   return { type: file.type.startsWith('image/') ? 'IMAGE' : 'ATTACHMENT', parts: Object.fromEntries(Object.entries(all).filter(([, value]) => value)) };
 }
 
 /** The link Hub 3.0.3, 3.1 and GO open: `ATTACHMENT` for every kind, `IMAGE` for pictures. */
-export function linkTo(file: FileEntry, key = ''): string {
+export function linkTo(file: FileEntry, key = '', known: Measures = {}): string {
   if (kindOf(file) === 'page') return pageLink(file);
-  const { type, parts } = linkParts(file, key);
+  const { type, parts } = linkParts(file, key, known);
   return `qortal://use-embed/${type}?${Object.entries(parts).map(([name, value]) => `${name}=${inLink(value)}`).join('&')}`;
 }
 
 /** Copies the link to a file. When the browser doesn't let the app, Hub does it from its own window. */
-export async function copyLinkTo(file: FileEntry, key = ''): Promise<boolean> {
+export async function copyLinkTo(file: FileEntry, key = '', known: Measures = {}): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(linkTo(file, key));
+    await navigator.clipboard.writeText(linkTo(file, key, known));
     return true;
   } catch {
     if (kindOf(file) === 'page' || !inHub()) return false;
-    const { type, parts } = linkParts(file, key);
+    const { type, parts } = linkParts(file, key, known);
     return askHub({ action: 'CREATE_AND_COPY_EMBED_LINK', type, ...parts }).then(() => true, () => false);
   }
 }

@@ -70,6 +70,7 @@ export function entryOf(hit: Hit, known: Notes, title?: Title | null): FileEntry
   else if (!('fresh' in says)) entry.from = 'old';
   if (note?.changed) entry.changed = note.changed;
   if (seal) entry.seal = seal;
+  if (!note?.size) entry.roughSize = true;
   if (!name) entry.nameless = true;
   if (seal && entry.from === 'old' && !note?.name && title?.name) entry.openName = true;
   if (note?.pinned) entry.pinned = true;

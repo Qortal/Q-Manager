@@ -1,7 +1,8 @@
 import type { FileEntry, Folder } from '../files/types';
 import { kindOf, withEnding } from '../files/kinds';
+import { playsFor, type Measures } from '../files/measures';
 import { copyLinkTo, hubCanFetch, linkTo, openPage, saveBlob, saveFromQdn } from '../qortal/hub';
-import { contentOf, theSource } from '../source/current';
+import { atHand, contentOf, theSource } from '../source/current';
 import { reasonOf } from '../source/source';
 import { t } from '../text';
 import { canAddTo, groupOf, library, moveItems, saveLists, type Place } from './library';
@@ -65,6 +66,34 @@ async function linkKey(file: FileEntry): Promise<string> {
   return theSource().linkKey(file) ?? '';
 }
 
+/** So long somebody waits for a link only because of how long a sound plays. */
+const SOUND_MS = 1000;
+
+/** How long a sound plays, when it was opened a moment ago or is on the node. */
+async function soundLasts(file: FileEntry, open: Blob | undefined): Promise<number | undefined> {
+  const late = new AbortController();
+  const timer = setTimeout(() => late.abort(), SOUND_MS);
+  const own = open && URL.createObjectURL(open);
+  try {
+    const address = own ?? (await theSource().ifHere?.(file, late.signal));
+    return address ? await playsFor(address, late.signal) : undefined;
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+    if (own) URL.revokeObjectURL(own);
+  }
+}
+
+/** What a chat can say about a file before it has loaded it. No sealed file is opened for it. */
+async function measuresOf(file: FileEntry): Promise<Measures> {
+  const { bytes, width, height, ms } = theSource().smallPicture(file) ?? {};
+  const open = await atHand(file);
+  // What was seen goes first, then what a list says. Core only knows how large a file is when it is packed.
+  const size = open?.size ?? bytes ?? (file.roughSize ? undefined : file.size);
+  return { bytes: size, width, height, ms: kindOf(file) === 'sound' ? await soundLasts(file, open) : ms };
+}
+
 /** Who can open the link that was copied. */
 function linkSays(file: FileEntry, key: string): string {
   if (key) return t('linkPrivate');
@@ -76,10 +105,11 @@ function linkSays(file: FileEntry, key: string): string {
 export async function copyLink(file: FileEntry): Promise<void> {
   try {
     const key = await linkKey(file);
+    const known = kindOf(file) === 'page' ? {} : await measuresOf(file);
     // Which chat opens a group's link is needed on the way there, so that stays longer.
     const ms = !key && file.seal?.for === 'group' ? 9000 : 4000;
-    if (await copyLinkTo(file, key)) toast(linkSays(file, key), { kind: 'success', ms });
-    else toast(`${t('linkNotCopied')} ${linkTo(file, key)}`, { kind: 'error', ms: 0 });
+    if (await copyLinkTo(file, key, known)) toast(linkSays(file, key), { kind: 'success', ms });
+    else toast(`${t('linkNotCopied')} ${linkTo(file, key, known)}`, { kind: 'error', ms: 0 });
   } catch (e) {
     toast(`${t('noLink', { name: file.name })} ${whyOf(e)}`, { kind: 'error' });
   }

@@ -1,3 +1,4 @@
+import { measuresIn } from '../../files/measures';
 import { canDraw, showsWhat, smallOf } from '../../files/small';
 import { kindOf } from '../../files/kinds';
 import { keyOf, type FileEntry } from '../../files/types';
@@ -48,7 +49,7 @@ export function smallPictures(make: (file: FileEntry) => Promise<Blob | null>, w
   const keyFor = (file: FileEntry): string => `${keyOf(file)}@${file.from ? file.at : file.size}`;
 
   const remember = (key: string, small: Blob | null): SmallPicture | null => {
-    const picture = small && { url: URL.createObjectURL(small), shows: showsWhat(small.type) };
+    const picture = small && { url: URL.createObjectURL(small), shows: showsWhat(small.type), ...measuresIn(small.type) };
     known.set(key, picture);
     for (const old of [...known.keys()].slice(0, -KEEP)) {
       const was = known.get(old);

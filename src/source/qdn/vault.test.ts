@@ -157,7 +157,8 @@ describe('what is known about files, on this device', () => {
     const { asked } = standIn({ things: ['A', 'B'].map((x) => ({ service: 'FILE', owner: MARA, id: `qmp_${x}aBcDeFgHiJkLmNpPqRsTuVwXy`, data: seal.withKey(jpg, keyNo(1)) })) });
     const first = begin();
     const [one, two] = (await first.read()).last?.files ?? [];
-    const blob = { url: expect.stringMatching(/^blob:/) as string, shows: 'picture' };
+    // With it stays what a link says of the file, so nothing is opened for that either.
+    const blob = { url: expect.stringMatching(/^blob:/) as string, shows: 'picture', bytes: jpg.length, width: 800, height: 600 };
     expect(first.source.smallPicture(one)).toBeUndefined();
     expect(await first.source.drawSmall?.(one)).toEqual(blob);
     expect(first.source.smallPicture(one)).toEqual(blob);

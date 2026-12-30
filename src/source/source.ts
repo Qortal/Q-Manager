@@ -1,4 +1,5 @@
 import type { Device } from '../device/device';
+import type { Measures } from '../files/measures';
 import type { Shows } from '../files/small';
 import type { FileEntry, Group, Listing, ListId, Seal } from '../files/types';
 import type { Notes } from '../lists/notes';
@@ -85,8 +86,8 @@ export type Step =
   /** no answer in time: it may be on QDN or not */
   | { id: string; state: 'unsure' };
 
-/** The same one each time, as long as nothing changes. */
-export interface SmallPicture {
+/** The same one each time, as long as nothing changes. With it stands what is known of the whole file. */
+export interface SmallPicture extends Measures {
   url: string;
   shows: Shows;
 }
@@ -112,6 +113,8 @@ export interface Source {
   content(file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void): Promise<Blob>;
   /** The address of a file that isn't sealed, once the node has all of it, for a player or for Hub. null: it has to be opened first. */
   asItIs?(file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void): Promise<string | null>;
+  /** The same address, but only when all of the file is on the node already: nothing is fetched for it. Else it throws a Problem. */
+  ifHere?(file: FileEntry, signal: AbortSignal): Promise<string>;
   /** How a file is sealed, with all that is known here: of one that went out just now, only the source knows what it was sealed with. */
   sealOf(file: FileEntry): Seal | undefined;
   /**

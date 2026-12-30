@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MY_LIST, type FileEntry, type Listing } from '../../files/types';
 import { noteOf, notesOf } from '../../lists/notes';
 import { linkTo } from '../../qortal/hub';
+import { reasonOf } from '../source';
 import { standIn } from '../../test/qdn';
 import { folder, GARDEN, HARBOUR, keyNo, ME, oldFile, oldList, oldPrivate, openLink, seal, type Thing, type World } from '../../test/world';
 import { qdnSource } from './index';
@@ -377,6 +378,18 @@ describe('opening', () => {
     expect(await address('pier.mp4')).toEqual([`/arbitrary/VIDEO/Mara%20Lind/q-manager-858-aB3dE5gH7j?v=${find(all, 'pier.mp4').at}`, 2]);
     expect(await address('sealed.mp4')).toEqual([null, 2]);
     expect(await address('Private file')).toEqual([null, 0]);
+  });
+
+  it('no sound is fetched only because of how long it plays', async () => {
+    const sound = (id: string, more: Partial<Thing> = {}, data: Thing['data'] = LONG) => thing('AUDIO', id, data, { files: [`${id}.mp3`], ...more });
+    const { source, qdn } = mine({ things: [sound('pub-q-manager-bell'), sound('pub-q-manager-far', { status: 'PUBLISHED' }), sound('q-manager-858-aB3dE5gH7j', {}, seal.forMe(LONG)), thing('AUDIO', 'grp-q-manager_0_group_812_bB3dE5gH7j', seal.forGroup(LONG, 812))] });
+    const { files } = await source.mine();
+    const before = qdn.asked.length;
+    const address = (file: FileEntry) => source.ifHere?.(file, new AbortController().signal).catch((e: unknown) => reasonOf(e));
+    const says = Object.fromEntries(await Promise.all(files.map(async (file) => [file.id, await address(file)] as const)));
+    expect(says).toMatchObject({ 'pub-q-manager-bell': expect.stringMatching(/^\/arbitrary\/AUDIO\/Mara%20Lind\/pub-q-manager-bell\?v=\d+$/), 'pub-q-manager-far': 'waiting', 'q-manager-858-aB3dE5gH7j': 'locked' });
+    // Asked with `build`, the node would begin to fetch it.
+    expect(qdn.asked.slice(before).filter((url) => url.includes('build=true'))).toEqual([]);
   });
 
   it('a closed window stops the loading', async () => {
