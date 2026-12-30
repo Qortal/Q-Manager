@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.1] - 2026-12-30
+
+### Added
+
+- **Your files show as a grid with small pictures of what is in them**: photos, the first page of a PDF, a moment of a film, also of private files and those of a group. They are made on your device when a file comes into view, and stay there, sealed. Text, sound, archives and very large files keep their icon. One tap next to the search changes to the list and back, and the app remembers it.
+- **Large private files can be replaced with a newer version, too** (above 50 MB, 16 MB on a phone). The newer version goes out as a new file with a key of its own, under the same name and in the same folder. The old one is deleted after it, once the node says that the new one is there. Hub or GO asks twice, and it costs 0.01 QORT more. The window says so before.
+- The app's own picture stands next to its name, and in the middle while it loads.
+- A link to a file also says how large it is, how long a film or a sound plays, and the measures of pictures and films, as far as the app knows them. A card in a chat can show that before the file is loaded.
+
+### Fixed
+
+- A large file of a private group that was replaced right after it was added couldn't be opened by anybody afterwards. Such a file never gets a second content in the same place now.
+- The details of a large private file said that people with a link could open it, and the window for adding said that one can still give somebody a link. There is no link to such a file, and both say so now.
+- After copying the link of a group's file, the message didn't say that it opens only in the chat of that group, and was gone after four seconds. In another chat "Save to disk" does nothing. It says so now, and stays longer.
+
 ## [1.0.0] - 2026-12-30
 
 A new app in the place of the old one, under the same name. It finds the files, folders and links of 0.2 by itself and changes nothing of them. [docs/PLAN.md](docs/PLAN.md) says how it works, [docs/OLD-FAULTS.md](docs/OLD-FAULTS.md) what was wrong before.
