@@ -6,7 +6,7 @@ What goes wrong in the version that is on QDN now, each with the steps that show
 
 **The worst first:** F1, F3, F7, F8, F16 and F49 lose files, folders or money without a word.
 
-**In the new version so far:** a test covers F1–F21 and F23–F49. F22 can't happen, there is no import from a file. Of the last part everything is covered except C15 (GO, stage 5 in [PLAN.md](PLAN.md)).
+**In the new version so far:** a test covers F1–F21 and F23–F49. F22 can't happen, there is no import from a file. Of the last part everything is covered by a test, too, except C15: that was tried by hand, with the published 0.2.7 inside GO 0.0.23 and the new version over it. The same was done in Hub 3.0.3, and in Hub 3.1.0 with the profile of 3.0.3 (C12).
 
 ## Adding files
 
@@ -128,7 +128,7 @@ The new version goes out under the same name, so everybody who has the old one g
 | **C12** tried | Hub was updated from 3.0.3 to 3.1.0, no backup on QDN. The storage is empty, the old one still lies on the disk. | The files are there, without folders. The app says so, and where the folders still are. |
 | **C13** | The same with a backup on QDN. | The folders are there, without a question. |
 | **C14** tried | Another node address: `http` or `https`, one's own node or a public one. | As C12 or C13. |
-| **C15** | GO, which keeps one storage per node address like Hub 3.0.3. | As C1. |
+| **C15** tried | GO, which keeps one storage per node address like Hub 3.0.3. | As C1. |
 | **C16** | Several names on one account, or several accounts on one device. | Everybody sees only their own list, and each file under the name it belongs to. |
 | **C17** | The first start comes from a group's chat (`?groupId=`). | Takes over everything just the same, and stands in the group (F37). |
 | **C18** | A difficult list: 2,000 files, one file in two folders, two folders with one name, a folder called `a/b`, files deleted meanwhile, no "Root". | Nothing is lost, nothing stands there twice, and the start stays quick. |
