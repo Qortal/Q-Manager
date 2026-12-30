@@ -5,6 +5,7 @@ import type { TextKey } from './text';
  * is the version that is running. news.test.ts holds all of it against package.json and CHANGELOG.md.
  */
 export const VERSIONS = [
+  { version: '1.0.3', day: '2026-12-30', text: 'newIn103' },
   { version: '1.0.2', day: '2026-12-30', text: 'newIn102' },
   { version: '1.0.1', day: '2026-12-30', text: 'newIn101' },
   { version: '1.0.0', day: '2026-12-30', text: 'newIn100' },

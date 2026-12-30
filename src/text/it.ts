@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: 'Versione {version}',
   whatsNew: 'Novità',
+  newIn103: 'Riquadri più piccoli sui telefoni e nelle finestre piccole: tre o quattro file per riga',
   newIn102: 'Vedi quale versione hai e che cosa c’è di nuovo',
   newIn101: [
     'I file si mostrano come riquadri con anteprime: foto, PDF e alcuni video, anche privati. Le anteprime si creano sul tuo dispositivo e restano lì, crittografate',

@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: 'Version {version}',
   whatsNew: 'Nouveautés',
+  newIn103: 'Mosaïque plus compacte sur téléphone et dans les petites fenêtres\u00a0: trois ou quatre fichiers par ligne',
   newIn102: 'Vous voyez quelle version vous avez et ce qu’elle apporte de nouveau',
   newIn101: [
     'Les fichiers s’affichent en mosaïque avec des aperçus\u00a0: photos, PDF et certaines vidéos, même privés. Les aperçus sont créés sur votre appareil et y restent, chiffrés',

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.3] - 2026-12-30
+
+### Changed
+
+- **Smaller tiles where it is narrow**: four files in a row in a side panel or a small window, three on a phone. Before, there were two, each larger than in a wide window. When the window gets wider they grow a little, until there is room for one more. A small tile has the name in one line, and below it who else the file is from, or its day. Wide windows are as before.
+
 ## [1.0.2] - 2026-12-30
 
 ### Added

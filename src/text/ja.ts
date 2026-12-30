@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: 'バージョン {version}',
   whatsNew: '新機能',
+  newIn103: 'スマートフォンや小さなウィンドウではタイルが小さくなり、1 行に 3～4 ファイルが並びます',
   newIn102: 'お使いのバージョンと、その新機能が分かります',
   newIn101: [
     'ファイルがプレビュー付きのタイルで表示されます。写真、PDF、一部の動画が対象で、非公開のファイルも含みます。プレビューはあなたのデバイスで作られ、暗号化されてそこに残ります',

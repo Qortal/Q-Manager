@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: 'Versão {version}',
   whatsNew: 'Novidades',
+  newIn103: 'Blocos menores em celulares e janelas pequenas: três ou quatro arquivos por linha',
   newIn102: 'Você vê qual versão tem e o que há de novo nela',
   newIn101: [
     'Os arquivos aparecem em blocos com prévias: fotos, PDFs e alguns vídeos, também os privados. As prévias são feitas no seu dispositivo e ficam nele, criptografadas',

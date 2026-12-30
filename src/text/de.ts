@@ -339,6 +339,7 @@ export const texts: Texts = {
   // which version is running, and what each one brought: a line for each point
   version: 'Version {version}',
   whatsNew: 'Neuerungen',
+  newIn103: 'Kleinere Kacheln auf Handys und in kleinen Fenstern: drei oder vier Dateien nebeneinander',
   newIn102: 'Sie sehen, welche Version Sie haben und was darin neu ist',
   newIn101: [
     'Dateien zeigen sich als Kacheln mit Vorschau: Fotos, PDFs und manche Videos, auch private. Die Vorschaubilder entstehen auf Ihrem Gerät und bleiben dort, verschlüsselt',
