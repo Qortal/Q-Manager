@@ -335,4 +335,25 @@ export const texts: Texts = {
   pageOf: 'Sivu {page} / {all}',
   pageNumber: 'Sivu {page}',
   pageNotDrawn: 'Tätä sivua ei voitu piirtää.',
+
+  // which version is running, and what each one brought: a line for each point
+  version: 'Versio {version}',
+  whatsNew: 'Mitä uutta',
+  newIn101: [
+    'Tiedostot näkyvät ruutuina, joissa on esikatselu: valokuvat, PDF-tiedostot ja osa videoista, myös yksityiset. Esikatselut tehdään laitteellasi ja pysyvät siellä salattuina',
+    'Yksi napautus vaihtaa ruutujen ja luettelon välillä',
+    'Myös suuret yksityiset tiedostot voi korvata uudemmalla versiolla',
+    'Kun kopioit yksityisen ryhmän tiedoston linkin, sovellus kertoo, että se avautuu vain sen ryhmän keskustelussa',
+    'Korjattu: ryhmän suurta tiedostoa ei voinut enää avata, jos se korvattiin heti lisäämisen jälkeen',
+  ].join('\n'),
+  newIn100: [
+    'Kaikkien nimiesi kaikki tiedostot yhdessä luettelossa, yksityiset ja julkiset. Q-Manager löytää ne itse',
+    'Lisää monta tiedostoa kerralla ja näe ensin, mitä se maksaa',
+    'Jos jokin ei mene perille, yksi napautus lähettää vain sen, mikä puuttuu',
+    'Samankaltaisesti nimetyt tiedostot eivät enää korvaa toisiaan',
+    'Uudempi versio tulee tiedoston tilalle, ja sen linkki pysyy samana',
+    'Kuvat, PDF-tiedostot, videot, äänet ja tekstit avautuvat suoraan sovelluksessa',
+    'Ryhmissä näkyvät kaikkien jäsenten tiedostot',
+    'Myös puhelimille ja Qortal GO:lle, 12 kielellä',
+  ].join('\n'),
 };

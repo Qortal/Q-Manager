@@ -335,4 +335,25 @@ export const texts: Texts = {
   pageOf: 'Página {page} de {all}',
   pageNumber: 'Página {page}',
   pageNotDrawn: 'No se pudo dibujar esta página.',
+
+  // which version is running, and what each one brought: a line for each point
+  version: 'Versión {version}',
+  whatsNew: 'Novedades',
+  newIn101: [
+    'Los archivos se muestran en mosaico con vistas previas: fotos, PDF y algunos vídeos, también los privados. Las vistas previas se crean en tu dispositivo y se quedan ahí, cifradas',
+    'Un toque cambia entre mosaico y lista',
+    'Los archivos privados grandes también se pueden reemplazar por una versión más nueva',
+    'Cuando copias el enlace de un archivo de un grupo privado, la aplicación dice que solo se abre en el chat de ese grupo',
+    'Corregido: un archivo grande de un grupo ya no se podía abrir si se reemplazaba justo después de añadirlo',
+  ].join('\n'),
+  newIn100: [
+    'Todos los archivos de todos tus nombres en una sola lista, privados y públicos. Q-Manager los encuentra por sí solo',
+    'Añade muchos archivos a la vez y mira antes cuánto cuesta',
+    'Si algo no llega, un toque envía solo lo que falta',
+    'Los archivos con nombres parecidos ya no se reemplazan entre sí',
+    'Una versión más nueva ocupa el lugar de un archivo, y su enlace sigue siendo el mismo',
+    'Imágenes, PDF, vídeos, sonido y texto se abren en la propia aplicación',
+    'Los grupos muestran los archivos de todos los miembros',
+    'También para móviles y Qortal GO, en 12 idiomas',
+  ].join('\n'),
 };

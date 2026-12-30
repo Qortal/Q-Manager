@@ -16,6 +16,8 @@ export interface BottomSheetProps {
   onClose: () => void;
   title?: string;
   children: ReactNode;
+  /** Stays below what scrolls. */
+  foot?: ReactNode;
 }
 
 const noop = () => {};
@@ -26,7 +28,7 @@ const noop = () => {};
  * document (one per row cost 458 of 2,020 DOM nodes), so this one exists only while open or
  * sliding closed.
  */
-export function BottomSheet({ open, onClose, title, children }: BottomSheetProps) {
+export function BottomSheet({ open, onClose, title, children, foot }: BottomSheetProps) {
   const titleId = useId();
   const [shown, setShown] = useState(false);
   if (!open && !shown) return null;
@@ -68,7 +70,8 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
           {title}
         </Typography>
       ) : null}
-      <Box sx={{ overflowY: 'auto', overscrollBehavior: 'contain', px: 1, pb: 2 }}>{children}</Box>
+      <Box sx={{ overflowY: 'auto', overscrollBehavior: 'contain', px: 1, pb: foot ? 1 : 2 }}>{children}</Box>
+      {foot}
     </SwipeableDrawer>
   );
 }

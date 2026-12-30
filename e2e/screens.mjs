@@ -245,12 +245,27 @@ async function deleteSome(a, names, { prefix = '', others = [] } = {}) {
   await page.waitForTimeout(1000);
 }
 
+/** Which version it is, and what each one brought: below the places, which the title opens when there is no panel on the left. */
+async function version({ page, shot, press, here, phone, narrow }, place, prefix) {
+  if (narrow) {
+    await here(place).click();
+    await page.waitForTimeout(300);
+    await shot(`${prefix}places`);
+  }
+  await page.getByRole('button', { name: t('whatsNew') }).click();
+  await page.waitForTimeout(300);
+  await shot(`${prefix}whats-new`);
+  await press(t(phone ? 'back' : 'close'));
+  await page.waitForTimeout(300);
+}
+
 /** From the own files: folders, tiles, search, a new name, details. */
 async function mine(size, mode) {
   const a = await openApp(size, mode);
   const { page, shot, press, phone, narrow, fail } = a;
   await page.getByRole('button', { name: t('openFile', { name: 'Harbour at dusk.jpg' }) }).waitFor();
   await shot('1-my-files');
+  await version(a, t('myFiles'), '1-');
   await press(t('showAsList'));
   await page.waitForTimeout(300);
   await shot('1-my-files-list');
@@ -371,12 +386,7 @@ async function group(size, mode) {
   const { page, shot, press, phone, narrow, fail } = a;
   await page.getByRole('button', { name: t('openFile', { name: 'Everyone at the pier.jpg' }) }).waitFor();
   await shot('g1-group');
-  if (narrow && !phone) {
-    await page.getByRole('button', { name: /^Harbour walk/ }).click();
-    await page.waitForTimeout(300);
-    await shot('g2-places');
-    await page.keyboard.press('Escape');
-  }
+  if (narrow) await version(a, 'Harbour walk', 'g2-');
   if (phone) {
     await page.getByRole('navigation', { name: t('places') }).getByRole('button', { name: t('groups') }).click();
     await page.getByRole('button', { name: /Garden club/ }).waitFor();

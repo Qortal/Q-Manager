@@ -44,6 +44,8 @@ npm run lint
 npm run build    # writes dist/, the folder to publish as an APP
 ```
 
+A new version has its number in `package.json`, all that changed in `CHANGELOG.md`, and what people should know in `src/news.ts` and the texts: the app shows that when somebody taps its version. A test holds them together.
+
 `npm run screens`, `old-data`, `saving` and `many` try the built app in a real browser, with a made-up QDN and a made-up Hub. Nothing reaches a node. They need Playwright's Chromium: `npx playwright-core install chromium-headless-shell`.
 
 - [docs/PLAN.md](docs/PLAN.md): how the data lies on QDN, and why.

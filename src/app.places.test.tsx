@@ -1,8 +1,9 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Listing } from './files/types';
 import { library } from './state/library';
 import { show } from './state/view';
+import { VERSION, VERSIONS } from './news';
 import { dialogGone, file, open } from './test/openApp';
 import { setWidth } from './test/setup';
 
@@ -208,6 +209,30 @@ describe('F44: small windows', () => {
     await user.click(screen.getByRole('button', { name: /Harbour walk/ }));
     await user.click(within(await screen.findByRole('dialog', { name: 'Places' })).getByRole('button', { name: 'My files' }));
     expect(await screen.findByRole('button', { name: 'Open Garden plan.pdf' })).toBeVisible();
+  });
+});
+
+describe('the version', () => {
+  const row = { name: `Version ${VERSION}, What’s new` };
+
+  it('stands below the places on the left, and a tap says what each one brought', async () => {
+    const user = await open();
+    await user.click(within(screen.getByRole('navigation', { name: 'Places' })).getByRole('button', row));
+    const dialog = await screen.findByRole('dialog', { name: 'What’s new' });
+    expect(within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(VERSIONS.map((v) => `Version ${v.version}`));
+    expect(within(dialog).getAllByText('December 30, 2026').length).toBeGreaterThan(0);
+    expect(within(dialog).getByText('One tap changes between tiles and a list').tagName).toBe('LI');
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await dialogGone();
+  });
+
+  it.each([600, 360])('is below the other places in a window of %i, too', async (width) => {
+    setWidth(width);
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: /^My files.*Places$/ }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Places' })).getByRole('button', row));
+    expect(await screen.findByRole('dialog', { name: 'What’s new' })).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Places' })).toBeNull());
   });
 });
 
