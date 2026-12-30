@@ -145,6 +145,7 @@ export const texts: Texts = {
   onlyMe: 'Vain minä',
   everybody: 'Kaikki',
   onlyMeBody: 'Salataan ennen kuin ne lähtevät tältä laitteelta. Voit silti antaa jollekin linkin.',
+  onlyMeLargeBody: 'Salataan ennen kuin ne lähtevät tältä laitteelta. Voit silti antaa jollekin linkin, mutta et tiedostoihin, joiden koko on yli {size}.',
   everybodyBody: 'Kuka tahansa voi avata ne ja pitää ne.',
   membersOf: 'Ryhmän {group} jäsenet',
   membersOfBody: 'Salataan ryhmän avaimella ennen kuin ne lähtevät tältä laitteelta.',

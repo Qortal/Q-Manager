@@ -47,6 +47,16 @@ describe('adding', () => {
     expect(library.get().groups[812].list?.files.find((f) => f.name === 'Tent.txt')).toMatchObject({ access: 'group', group: 812, owner: 'Mara Lind' });
   });
 
+  it('says before a large private file is added that there is no link to it', async () => {
+    const user = await open();
+    const film = (mb: number) => Object.defineProperty(new File(['a film'], 'Crossing.mp4', { type: 'video/mp4' }), 'size', { value: mb * 1024 * 1024 });
+    const dialog = await add(user, [film(50)]);
+    expect(within(dialog).getByText('Sealed before they leave this device. You can still give somebody a link.')).toBeVisible();
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await dialogGone();
+    expect(await add(user, [film(51)])).toHaveTextContent('You can still give somebody a link, but not to files above 50 MB.');
+  });
+
   it('F9: says that photos keep their place and time when one wants that', async () => {
     const user = await open();
     const dialog = await add(user, [new File(['some text'], 'Beach.jpg', { type: 'image/jpeg' })]);

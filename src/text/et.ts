@@ -145,6 +145,7 @@ export const texts: Texts = {
   onlyMe: 'Ainult mina',
   everybody: 'Kõik',
   onlyMeBody: 'Krüpteeritakse enne, kui need sellest seadmest lahkuvad. Linki saad siiski kellelegi anda.',
+  onlyMeLargeBody: 'Krüpteeritakse enne, kui need sellest seadmest lahkuvad. Linki saad siiski kellelegi anda, kuid mitte üle {size} suuruste failide puhul.',
   everybodyBody: 'Igaüks saab neid avada ja endale jätta.',
   membersOf: 'Rühma {group} liikmed',
   membersOfBody: 'Krüpteeritakse rühma võtmega enne, kui need sellest seadmest lahkuvad.',

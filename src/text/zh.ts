@@ -145,6 +145,7 @@ export const texts: Texts = {
   onlyMe: '只有我',
   everybody: '所有人',
   onlyMeBody: '离开这台设备之前就已加密。你仍然可以把链接给别人。',
+  onlyMeLargeBody: '离开这台设备之前就已加密。你仍然可以把链接给别人，但超过 {size} 的文件没有链接。',
   everybodyBody: '任何人都可以打开并保留。',
   membersOf: '{group} 的成员',
   membersOfBody: '离开这台设备之前就已用群组的密钥加密。',

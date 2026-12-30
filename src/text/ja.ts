@@ -145,6 +145,7 @@ export const texts: Texts = {
   onlyMe: '自分だけ',
   everybody: '全員',
   onlyMeBody: 'このデバイスを離れる前に暗号化されます。リンクを誰かに渡すこともできます。',
+  onlyMeLargeBody: 'このデバイスを離れる前に暗号化されます。リンクを誰かに渡すこともできますが、{size} を超えるファイルにはリンクがありません。',
   everybodyBody: '誰でも開いて手元に残せます。',
   membersOf: '{group} のメンバー',
   membersOfBody: 'このデバイスを離れる前に、グループの鍵で暗号化されます。',

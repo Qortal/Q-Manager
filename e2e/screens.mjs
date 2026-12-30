@@ -437,10 +437,19 @@ async function states(size, mode) {
   await a.shot('s4-no-names');
   await a.press(t('tryAgain'));
   await a.page.getByRole('button', { name: t('publishFiles', { n: 1 }) }).waitFor();
+  const again = async (files) => {
+    await a.press(t(a.phone ? 'back' : 'close'));
+    await a.page.getByRole('dialog').waitFor({ state: 'detached' });
+    await a.page.getByTestId('pick').setInputFiles(files);
+  };
+  // So large that there is no link to it when it is private, which is sooner on a phone. That takes more lines.
+  if (SIZES[size].touch && fingers) {
+    await again({ name: 'Crossing.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(17 * 1024 * 1024) });
+    await a.page.getByText(like('onlyMeLargeBody')).waitFor();
+    await a.shot('s4-large');
+  }
   // More than Hub takes at once, and a film nobody can take the place out of.
-  await a.press(t(a.phone ? 'back' : 'close'));
-  await a.page.getByRole('dialog').waitFor({ state: 'detached' });
-  await a.page.getByTestId('pick').setInputFiles([FILES[0], { name: 'Boat trip.mov', mimeType: 'video/quicktime', buffer: Buffer.from('no real film') }, ...Array.from({ length: 28 }, (_, i) => ({ name: `Page ${i + 1}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`the text of page ${i + 1}`) }))]);
+  await again([FILES[0], { name: 'Boat trip.mov', mimeType: 'video/quicktime', buffer: Buffer.from('no real film') }, ...Array.from({ length: 28 }, (_, i) => ({ name: `Page ${i + 1}.txt`, mimeType: 'text/plain', buffer: Buffer.from(`the text of page ${i + 1}`) }))]);
   await a.page.getByText(t('approvals', { n: 2, most: 25 })).waitFor();
   await a.page.waitForTimeout(150);
   await a.shot('s5-many');

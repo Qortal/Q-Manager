@@ -145,6 +145,7 @@ export const texts: Texts = {
   onlyMe: 'Nur ich',
   everybody: 'Alle',
   onlyMeBody: 'Verschlüsselt, bevor sie dieses Gerät verlassen. Sie können trotzdem jemandem einen Link geben.',
+  onlyMeLargeBody: 'Verschlüsselt, bevor sie dieses Gerät verlassen. Sie können trotzdem jemandem einen Link geben, aber nicht zu Dateien über {size}.',
   everybodyBody: 'Jeder kann sie öffnen und behalten.',
   membersOf: 'Mitglieder von {group}',
   membersOfBody: 'Mit dem Schlüssel der Gruppe verschlüsselt, bevor sie dieses Gerät verlassen.',

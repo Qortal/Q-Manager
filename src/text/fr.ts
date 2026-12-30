@@ -145,6 +145,7 @@ export const texts: Texts = {
   onlyMe: 'Moi seul',
   everybody: 'Tout le monde',
   onlyMeBody: 'Chiffrés avant de quitter cet appareil. Vous pouvez quand même donner un lien à quelqu’un.',
+  onlyMeLargeBody: 'Chiffrés avant de quitter cet appareil. Vous pouvez quand même donner un lien à quelqu’un, sauf pour les fichiers de plus de {size}.',
   everybodyBody: 'Tout le monde peut les ouvrir et les garder.',
   membersOf: 'Membres de {group}',
   membersOfBody: 'Chiffrés avec la clé du groupe avant de quitter cet appareil.',

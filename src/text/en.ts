@@ -143,6 +143,7 @@ export const en = {
   onlyMe: 'Only me',
   everybody: 'Everybody',
   onlyMeBody: 'Sealed before they leave this device. You can still give somebody a link.',
+  onlyMeLargeBody: 'Sealed before they leave this device. You can still give somebody a link, but not to files above {size}.',
   everybodyBody: 'Anybody can open and keep them.',
   membersOf: 'Members of {group}',
   membersOfBody: 'Sealed with the key of the group before they leave this device.',
