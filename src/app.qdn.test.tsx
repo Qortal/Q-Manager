@@ -77,8 +77,13 @@ describe('the app on QDN', () => {
     expect(await screen.findByText(/There is no link for “Private file”.*without a key of its own/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: /^Harbour walk/ }));
     await waitFor(() => expect(file('route.txt')).toBeVisible());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     await copy('route.txt');
-    expect(await screen.findByText('Link copied. It opens in the chat of Harbour walk.')).toBeVisible();
+    // In any other chat Hub's "Save to disk" does nothing, so this can still be read on the way to the chat.
+    const only = 'Link copied. It opens only in the chat of Harbour walk.';
+    expect(await screen.findByText(only)).toBeVisible();
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(screen.getByText(only)).toBeVisible();
     expect(refused).toHaveBeenCalled();
     expect(qdn.hub.at(-1)).toEqual({ action: 'CREATE_AND_COPY_EMBED_LINK', type: 'ATTACHMENT', name: 'Lea Brandt', identifier: 'grp-q-manager_0_group_812_aB3dE5gH7j', service: 'DOCUMENT', mimeType: 'text/plain', fileName: 'route.txt', encryptionType: 'group', groupId: '812' });
   });
