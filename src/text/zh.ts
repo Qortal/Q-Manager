@@ -123,7 +123,6 @@ export const texts: Texts = {
   noteSomeFiles: '有些文件现在无法读取，所以这里没有显示。',
   noteSavedFolders: '现在无法读取你保存的文件夹，所以这里可能有本该在文件夹里的文件。',
   noteNoFolders: '在这里没有找到旧版 Q-Manager 的文件夹，所以你的文件都在同一个列表里。如果它们在其他设备上或使用其他节点时仍然显示，请在那里保存。',
-  noteOnlyHere: '旧版 Q-Manager 的文件夹和名称只在这台设备上。保存到 QDN 后，你的其他设备也会有。',
   signIn: '哪些文件是你的？',
   signInBody: '要显示它们，Q-Manager 需要知道你的账户。Hub 会询问你。',
   askAgain: '再问一次',
@@ -271,6 +270,7 @@ export const texts: Texts = {
 
   // the list on QDN
   changes: '{n} 处更改只在这台设备上',
+  changesOld: '你以前的文件夹只在这台设备上',
   changesBody: '名称和文件夹。保存列表后，你的其他设备就能看到。',
   saveList: '花费 {qort} QORT 保存',
   listSaved: '你的列表已保存到 QDN',

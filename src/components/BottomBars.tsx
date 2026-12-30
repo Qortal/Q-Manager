@@ -12,7 +12,7 @@ import { inGo } from '../hub/go';
 import { useHeightVar, useNarrowLayout, usePhoneLayout } from '../hub/frame';
 import { costOf } from '../source/source';
 import { saveToQdn } from '../state/actions';
-import { canMakeFolder, countChanges, countLists, library } from '../state/library';
+import { canMakeFolder, countChanges, countLists, library, listsToSave } from '../state/library';
 import { queue } from '../state/queue';
 import { go, show, view } from '../state/view';
 import { t } from '../text';
@@ -21,10 +21,10 @@ import { pickFiles } from './pick';
 import { QueueCard } from './QueueCard';
 import { RAIL_WIDTH } from './Rail';
 
-/** Names and folders that are only on this device so far. All in one list go with one payment, or with the next file. */
+/** Names and folders that are only on this device so far, also those of an earlier Q-Manager. All in one list go with one payment, or with the next file. */
 function ChangesBar() {
-  const changes = library.use((s) => s.changes);
-  const lists = library.use((s) => countLists(Object.values(s.changes), false, s));
+  const n = library.use((s) => countChanges(s.changes));
+  const lists = library.use((s) => countLists(listsToSave(s), false, s));
   const sending = queue.use((q) => q.running);
   const saving = library.use((s) => s.saving);
   const phone = usePhoneLayout();
@@ -32,7 +32,7 @@ function ChangesBar() {
   return (
     <Box role="status" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, px: { xs: 1.5, md: 3 }, py: 1, bgcolor: 'background.elevated', borderTop: 1, borderColor: 'divider' }}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35 }}>{t('changes', { n: countChanges(changes) })}</Typography>
+        <Typography sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35 }}>{n ? t('changes', { n }) : t('changesOld')}</Typography>
         {phone ? null : <Typography sx={{ fontSize: 13, color: 'text.secondary', lineHeight: 1.35 }}>{t('changesBody')}</Typography>}
       </Box>
       <Button variant="contained" disabled={saving} onClick={() => void saveToQdn()} sx={{ minHeight: 44, flexShrink: 0, maxWidth: '50%' }}>

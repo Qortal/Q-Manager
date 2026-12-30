@@ -123,7 +123,6 @@ export const texts: Texts = {
   noteSomeFiles: 'Mõnda faili ei saanud praegu lugeda, seega on need siit puudu.',
   noteSavedFolders: 'Sinu salvestatud kaustu ei saanud praegu lugeda, seega võib siin olla faile, mis kuuluvad mõnda neist.',
   noteNoFolders: 'Sinu varasema Q-Manageri kaustu siit ei leitud, seega on sinu failid ühes loendis. Kui need on teises seadmes või teise sõlmega veel näha, salvesta need seal.',
-  noteOnlyHere: 'Sinu varasema Q-Manageri kaustad ja nimed on ainult selles seadmes. Kui need on QDN-i salvestatud, on need ka sinu teistes seadmetes.',
   signIn: 'Millised failid on sinu omad?',
   signInBody: 'Nende näitamiseks peab Q-Manager teadma sinu kontot. Hub küsib seda sinult.',
   askAgain: 'Küsi uuesti',
@@ -271,6 +270,7 @@ export const texts: Texts = {
 
   // the list on QDN
   changes: { one: '{n} muudatus on ainult selles seadmes', other: '{n} muudatust on ainult selles seadmes' },
+  changesOld: 'Sinu varasemad kaustad on ainult selles seadmes',
   changesBody: 'Nimed ja kaustad. Sinu teised seadmed näevad neid, kui loend on salvestatud.',
   saveList: 'Salvesta, {qort} QORT',
   listSaved: 'Sinu loend on QDN-i salvestatud',

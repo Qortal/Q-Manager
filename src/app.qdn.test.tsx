@@ -142,11 +142,11 @@ describe('the app on QDN', () => {
     expect(screen.getByRole('button', { name: /^Documents/ })).toHaveTextContent('2');
   });
 
-  it('the word about missing folders is said once', async () => {
+  it('the word about missing folders is said once for each account', async () => {
     const { user } = await open(world);
     await user.click(within(screen.getByText(/were not found here/).closest('[role=alert]') as HTMLElement).getByRole('button', { name: 'Close' }));
     expect(screen.queryByText(/were not found here/)).toBeNull();
-    expect(JSON.parse(localStorage.getItem('q-manager-2-seen') ?? '')).toEqual(['noFolders']);
+    expect(JSON.parse(localStorage.getItem('q-manager-2-seen') ?? '')).toEqual([`noFolders ${ME}`]);
   });
 
   it('C17 F37: from a group’s chat it starts in that group, with everybody’s files', async () => {

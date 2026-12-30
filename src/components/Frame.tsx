@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Alert, Box, Button, IconButton, Skeleton, Typography } from '@mui/material';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
@@ -8,19 +8,16 @@ import FolderOpenOutlinedIcon from '@mui/icons-material/FolderOpenOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
-import { formatQort } from '../files/format';
 import { isFiltered } from '../files/order';
-import { keyOf, type Folder, type Note } from '../files/types';
+import { keyOf, type Folder } from '../files/types';
 import { useNarrowLayout } from '../hub/frame';
 import { theSource } from '../source/current';
-import { costOf } from '../source/source';
-import { canDelete, saveToQdn } from '../state/actions';
+import { canDelete } from '../state/actions';
 import { canAddTo, library, load, loadAccount, shelfOf, type Shelf } from '../state/library';
-import { queue } from '../state/queue';
 import { remember, wasSeen } from '../state/seen';
 import { useShown, type Shown } from '../state/shown';
 import { chooseAll, clearFilter, clearSelection, enter, show, view } from '../state/view';
-import { listed, sentences, t, type TextKey } from '../text';
+import { listed, sentences, t } from '../text';
 import { EmptyState } from './common/EmptyState';
 import { BottomBars } from './BottomBars';
 import { DropZone } from './DropZone';
@@ -56,12 +53,11 @@ const Retry = ({ onClick }: { onClick: () => void }) => (
   </Button>
 );
 
-const NOTE_TEXT: Record<Note, TextKey> = { someFiles: 'noteSomeFiles', savedFolders: 'noteSavedFolders', noFolders: 'noteNoFolders', onlyHere: 'noteOnlyHere' };
-
-/** Said until it is closed, and then never again on this device. */
-function Hint({ note, action }: { note: Note; action?: ReactNode }) {
-  const [hidden, setHidden] = useState(() => wasSeen(note));
-  if (hidden) return null;
+/** Said until it is closed, and then never again on this device for this account. */
+function NoFolders() {
+  const what = `noFolders ${library.use((s) => s.address)}`;
+  const [closed, setClosed] = useState('');
+  if (closed === what || wasSeen(what)) return null;
   return (
     <Alert
       severity="info"
@@ -71,8 +67,8 @@ function Hint({ note, action }: { note: Note; action?: ReactNode }) {
           color="inherit"
           aria-label={t('close')}
           onClick={() => {
-            remember(note);
-            setHidden(true);
+            remember(what);
+            setClosed(what);
           }}
           sx={{ width: 44, height: 44 }}
         >
@@ -80,35 +76,20 @@ function Hint({ note, action }: { note: Note; action?: ReactNode }) {
         </IconButton>
       }
     >
-      {t(NOTE_TEXT[note])}
-      {action}
+      {t('noteNoFolders')}
     </Alert>
-  );
-}
-
-/** Folders of 0.2.7 that lie on no other device: one tap brings them to QDN. They also go along with the next file. */
-function OldFolders() {
-  const saving = library.use((s) => s.saving);
-  const sending = queue.use((q) => q.running);
-  return (
-    <Hint
-      note="onlyHere"
-      action={
-        <Box sx={{ mt: 0.5 }}>
-          <Button variant="outlined" color="inherit" disabled={saving || sending} onClick={() => void saveToQdn(true)} sx={{ minHeight: 44 }}>
-            {t('saveList', { qort: formatQort(costOf(1)) })}
-          </Button>
-        </Box>
-      }
-    />
   );
 }
 
 /** What is missing in the list below. What can be read again has a button for it, the rest is said once. */
 function Notes({ shelf, again }: { shelf: Shelf; again: () => void }) {
   const { unread = [], notes = [] } = shelf.list ?? {};
-  const said = (['someFiles', 'savedFolders'] as const).filter((n) => notes.includes(n)).map((n) => t(NOTE_TEXT[n]));
-  const missing = sentences([shelf.failed ? t('notFresh') : '', unread.length ? t('notReadSome', { n: unread.length, names: listed(unread) }) : '', ...said]);
+  const missing = sentences([
+    shelf.failed ? t('notFresh') : '',
+    unread.length ? t('notReadSome', { n: unread.length, names: listed(unread) }) : '',
+    notes.includes('someFiles') ? t('noteSomeFiles') : '',
+    notes.includes('savedFolders') ? t('noteSavedFolders') : '',
+  ]);
   return (
     <>
       {missing.length ? (
@@ -116,8 +97,7 @@ function Notes({ shelf, again }: { shelf: Shelf; again: () => void }) {
           {missing}
         </Alert>
       ) : null}
-      {notes.includes('noFolders') ? <Hint note="noFolders" /> : null}
-      {notes.includes('onlyHere') ? <OldFolders /> : null}
+      {notes.includes('noFolders') ? <NoFolders /> : null}
     </>
   );
 }

@@ -114,10 +114,10 @@ export async function visit(file: FileEntry): Promise<void> {
   }
 }
 
-/** Saves names and folders to QDN: all that waits, or only one's own list. */
-export async function saveToQdn(onlyMine = false): Promise<void> {
+/** Saves the names and folders that are only on this device to QDN. */
+export async function saveToQdn(): Promise<void> {
   try {
-    await saveLists(onlyMine);
+    await saveLists();
     toast(t('listSaved'), { kind: 'success' });
   } catch (e) {
     toast(whyOf(e), { kind: 'error' });

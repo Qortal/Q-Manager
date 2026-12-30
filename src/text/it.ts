@@ -123,7 +123,6 @@ export const texts: Texts = {
   noteSomeFiles: 'Alcuni file non si sono potuti leggere in questo momento, quindi mancano qui.',
   noteSavedFolders: 'Le tue cartelle salvate non si sono potute leggere in questo momento, quindi qui possono esserci file che vanno in una di esse.',
   noteNoFolders: 'Le cartelle del tuo Q-Manager precedente non sono state trovate qui, quindi i tuoi file stanno in un unico elenco. Se compaiono ancora su un altro dispositivo o con un altro nodo, salvale lì.',
-  noteOnlyHere: 'Cartelle e nomi del tuo Q-Manager precedente sono solo su questo dispositivo. Una volta salvati su QDN, li avranno anche i tuoi altri dispositivi.',
   signIn: 'Quali file sono tuoi?',
   signInBody: 'Per mostrarli, Q-Manager deve conoscere il tuo account. Hub te lo chiede.',
   askAgain: 'Chiedi di nuovo',
@@ -271,6 +270,7 @@ export const texts: Texts = {
 
   // the list on QDN
   changes: { one: '{n} modifica è solo su questo dispositivo', other: '{n} modifiche sono solo su questo dispositivo' },
+  changesOld: 'Le tue cartelle precedenti sono solo su questo dispositivo',
   changesBody: 'Nomi e cartelle. I tuoi altri dispositivi le vedono quando l’elenco è salvato.',
   saveList: 'Salva per {qort} QORT',
   listSaved: 'Il tuo elenco è salvato su QDN',

@@ -223,8 +223,8 @@ describe('C1: folders of 0.2.7 that lie only on this device', () => {
   it('are offered to be saved, and after one tap every device has them', async () => {
     oldFolders();
     const { user, world, sent } = await open({ things: old });
-    const offer = screen.getByText(/Folders and names from your earlier Q-Manager are only on this device/).closest('[role=alert]') as HTMLElement;
-    await user.click(within(offer).getByRole('button', { name: 'Save for 0.01 QORT' }));
+    expect(screen.getByText('Your earlier folders are only on this device')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save for 0.01 QORT' }));
     await waitFor(() => expect(screen.queryByText(/are only on this device/)).toBeNull());
     expect(sent().map((s) => s.map((r) => r.identifier))).toEqual([[LIST]]);
     // What 0.2.7 kept stays as it was: it can still be used.
@@ -250,13 +250,20 @@ describe('C1: folders of 0.2.7 that lie only on this device', () => {
     expect(file('Tent.txt')).toBeVisible();
   });
 
-  it('the offer can be put away, and the folders stay here all the same', async () => {
+  it('the offer stays until they are saved, and what is new goes along for the same fee', async () => {
     oldFolders();
-    const { user, world } = await open({ things: old });
-    await user.click(within(screen.getByText(/are only on this device/).closest('[role=alert]') as HTMLElement).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByText(/are only on this device/)).toBeNull();
-    await openAgain(world, 'here');
-    expect(screen.queryByText(/are only on this device/)).toBeNull();
+    const first = await open({ things: old });
+    const { user, world, sent } = await openAgain(first.world, 'here');
+    expect(screen.getByText('Your earlier folders are only on this device')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'New folder' }));
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Tents');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByText('1 change is only on this device')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Save for 0.01 QORT' }));
+    await waitFor(() => expect(screen.queryByText(/only on this device/)).toBeNull());
+    expect(sent().map((s) => s.map((r) => r.identifier))).toEqual([[LIST]]);
+    await openAgain(world, 'elsewhere');
+    expect(await inFolder('Tents')).toBeVisible();
     expect(await inFolder('Trips')).toBeVisible();
   });
 });

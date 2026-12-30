@@ -381,10 +381,16 @@ export async function sent(lists: readonly ToSave[]): Promise<void> {
   if (there && !sizeOf(without(mine.notes, there))) change({ at: 'mine' }, (list) => ({ ...list, notes: list.notes?.filter((n) => n !== 'onlyHere') }));
 }
 
-/** Saves everything that waits, or only one's own list: with it goes all an earlier Q-Manager knew. */
-export async function saveLists(onlyMine = false): Promise<void> {
-  const { changes } = library.get();
-  const lists = onlyMine ? [changes[listKeyOf(MY_LIST)] ?? { ...MY_LIST, notes: NO_NOTES }] : Object.values(changes);
+/** The lists that wait to be saved. With one's own goes all an earlier Q-Manager knew, so that waits as well. */
+export function listsToSave({ changes, mine }: Library = library.get()): ToSave[] {
+  const own = listKeyOf(MY_LIST);
+  const old = !changes[own] && mine.list?.notes?.includes('onlyHere');
+  return [...(old ? [{ ...MY_LIST, notes: NO_NOTES }] : []), ...Object.values(changes)];
+}
+
+/** Saves everything that is only on this device. */
+export async function saveLists(): Promise<void> {
+  const lists = listsToSave();
   library.set({ saving: true });
   try {
     await theSource().saveLists(lists);

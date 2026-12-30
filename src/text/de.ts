@@ -123,7 +123,6 @@ export const texts: Texts = {
   noteSomeFiles: 'Einige Dateien konnten gerade nicht gelesen werden, sie fehlen hier.',
   noteSavedFolders: 'Ihre gespeicherten Ordner konnten gerade nicht gelesen werden, deshalb liegen hier vielleicht Dateien, die in einen gehören.',
   noteNoFolders: 'Die Ordner Ihres früheren Q-Managers wurden hier nicht gefunden, deshalb stehen Ihre Dateien in einer Liste. Sind sie auf einem anderen Gerät oder mit einem anderen Node noch da, speichern Sie sie dort.',
-  noteOnlyHere: 'Ordner und Namen aus Ihrem früheren Q-Manager sind nur auf diesem Gerät. Sobald sie im QDN gespeichert sind, haben Ihre anderen Geräte sie auch.',
   signIn: 'Welche Dateien sind Ihre?',
   signInBody: 'Um sie zu zeigen, muss Q-Manager Ihr Konto kennen. Hub fragt Sie danach.',
   askAgain: 'Noch einmal fragen',
@@ -271,6 +270,7 @@ export const texts: Texts = {
 
   // the list on QDN
   changes: { one: '{n} Änderung ist nur auf diesem Gerät', other: '{n} Änderungen sind nur auf diesem Gerät' },
+  changesOld: 'Ihre früheren Ordner sind nur auf diesem Gerät',
   changesBody: 'Namen und Ordner. Ihre anderen Geräte sehen sie, sobald Ihre Liste gespeichert ist.',
   saveList: 'Für {qort} QORT speichern',
   listSaved: 'Ihre Liste ist im QDN gespeichert',

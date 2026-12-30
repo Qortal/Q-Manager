@@ -123,7 +123,6 @@ export const texts: Texts = {
   noteSomeFiles: 'Certains fichiers n’ont pas pu être lus pour l’instant, ils manquent donc ici.',
   noteSavedFolders: 'Vos dossiers enregistrés n’ont pas pu être lus pour l’instant, il peut donc y avoir ici des fichiers qui vont dans l’un d’eux.',
   noteNoFolders: 'Les dossiers de votre ancien Q-Manager n’ont pas été trouvés ici, vos fichiers sont donc dans une seule liste. S’ils apparaissent encore sur un autre appareil ou avec un autre nœud, enregistrez-les là-bas.',
-  noteOnlyHere: 'Les dossiers et les noms de votre ancien Q-Manager ne sont que sur cet appareil. Une fois enregistrés sur QDN, vos autres appareils les auront aussi.',
   signIn: 'Quels fichiers sont les vôtres\u00a0?',
   signInBody: 'Pour les afficher, Q-Manager doit connaître votre compte. Hub vous le demande.',
   askAgain: 'Demander à nouveau',
@@ -271,6 +270,7 @@ export const texts: Texts = {
 
   // the list on QDN
   changes: { one: '{n} changement n’est que sur cet appareil', other: '{n} changements ne sont que sur cet appareil' },
+  changesOld: 'Vos anciens dossiers ne sont que sur cet appareil',
   changesBody: 'Noms et dossiers. Vos autres appareils les voient une fois votre liste enregistrée.',
   saveList: 'Enregistrer pour {qort} QORT',
   listSaved: 'Votre liste est enregistrée sur QDN',

@@ -123,7 +123,6 @@ export const texts: Texts = {
   noteSomeFiles: 'Joitakin tiedostoja ei voitu lukea juuri nyt, joten ne puuttuvat täältä.',
   noteSavedFolders: 'Tallennettuja kansioitasi ei voitu lukea juuri nyt, joten täällä voi olla tiedostoja, jotka kuuluvat johonkin niistä.',
   noteNoFolders: 'Aiemman Q-Managerisi kansioita ei löytynyt täältä, joten tiedostosi ovat yhdessä luettelossa. Jos ne näkyvät vielä toisella laitteella tai toisella solmulla, tallenna ne siellä.',
-  noteOnlyHere: 'Aiemman Q-Managerisi kansiot ja nimet ovat vain tällä laitteella. Kun ne on tallennettu QDN:ään, ne ovat myös muilla laitteillasi.',
   signIn: 'Mitkä tiedostot ovat sinun?',
   signInBody: 'Näyttääkseen ne Q-Managerin täytyy tietää tilisi. Hub kysyy sitä sinulta.',
   askAgain: 'Kysy uudelleen',
@@ -271,6 +270,7 @@ export const texts: Texts = {
 
   // the list on QDN
   changes: { one: '{n} muutos on vain tällä laitteella', other: '{n} muutosta on vain tällä laitteella' },
+  changesOld: 'Aiemmat kansiosi ovat vain tällä laitteella',
   changesBody: 'Nimiä ja kansioita. Muut laitteesi näkevät ne, kun luettelosi on tallennettu.',
   saveList: 'Tallenna, {qort} QORT',
   listSaved: 'Luettelosi on tallennettu QDN:ään',

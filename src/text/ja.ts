@@ -123,7 +123,6 @@ export const texts: Texts = {
   noteSomeFiles: '今は読み込めなかったファイルがあり、ここには表示されていません。',
   noteSavedFolders: '今は保存済みのフォルダーを読み込めなかったため、フォルダーに入るはずのファイルがここにあるかもしれません。',
   noteNoFolders: '以前の Q-Manager のフォルダーがここで見つからなかったため、ファイルは一つのリストに並んでいます。別のデバイスや別のノードでまだ表示される場合は、そこで保存してください。',
-  noteOnlyHere: '以前の Q-Manager のフォルダーと名前は、このデバイスにしかありません。QDN に保存すると、他のデバイスでも使えます。',
   signIn: 'どのファイルがあなたのものですか？',
   signInBody: '表示するには、Q-Manager があなたのアカウントを知る必要があります。Hub が確認します。',
   askAgain: 'もう一度確認',
@@ -271,6 +270,7 @@ export const texts: Texts = {
 
   // the list on QDN
   changes: '{n} 件の変更はこのデバイスにしかありません',
+  changesOld: '以前のフォルダーはこのデバイスにしかありません',
   changesBody: '名前とフォルダーです。リストを保存すると、他のデバイスにも表示されます。',
   saveList: '{qort} QORT で保存',
   listSaved: 'リストを QDN に保存しました',
