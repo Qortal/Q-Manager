@@ -47,6 +47,7 @@ interface PageSize {
   w: number;
   h: number;
 }
+const A4: PageSize = { w: 595, h: 842 };
 
 function PdfPages({ doc, name, incomplete }: { doc: PDFDocumentProxy; name: string; incomplete: boolean }) {
   const numPages = doc.numPages;
@@ -76,10 +77,14 @@ function PdfPages({ doc, name, incomplete }: { doc: PDFDocumentProxy; name: stri
 
   useEffect(() => {
     let alive = true;
-    void doc.getPage(1).then((p) => {
-      const v = p.getViewport({ scale: 1 });
-      if (alive) setFirst({ w: v.width, h: v.height });
-    });
+    void doc.getPage(1).then(
+      (p) => {
+        const v = p.getViewport({ scale: 1 });
+        if (alive) setFirst({ w: v.width, h: v.height });
+      },
+      // It says itself that it can't be drawn, and the others can be fine.
+      () => alive && setFirst(A4),
+    );
     return () => {
       alive = false;
     };
