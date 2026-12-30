@@ -76,7 +76,9 @@ function linkSays(file: FileEntry, key: string): string {
 export async function copyLink(file: FileEntry): Promise<void> {
   try {
     const key = await linkKey(file);
-    if (await copyLinkTo(file, key)) toast(linkSays(file, key), { kind: 'success' });
+    // Which chat opens a group's link is needed on the way there, so that stays longer.
+    const ms = !key && file.seal?.for === 'group' ? 9000 : 4000;
+    if (await copyLinkTo(file, key)) toast(linkSays(file, key), { kind: 'success', ms });
     else toast(`${t('linkNotCopied')} ${linkTo(file, key)}`, { kind: 'error', ms: 0 });
   } catch (e) {
     toast(`${t('noLink', { name: file.name })} ${whyOf(e)}`, { kind: 'error' });
