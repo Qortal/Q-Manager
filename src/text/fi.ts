@@ -121,6 +121,7 @@ export const texts: Texts = {
   notFresh: 'Luetteloa ei voitu lukea uudelleen. Tässä on se, mikä oli aiemmin.',
   notReadSome: { one: 'Nimen {names} tiedostoja ei voitu lukea juuri nyt.', other: '{n} jäsenen tiedostoja ei voitu lukea juuri nyt.' },
   noteSomeFiles: 'Joitakin tiedostoja ei voitu lukea juuri nyt, joten ne puuttuvat täältä.',
+  noteSmallFiles: 'Joitakin hyvin pieniä tiedostoja ei voitu lukea juuri nyt, joten ne puuttuvat täältä. Ne on ehkä poistettu.',
   noteSavedFolders: 'Tallennettuja kansioitasi ei voitu lukea juuri nyt, joten täällä voi olla tiedostoja, jotka kuuluvat johonkin niistä.',
   noteNoFolders: 'Aiemman Q-Managerisi kansioita ei löytynyt täältä, joten tiedostosi ovat yhdessä luettelossa. Jos ne näkyvät vielä toisella laitteella tai toisella solmulla, tallenna ne siellä.',
   signIn: 'Mitkä tiedostot ovat sinun?',

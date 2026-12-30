@@ -9,7 +9,7 @@ import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
 import { isFiltered } from '../files/order';
-import { keyOf, type Folder } from '../files/types';
+import { keyOf, type Folder, type Note } from '../files/types';
 import { useNarrowLayout } from '../hub/frame';
 import { theSource } from '../source/current';
 import { canDelete } from '../state/actions';
@@ -54,8 +54,8 @@ const Retry = ({ onClick }: { onClick: () => void }) => (
 );
 
 /** Said until it is closed, and then never again on this device for this account. */
-function NoFolders() {
-  const what = `noFolders ${library.use((s) => s.address)}`;
+function Hint({ note, says }: { note: Note; says: string }) {
+  const what = `${note} ${library.use((s) => s.address)}`;
   const [closed, setClosed] = useState('');
   if (closed === what || wasSeen(what)) return null;
   return (
@@ -76,7 +76,7 @@ function NoFolders() {
         </IconButton>
       }
     >
-      {t('noteNoFolders')}
+      {says}
     </Alert>
   );
 }
@@ -97,7 +97,8 @@ function Notes({ shelf, again }: { shelf: Shelf; again: () => void }) {
           {missing}
         </Alert>
       ) : null}
-      {notes.includes('noFolders') ? <NoFolders /> : null}
+      {notes.includes('smallFiles') ? <Hint note="smallFiles" says={t('noteSmallFiles')} /> : null}
+      {notes.includes('noFolders') ? <Hint note="noFolders" says={t('noteNoFolders')} /> : null}
     </>
   );
 }

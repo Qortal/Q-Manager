@@ -121,6 +121,7 @@ export const texts: Texts = {
   notFresh: 'La liste n’a pas pu être relue. Voici ce qu’il y avait avant.',
   notReadSome: { only: 'Les fichiers de {names} n’ont pas pu être lus pour l’instant.', other: 'Les fichiers de {n} membres n’ont pas pu être lus pour l’instant.' },
   noteSomeFiles: 'Certains fichiers n’ont pas pu être lus pour l’instant, ils manquent donc ici.',
+  noteSmallFiles: 'Certains fichiers très petits n’ont pas pu être lus pour l’instant, ils manquent donc ici. Ils ont peut-être été supprimés.',
   noteSavedFolders: 'Vos dossiers enregistrés n’ont pas pu être lus pour l’instant, il peut donc y avoir ici des fichiers qui vont dans l’un d’eux.',
   noteNoFolders: 'Les dossiers de votre ancien Q-Manager n’ont pas été trouvés ici, vos fichiers sont donc dans une seule liste. S’ils apparaissent encore sur un autre appareil ou avec un autre nœud, enregistrez-les là-bas.',
   signIn: 'Quels fichiers sont les vôtres\u00a0?',

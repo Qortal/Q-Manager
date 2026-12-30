@@ -224,6 +224,9 @@ export function qdnSource({ later = 2000 } = {}): Source {
       return maybe === 'look' ? says === false || (says === null && !!noteFor(all, hit)) : maybe === 'no';
     });
 
+  /** Very small ones that nobody has right now, and no list knows. They stay out, and that is said. */
+  const inDoubt = (hits: readonly Hit[], all: Notes): Hit[] => hits.filter((hit) => deleted.get(versionOf(hit)) === null && maybeDeleted(hit, all) === 'look' && !noteFor(all, hit));
+
   // ---- names that are in no list -----------------------------------------------------------------
 
   /** The name of a new file that lies there sealed, and what opens it. */
@@ -511,15 +514,18 @@ export function qdnSource({ later = 2000 } = {}): Source {
   /** Everything that isn't shown in a group one is in. A group one has left has no place of its own any more. */
   const listOfMine = ({ hits, old, notes, blind }: Own): Listing => {
     const all = known(old);
+    const now = current(hits);
+    const shown = (hit: Hit): FileEntry[] => {
+      const group = groupOfHit(hit, all);
+      if (group === undefined ? blind && isFresh(hit) && readId(hit.service, hit.id).is === 'group' : !groups || groups.mine.has(group)) return [];
+      const entry = entryOf(hit, all, titles.get(versionOf(hit)));
+      return entry ? [entry] : [];
+    };
     return {
-      files: alive(current(hits), all).flatMap((hit) => {
-        const group = groupOfHit(hit, all);
-        if (group === undefined ? blind && isFresh(hit) && readId(hit.service, hit.id).is === 'group' : !groups || groups.mine.has(group)) return [];
-        return entryOf(hit, all, titles.get(versionOf(hit))) ?? [];
-      }),
+      files: alive(now, all).flatMap(shown),
       folders: foldersOf(all),
       unread: [],
-      notes,
+      notes: inDoubt(now, all).flatMap(shown).length ? [...notes, 'smallFiles'] : notes,
     };
   };
 
@@ -527,8 +533,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
   const listOfGroup = (id: number, { hits, missing }: { hits: readonly Hit[]; missing: number }, mine: Own | null, unread: ReadonlySet<string>, left: ReadonlySet<string>, about?: Group): Listing => {
     const all = known(mine?.old);
     // The oldest ids don't say which group they belong to, the lists do.
-    const here = new Map(current([...(mine?.hits ?? []), ...hits]).filter((hit) => groupOfHit(hit, all) === id).map((hit) => [keyOf(hit), hit]));
-    const files = alive([...here.values()], all).flatMap((hit): FileEntry[] => {
+    const here = [...new Map(current([...(mine?.hits ?? []), ...hits]).filter((hit) => groupOfHit(hit, all) === id).map((hit) => [keyOf(hit), hit])).values()];
+    const files = alive(here, all).flatMap((hit): FileEntry[] => {
       const entry = entryOf(hit, all, titles.get(versionOf(hit)));
       return entry ? [{ ...entry, group: id, ...(left.has(hit.owner) ? { ownerLeft: true } : {}) }] : [];
     });
@@ -538,7 +544,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
       files,
       folders: foldersOf(all, id).filter((f) => !f.owner || !left.has(f.owner) || used.has(f.id)),
       unread: [...unread].sort((a, b) => a.localeCompare(b)),
-      notes: [...(missing ? (['someFiles'] as const) : []), ...(mine?.notes.includes('savedFolders') ? (['savedFolders'] as const) : [])],
+      notes: [...(missing ? (['someFiles'] as const) : []), ...(inDoubt(here, all).length ? (['smallFiles'] as const) : []), ...(mine?.notes.includes('savedFolders') ? (['savedFolders'] as const) : [])],
       about,
     };
   };

@@ -121,6 +121,7 @@ export const texts: Texts = {
   notFresh: 'Loendit ei saanud uuesti lugeda. Siin on see, mis oli enne.',
   notReadSome: { one: 'Nime {names} faile ei saanud praegu lugeda.', other: '{n} liikme faile ei saanud praegu lugeda.' },
   noteSomeFiles: 'Mõnda faili ei saanud praegu lugeda, seega on need siit puudu.',
+  noteSmallFiles: 'Mõnda väga väikest faili ei saanud praegu lugeda, seega on need siit puudu. Võib-olla on need kustutatud.',
   noteSavedFolders: 'Sinu salvestatud kaustu ei saanud praegu lugeda, seega võib siin olla faile, mis kuuluvad mõnda neist.',
   noteNoFolders: 'Sinu varasema Q-Manageri kaustu siit ei leitud, seega on sinu failid ühes loendis. Kui need on teises seadmes või teise sõlmega veel näha, salvesta need seal.',
   signIn: 'Millised failid on sinu omad?',

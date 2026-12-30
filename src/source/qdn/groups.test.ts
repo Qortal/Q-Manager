@@ -67,7 +67,7 @@ describe('a private group that is opened', () => {
     const source = qdnSource();
     const small = files({ 'Route.txt': LONG }, { access: 'group', group: 812, folder: walk.id });
     whole.upTo = 10;
-    const large = files({ 'Film.mp4': LONG }, { access: 'group', group: 812, folder: walk.id });
+    const large = files({ 'Film.mp4': LONG.repeat(3) }, { access: 'group', group: 812, folder: walk.id });
     await send(source, large, listOf(large, [walk]));
     whole.upTo = 0;
     await send(source, small);

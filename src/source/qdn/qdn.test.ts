@@ -86,13 +86,22 @@ describe('one’s own files', () => {
     expect(names(await list())).toEqual(['Private file', 'short.txt']);
   });
 
-  it('F17: what can’t be looked at is only shown when a list knows it', async () => {
+  it('F17: what can’t be looked at is only shown when a list knows it, and else it is said that it is missing', async () => {
     onDevice(oldList({ public: [folder('Root', oldFile('known.txt'))] }));
     vi.useFakeTimers();
     const { list } = mine({ things: [thing('DOCUMENT', 'pub-q-manager-known', 'hi', { status: 'MISSING_DATA' }), thing('DOCUMENT', 'pub-q-manager-unknown', 'hi', { status: 'MISSING_DATA' })] });
     const run = list();
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(names(await run)).toEqual(['known.txt']);
+    const all = await run;
+    expect([names(all), all.notes]).toEqual([['known.txt'], ['smallFiles']]);
+  });
+
+  it('F17: says nothing about small things of other apps that can’t be looked at', async () => {
+    vi.useFakeTimers();
+    const { list } = mine({ things: [thing('DOCUMENT', 'pub-q-manager-notes', LONG, { files: ['notes.txt'] }), thing('DOCUMENT', 'qchat_group_1', 'hi', { status: 'MISSING_DATA' })] });
+    const run = list();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await run).notes).toEqual(['noFolders']);
   });
 
   it('a part the node doesn’t answer is said, and all of it is no empty list (F16, F41)', async () => {

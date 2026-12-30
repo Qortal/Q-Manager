@@ -121,6 +121,7 @@ export const texts: Texts = {
   notFresh: 'No se pudo volver a leer la lista. Esto es lo que había antes.',
   notReadSome: { one: 'Ahora mismo no se pudieron leer los archivos de {names}.', other: 'Ahora mismo no se pudieron leer los archivos de {n} miembros.' },
   noteSomeFiles: 'Ahora mismo no se pudieron leer algunos archivos, así que faltan aquí.',
+  noteSmallFiles: 'Ahora mismo no se pudieron leer algunos archivos muy pequeños, así que faltan aquí. Puede que estén eliminados.',
   noteSavedFolders: 'Ahora mismo no se pudieron leer tus carpetas guardadas, así que aquí puede haber archivos que van en una de ellas.',
   noteNoFolders: 'Aquí no se encontraron las carpetas de tu Q-Manager anterior, así que tus archivos están en una sola lista. Si todavía aparecen en otro dispositivo o con otro nodo, guárdalas allí.',
   signIn: '¿Qué archivos son tuyos?',

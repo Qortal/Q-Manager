@@ -121,6 +121,7 @@ export const texts: Texts = {
   notFresh: '无法重新读取列表。这是之前的内容。',
   notReadSome: { only: '现在无法读取 {names} 的文件。', other: '现在无法读取 {n} 名成员的文件。' },
   noteSomeFiles: '有些文件现在无法读取，所以这里没有显示。',
+  noteSmallFiles: '有些很小的文件现在无法读取，所以这里没有显示。它们可能已被删除。',
   noteSavedFolders: '现在无法读取你保存的文件夹，所以这里可能有本该在文件夹里的文件。',
   noteNoFolders: '在这里没有找到旧版 Q-Manager 的文件夹，所以你的文件都在同一个列表里。如果它们在其他设备上或使用其他节点时仍然显示，请在那里保存。',
   signIn: '哪些文件是你的？',

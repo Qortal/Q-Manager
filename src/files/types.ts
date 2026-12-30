@@ -68,11 +68,11 @@ export interface Folder {
 }
 
 /**
- * What is to be said above the files: some files could not be read, folders saved on QDN could not be
- * read, there are files of an earlier Q-Manager and nobody knows their folders, or folders and names
- * of an earlier Q-Manager are only on this device.
+ * What is to be said above the files: some files could not be read, or only some very small ones, which can
+ * be deleted ones; folders saved on QDN could not be read, there are files of an earlier Q-Manager and
+ * nobody knows their folders, or folders and names of an earlier Q-Manager are only on this device.
  */
-export type Note = 'someFiles' | 'savedFolders' | 'noFolders' | 'onlyHere';
+export type Note = 'someFiles' | 'smallFiles' | 'savedFolders' | 'noFolders' | 'onlyHere';
 
 export interface Listing {
   files: FileEntry[];
