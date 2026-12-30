@@ -107,7 +107,7 @@ export function smallPictures(make: (file: FileEntry) => Promise<Blob | null>, w
     },
     keep(file, blob) {
       const key = keyFor(file);
-      if (blob.type && canDraw(blob.type) && !known.get(key) && !onTheWay.has(key)) void start(key, () => smallOf(blob), [undefined]);
+      if (blob.type && canDraw(blob.type) && !known.get(key) && !onTheWay.has(key)) void start(key, () => smallOf(blob, true), [undefined]);
     },
     watch(tell) {
       watchers.add(tell);

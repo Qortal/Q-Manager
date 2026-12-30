@@ -41,11 +41,11 @@ async function ofPicture(blob: Blob): Promise<Blob | null> {
   }
 }
 
-async function ofPage(blob: Blob): Promise<Blob | null> {
+async function ofPage(blob: Blob, opened: boolean): Promise<Blob | null> {
   const { firstPage } = await import('../viewers/pdf/firstPage');
-  const { canvas, ms } = await firstPage(blob, EDGE);
+  const { canvas, ms } = await firstPage(blob, EDGE, opened);
   if (ms > PAGE_MS) slowPages = true;
-  return asPicture(canvas, 'page');
+  return canvas && asPicture(canvas, 'page');
 }
 
 /** A moment of a film, a little after its beginning, which is often black. null: there is only sound in it. */
@@ -80,12 +80,12 @@ export async function ofFilm(address: string): Promise<Blob | null> {
   }
 }
 
-/** A small copy of a file, so that a page full of photos doesn't hold every photo in full size. null: there is nothing to draw. Throws when it is broken. */
-export async function smallOf(blob: Blob): Promise<Blob | null> {
+/** A small copy of a file, so that a page full of photos doesn't hold every photo in full size. null: there is nothing to draw. Throws when it is broken. `opened`: somebody looked at it. */
+export async function smallOf(blob: Blob, opened = false): Promise<Blob | null> {
   // Where nothing can be drawn, nothing is loaded for it either.
   if (typeof createImageBitmap !== 'function') return null;
   if (PICTURE.test(blob.type)) return ofPicture(blob);
-  if (blob.type === PDF) return ofPage(blob);
+  if (blob.type === PDF) return ofPage(blob, opened);
   if (!blob.type.startsWith('video/')) return null;
   const address = URL.createObjectURL(blob);
   return ofFilm(address).finally(() => URL.revokeObjectURL(address));

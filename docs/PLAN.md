@@ -51,7 +51,7 @@ IndexedDB `q-manager-2`, for each account, and all of it sealed with a key that 
 
 - pictures and sealed files up to 12 MB with a node on the same computer, 6 MB with one elsewhere, 1.5 MB on mobile data;
 - a film only when the node has all of it already, so that no node fetches a whole film for a small picture;
-- PDFs up to 5 MB, and of those that lie open only one's own: they are drawn in the app itself, where a bad one could hold it up. A device that takes long for one isn't asked for more;
+- PDFs up to 5 MB, and of those that lie open only one's own: they are drawn in the app itself, where a bad one could hold it up. A device that takes long for one isn't asked for more, and one the app stood still over isn't drawn unasked again;
 - three at once, from the top, and nothing for what is out of sight by then. What isn't there or can't be opened is left alone for a while.
 
 A few words stand in localStorage (`q-manager-2-…`): which hints were put away, which window was closed in the middle of publishing, and Hub's language. The old app's stores are only read.
