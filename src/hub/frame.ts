@@ -59,6 +59,9 @@ export function usePhoneLayout(): boolean {
   return useMediaQuery(`@media ${PHONE_MEDIA}`);
 }
 
+/** Two tiles next to each other are as narrow as they get. */
+export const useTightLayout = (): boolean => useMediaQuery('(max-width: 479.95px)');
+
 /** Below 900 px there is no room for the list of places at the side. */
 export function useNarrowLayout(): boolean {
   return useMediaQuery(NARROW_MEDIA);

@@ -57,6 +57,20 @@ describe('finding', () => {
     expect(file('Garden plan.pdf')).toBeNull();
   });
 
+  it('begins with tiles, shows a list after one tap, and knows that the next time', async () => {
+    const atNextStart = async () => {
+      vi.resetModules();
+      return (await import('./state/view')).view.get().layout;
+    };
+    const user = await open();
+    expect(await atNextStart()).toBe('tiles');
+    await user.click(screen.getByRole('button', { name: 'Show as a list' }));
+    expect(file('Harbour at dusk.jpg')).toHaveTextContent(/\d (KB|MB)/);
+    expect(await atNextStart()).toBe('list');
+    await user.click(screen.getByRole('button', { name: 'Show as tiles' }));
+    expect(await atNextStart()).toBe('tiles');
+  });
+
   it('what was found shows from its beginning, however far down one was', async () => {
     const user = await open();
     const scrollTo = vi.spyOn(window, 'scrollTo');

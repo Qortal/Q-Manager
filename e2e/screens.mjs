@@ -167,7 +167,13 @@ async function addFiles(a, prefix) {
 /** Puts a newer photo in the place of one that was added before. */
 async function replaceOne(a, prefix) {
   const { page, shot, press, phone, fail } = a;
-  const size = () => page.locator('li', { has: button }).first().innerText();
+  // Read in the list: a tile leaves the size out where files of several names are together.
+  const size = async () => {
+    await press(t('showAsList'));
+    const row = await page.locator('li', { has: button }).first().innerText();
+    await press(t('showAsTiles'));
+    return row;
+  };
   const button = page.getByRole('button', { name: t('openFile', { name: 'Shells.jpg' }), exact: true });
   const before = await size();
   await press(t('more', { name: 'Shells.jpg' }));
@@ -245,25 +251,22 @@ async function mine(size, mode) {
   const { page, shot, press, phone, narrow, fail } = a;
   await page.getByRole('button', { name: t('openFile', { name: 'Harbour at dusk.jpg' }) }).waitFor();
   await shot('1-my-files');
+  await press(t('showAsList'));
+  await page.waitForTimeout(300);
+  await shot('1-my-files-list');
+  await press(t('showAsTiles'));
   await press(t('openFolder', { name: 'Trips' }));
   await press(t('openFolder', { name: 'Norway' }));
   if (phone) {
     await press(t('viewOptions'));
     await page.waitForTimeout(300);
     await shot('2-order');
-    await press(t('asTiles'));
-  } else await press(t('showAsTiles'));
-  await page.waitForTimeout(300);
-  await shot('2-folder-tiles');
-  if (phone) {
-    await press(t('back'));
-    await press(t('viewOptions'));
-    await press(t('asList'));
-    await press(t('back'));
-  } else {
-    await press(t('showAsList'));
-    await press(t('myFiles'));
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
   }
+  await shot('2-folder-tiles');
+  await press(t(phone ? 'back' : 'myFiles'));
+  if (phone) await press(t('back'));
   if (narrow) await press(t('search'));
   await page.getByRole('textbox', { name: t('searchIn', { place: t('myFiles') }) }).fill('harbour');
   await shot('2-search', { deep: false });
