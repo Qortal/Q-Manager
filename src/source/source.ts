@@ -1,3 +1,4 @@
+import type { Device } from '../device/device';
 import type { FileEntry, Group, Listing, ListId } from '../files/types';
 import type { Notes } from '../lists/notes';
 
@@ -87,6 +88,10 @@ export type Step =
  */
 export interface Source {
   readonly madeUp: boolean;
+  /** A drawer on this device for what only this account may read. */
+  readonly safe: Device;
+  /** The address of the account. Hub knows it, also when the node says nothing. */
+  whose(): Promise<string>;
   account(): Promise<Account>;
   /**
    * The files of one's own names; a name that could not be read is in `unread`. `onPart` gets what is

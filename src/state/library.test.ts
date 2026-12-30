@@ -143,6 +143,23 @@ describe('names and folders', () => {
     expect([...library.get().changes.mine.notes.folders.values()].map((f) => f.name)).toEqual(['Skiing']);
   });
 
+  it('made before it is known whose they are stay on the device, also when the node never says more', async () => {
+    library.reset();
+    const names = { get: () => undefined as void };
+    made({ account: () => new Promise((_, stop) => (names.get = () => stop(new Problem('node')))) });
+    await loadMine();
+    const early = createFolder(MINE, 'Before', null);
+    const asking = loadAccount();
+    await vi.waitFor(async () => expect(await device().get('changes QMadeUpAccount')).toBeTruthy());
+    names.get();
+    await asking;
+    expect(library.get()).toMatchObject({ address: 'QMadeUpAccount', account: null, accountFailed: 'node' });
+    createFolder(MINE, 'After', early.id);
+    made();
+    await startAgain();
+    expect(list().folders.map((f) => f.name)).toEqual(expect.arrayContaining(['Before', 'After']));
+  });
+
   it('are still there after the app was closed, without any key', async () => {
     createFolder(MINE, 'Sailing', null);
     renameFile(file('Reading list.md'), 'Books.md');

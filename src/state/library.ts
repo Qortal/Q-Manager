@@ -1,4 +1,3 @@
-import { device } from '../device/device';
 import { newFolderId } from '../files/ids';
 import { freeName, namelessName } from '../files/names';
 import { pathTo } from '../files/order';
@@ -31,6 +30,8 @@ export type Changes = Record<string, ToSave>;
 type Recent = Record<string, ToSave & { at: number }>;
 
 interface Library {
+  /** whose all this is, '' until Hub has said it */
+  address: string;
   account: Account | null;
   accountFailed: Reason | null;
   mine: Shelf;
@@ -44,14 +45,20 @@ interface Library {
 
 const UNREAD: Shelf = { list: null, failed: null, reading: false, at: 0 };
 
-export const library = createStore<Library>({ account: null, accountFailed: null, mine: UNREAD, groups: {}, changes: {}, recent: {}, saving: false });
+export const library = createStore<Library>({ address: '', account: null, accountFailed: null, mine: UNREAD, groups: {}, changes: {}, recent: {}, saving: false });
+
+/** What couldn't be read this time stays as it was known. */
+export const setAccount = (now: Account): void => library.set(({ account }) => ({ account: { ...now, groups: now.groups ?? account?.groups ?? null, balance: now.balance ?? account?.balance ?? null } }));
 
 export async function loadAccount(): Promise<void> {
   library.set({ accountFailed: null });
   try {
-    const account = await theSource().account();
-    library.set({ account });
+    const asking = theSource().account();
+    // Whose it is doesn't need the node, and from then on what is changed here stays on the device.
+    const address = await theSource().whose().catch(() => '');
+    library.set({ address });
     await bringBack();
+    setAccount(await asking);
   } catch (e) {
     // A list that could not be read is not an empty one: say so, and keep what is there.
     library.set({ accountFailed: reasonOf(e) });
@@ -80,7 +87,7 @@ interface Kept extends ListId, Lines {
   recent?: Lines & { at: number };
 }
 
-/** On the device, without the keys of files: up to Hub 3.0.3 every app can read it. The files bring their keys along. */
+/** On the device, without the keys of files: they bring those along. */
 const linesOf = ({ files, folders }: Notes): Lines => ({ files: [...files.values()].map(({ key: _key, ...rest }) => rest), folders: [...folders.values()] });
 
 const toKept = ({ changes, recent }: Held): Record<string, Kept> =>
@@ -138,20 +145,21 @@ function sorted(all: Held): Held {
 /** Changes the device and the app in the same way. Another window may have put something there, too. */
 async function keep(change: (held: Held) => Held): Promise<void> {
   library.set(change);
-  const address = library.get().account?.address;
+  const { address } = library.get();
   if (!address) return;
-  await device().update<Record<string, Kept>>(`changes ${address}`, (kept) => {
+  await theSource().safe.update<Record<string, Kept>>(`changes ${address}`, (kept) => {
     const next = change(fromKept(kept));
     return holds(next) ? toKept(next) : undefined;
   });
 }
 
-/** What was held on this device when the app was closed. */
+/** What was held on this device when the app was closed, together with what was changed before it was known whose it is. */
 async function bringBack(): Promise<void> {
-  const address = library.get().account?.address;
+  const { address, changes, recent } = library.get();
   if (!address) return;
-  const kept = fromKept(await device().get<Record<string, Kept>>(`changes ${address}`));
-  await keep((held) => sorted({ changes: both(held.changes, kept.changes), recent: both(held.recent, kept.recent) }));
+  const kept = fromKept(await theSource().safe.get<Record<string, Kept>>(`changes ${address}`));
+  const all: Held = { changes: both(changes, kept.changes), recent: both(recent, kept.recent) };
+  await keep((held) => sorted({ changes: both(held.changes, all.changes), recent: both(held.recent, all.recent) }));
   for (const place of places()) put(place, (shelf) => (shelf.list ? { ...shelf, list: withChanges(place, shelf.list) } : shelf));
 }
 

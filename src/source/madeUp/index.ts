@@ -1,3 +1,4 @@
+import { device } from '../../device/device';
 import { typeOf } from '../../files/kinds';
 import { keyOf, listKeyOf, type FileEntry, type Listing } from '../../files/types';
 import { inPlace, join, NO_NOTES, sizeOf, without, withNotes, type Notes } from '../../lists/notes';
@@ -74,6 +75,12 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
 
   return {
     madeUp: true,
+
+    get safe() {
+      return device();
+    },
+
+    whose: () => Promise.resolve('QMadeUpAccount'),
 
     async account() {
       await wait(180 * pause);

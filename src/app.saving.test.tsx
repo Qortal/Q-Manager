@@ -51,15 +51,14 @@ describe('adding files on QDN', () => {
     await dialogGone();
   });
 
-  it('a list that doesn’t get through waits on this device, without the keys of files', async () => {
+  it('a list that doesn’t get through waits on this device, and no other app can read what is in it', async () => {
     const { user, world } = await open({ fate: (r) => (r.identifier === LIST ? 'refused' : 'there') });
     const dialog = await add(user, [new File(['# Tent, stove, rope'], 'Packing.md')]);
     await user.click(within(dialog).getByRole('button', { name: 'Publish 1 file' }));
     expect(await screen.findByText('1 file is published')).toBeVisible();
     expect(screen.getByText('1 change is only on this device')).toBeVisible();
-    const kept = JSON.stringify(await device().get(`changes ${ME}`));
-    expect(kept).toContain('Packing.md');
-    expect(kept).not.toMatch(/"key"|"iv"|stove/);
+    const kept = await device().get<{ data: Uint8Array }>(`changes ${ME}`);
+    expect(new TextDecoder('latin1').decode(kept?.data)).not.toMatch(/Packing|key|stove|qmp_/);
 
     world.fate = () => 'there';
     const next = await openAgain(world, 'here');

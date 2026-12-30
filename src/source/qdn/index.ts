@@ -4,7 +4,7 @@ import { typeOf } from '../../files/kinds';
 import { wholeUpTo } from '../../files/plan';
 import { keyOf, listKeyOf, MY_LIST, type FileEntry, type Folder, type Group, type Listing, type ListId, type Note, type Seal } from '../../files/types';
 import { MOST_PACKED, pack, unpack, writeNotes } from '../../lists/format';
-import { folderOf, join, NO_NOTES, noteFor, settle, sizeOf, without, type FileNote, type Notes } from '../../lists/notes';
+import { folderOf, join, NO_NOTES, noteFor, noteOf, settle, sizeOf, without, type FileNote, type Notes } from '../../lists/notes';
 import { askHub, publishAll, type Parcel } from '../../qortal/hub';
 import { contentToSend } from '../outgoing';
 import { Problem, reasonOf, SURE_MS, wordsOf, type Source, type Step, type ToPublish, type ToSave } from '../source';
@@ -19,7 +19,7 @@ import { joinOldLists, readOldList, type OldList } from './oldLists';
 import { smallPictures } from './pictures';
 import { roomFor, sendBatch } from './publish';
 import { keyInLabel, labelForGroup, labelForMe, makeKey, newIv, newKey, sealForGroup, sealForMe, sumOf, type OwnKey } from './seal';
-import { PICTURES_KEPT, vaultOf, type KnownList, type Remembered, type SeenGroup, type Vault } from './vault';
+import { keyFor, PICTURES_KEPT, sealedDevice, vaultOf, type KnownList, type Remembered, type SeenGroup, type Vault } from './vault';
 import { askName, filesOf, filesOfGroup, formerFilesOf, listsOfGroup, myListOf, newestOf, newFilesOf, NOTHING_FOUND, oddFilesOf, titlesOf, together, type Found, type Hit } from './search';
 
 const MB = 1024 * 1024;
@@ -125,6 +125,12 @@ export function qdnSource({ later = 2000 } = {}): Source {
   /** The groups that were looked at, the last one at the end. */
   const seen = new Map<number, SeenGroup & { old?: true }>();
 
+  /**
+   * What was published here, and what was deleted: a list that was read before doesn't know it, and the node
+   * may need a while. It counts for an hour, or until the node lists something newer.
+   */
+  const done = new Map<string, { hit?: Hit; at: number; here: number }>();
+
   /** Asked once. Declined or failed: the next one who needs it asks again. */
   const me = (): Promise<Me> => {
     signIn ??= askMe().catch((e: unknown) => {
@@ -132,6 +138,50 @@ export function qdnSource({ later = 2000 } = {}): Source {
       throw e;
     });
     return signIn;
+  };
+
+  /** The key for what lies on this device. */
+  let locking: Promise<Bytes> | null = null;
+  const deviceKey = (): Promise<Bytes> => {
+    locking ??= me()
+      .then((who) => keyFor(here, who.address))
+      .catch((e: unknown) => {
+        locking = null;
+        throw e;
+      });
+    return locking;
+  };
+
+  /** What is there now: what was read, and what was done here since. */
+  const current = (hits: readonly Hit[]): readonly Hit[] => {
+    if (!done.size) return hits;
+    const all = new Map(hits.map((h) => [keyOf(h), h]));
+    for (const [key, { hit, at, here: when }] of done) {
+      const there = all.get(key)?.at ?? -1;
+      if (Date.now() - when > SURE_MS) done.delete(key);
+      else if (!hit && there <= at) all.delete(key);
+      else if (hit && there < at) all.set(key, hit);
+    }
+    return [...all.values()];
+  };
+
+  /** A file has got there. All of it is known here, also when the list that says it didn't get there. */
+  const cameThrough = (entry: FileEntry, size: number): void => {
+    const { service, owner, id, at } = entry;
+    const key = keyOf(entry);
+    const hit: Hit = { service, owner, id, size, at };
+    done.set(key, { hit, at, here: Date.now() });
+    if (!entry.before) labels.set(key, { ...noteOf(entry), changed: 0 });
+    deleted.set(versionOf(hit), false);
+    // What the one before was opened with says nothing about this one.
+    opened.delete(key);
+  };
+
+  const wentAway = (file: FileEntry): void => {
+    const key = keyOf(file);
+    done.set(key, { at: file.at, here: Date.now() });
+    deleted.set(versionOf(file), true);
+    gone.add(key);
   };
 
   const readNames = async (who: Me): Promise<string[]> => {
@@ -341,7 +391,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
   const remembered = (): Promise<void> =>
     (opening ??= me()
       .then(async (who) => {
-        vault = vaultOf(here, who.address);
+        vault = vaultOf(here, who.address, deviceKey);
         const known = await vault.open();
         if (known) takeOver(known);
       })
@@ -352,7 +402,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
   /** Only what is about files that are shown: the rest would pile up. */
   const allKnown = (): Remembered => {
     const groupsKept = [...seen].slice(-GROUPS_KEPT);
-    const { hits = [], old = NO_NOTES, blind = false } = last ?? {};
+    const { old = NO_NOTES, blind = false } = last ?? {};
+    const hits = current(last?.hits ?? []);
     const shown = [...hits, ...groupsKept.flatMap(([, group]) => group.hits)];
     const files = new Set(shown.map(keyOf));
     const versions = new Set(shown.map(versionOf));
@@ -463,7 +514,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
   const listOfMine = ({ hits, old, notes, blind }: Own): Listing => {
     const all = known(old);
     return {
-      files: alive(hits, all).flatMap((hit) => {
+      files: alive(current(hits), all).flatMap((hit) => {
         const group = groupOfHit(hit, all);
         if (group === undefined ? blind && isFresh(hit) && readId(hit.service, hit.id).is === 'group' : !groups || groups.mine.has(group)) return [];
         return entryOf(hit, all, titles.get(versionOf(hit))) ?? [];
@@ -478,7 +529,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
   const listOfGroup = (id: number, { hits, missing }: { hits: readonly Hit[]; missing: number }, mine: Own | null, unread: ReadonlySet<string>, left: ReadonlySet<string>, about?: Group): Listing => {
     const all = known(mine?.old);
     // The oldest ids don't say which group they belong to, the lists do.
-    const here = new Map([...(mine?.hits ?? []), ...hits].filter((hit) => groupOfHit(hit, all) === id).map((hit) => [keyOf(hit), hit]));
+    const here = new Map(current([...(mine?.hits ?? []), ...hits]).filter((hit) => groupOfHit(hit, all) === id).map((hit) => [keyOf(hit), hit]));
     const files = alive([...here.values()], all).flatMap((hit): FileEntry[] => {
       const entry = entryOf(hit, all, titles.get(versionOf(hit)));
       return entry ? [{ ...entry, group: id, ...(left.has(hit.owner) ? { ownerLeft: true } : {}) }] : [];
@@ -579,6 +630,8 @@ export function qdnSource({ later = 2000 } = {}): Source {
 
   return {
     madeUp: false,
+    safe: sealedDevice(here, deviceKey),
+    whose: async () => (await me()).address,
 
     async account() {
       const who = await me();
@@ -667,7 +720,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
       await reading;
       const [left, about] = await Promise.all([leaving.then((names) => names ?? NOBODY), groups?.mine.has(id) ? undefined : now()]);
       const notes = known(all?.old);
-      const hits = [...found.hits, ...(all?.hits ?? [])].filter((hit) => groupOfHit(hit, notes) === id);
+      const hits = current([...found.hits, ...(all?.hits ?? [])]).filter((hit) => groupOfHit(hit, notes) === id);
       const result = () => listOfGroup(id, found, all, unread, left, about);
       const tell = () => onPart(result());
       tell();
@@ -735,24 +788,19 @@ export function qdnSource({ later = 2000 } = {}): Source {
         const item = step.state === 'done' ? going.find((i) => keyOf(i.entry) === step.id) : undefined;
         // Right now it is in memory. Later it would have to be opened first.
         if (item?.entry.type.startsWith('image/')) pictures.keep(item.entry, item.file.slice(0, item.file.size, item.entry.type));
-        if (item && last) {
-          const { service, owner, id, at } = item.entry;
-          const hit: Hit = { service, owner, id, size: item.file.size, at };
-          last = { ...last, hits: [...last.hits.filter((h) => keyOf(h) !== step.id), hit] };
-          deleted.set(versionOf(hit), false);
-          // What the one before was opened with says nothing about this one.
-          opened.delete(step.id);
-        }
+        if (item) cameThrough(item.entry, item.file.size);
         onStep(step);
       };
       await sendBatch({ publicKey, lists: ready.map((r) => r.parcel), items: going.map((item) => ({ id: keyOf(item.entry), prepare: () => parcelOf(item) })), onStep: tell, onWait, onLists: () => ready.forEach((r) => r.saved()) });
       noteDown();
     },
 
-    async isPublished({ service, owner, id }: FileEntry) {
-      const { status } = (await askNode(address(['arbitrary', 'resource', 'status', service, owner, id]))) as { status?: string };
+    async isPublished(file) {
+      const { status } = (await askNode(address(['arbitrary', 'resource', 'status', file.service, file.owner, file.id]))) as { status?: string };
       if (!status) throw new Problem('node');
-      return status !== 'NOT_PUBLISHED';
+      if (status === 'NOT_PUBLISHED') return false;
+      cameThrough(file, file.size);
+      return true;
     },
 
     newest: async (file) => (await newestOf(file))?.at ?? 0,
@@ -791,10 +839,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
       const byKey = new Map(files.map((file) => [keyOf(file), file]));
       const tell = (step: Step) => {
         const file = step.state === 'done' ? byKey.get(step.id) : undefined;
-        if (file) {
-          deleted.set(versionOf(file), true);
-          gone.add(step.id);
-        }
+        if (file) wentAway(file);
         onStep(step);
       };
       await sendBatch({ publicKey, items: files.map((file) => ({ id: keyOf(file), prepare: () => parcel(file) })), onStep: tell, onWait });
@@ -806,10 +851,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
       if (!now || now.size > SEALED_BYTE) return false;
       // A note of three words is small, too: only what is in it tells.
       const is = (await open(now, file.seal, PATIENCE.tiny)).blob.size <= 1;
-      if (is) {
-        deleted.set(versionOf(file), true);
-        gone.add(keyOf(file));
-      }
+      if (is) wentAway(file);
       return is;
     },
   };

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { device } from '../device/device';
 import { newerVersion, planFiles, toPublish } from '../files/plan';
 import { keyOf, type FileEntry } from '../files/types';
-import { setSource } from '../source/current';
+import { setSource, theSource } from '../source/current';
 import { madeUpSource } from '../source/madeUp';
 import { Problem, type Source, type Step, type ToPublish } from '../source/source';
 import { createFolder, library, loadAccount, loadMine, renameFile } from './library';
@@ -141,6 +141,16 @@ describe('the queue', () => {
     await ended();
     expect(asked).toEqual([['one.txt', 'two.txt', 'three.txt'], ['four.txt']]);
     expect(states()).toEqual(['done', 'done', 'done', 'done']);
+  });
+
+  it('forgets neither groups nor balance when they can’t be read right after it', async () => {
+    withPublish(all);
+    const { groups, balance } = library.get().account ?? {};
+    setSource({ ...theSource(), account: async () => ({ address: 'QMadeUpAccount', names: ['Mara Lind'], groups: null, balance: null }) });
+    enqueue(three());
+    await ended();
+    await waitFor(() => expect(library.get().account?.names).toEqual(['Mara Lind']));
+    expect(library.get().account).toMatchObject({ groups, balance });
   });
 
   it('a finished batch makes room for the next, one that is stuck does not', async () => {
@@ -382,6 +392,34 @@ describe('an app that is closed while files are on their way', () => {
     await vi.advanceTimersByTimeAsync(31_000);
     await waitFor(() => expect(states()).toEqual(['done', 'done', 'done']));
     await waitFor(async () => expect(await device().get(`batches ${library.get().account?.address}`)).toBeUndefined());
+  });
+
+  it('sends files that are added while it looks, and none of the old ones', async () => {
+    const { asked } = withPublish(all);
+    await leave(0);
+    let go = () => undefined as void;
+    const { isPublished } = theSource();
+    setSource({ ...theSource(), isPublished: async (file) => (await new Promise<void>((done) => (go = done)), isPublished(file)) });
+    void takeOver();
+    await waitFor(() => expect(queue.get().running).toBe(true));
+    enqueue(toPublish(planFiles([new File(['new'], 'new.txt')], []), { folder: null, access: 'private', owner: 'Mara Lind' }));
+    for (let i = 0; i < 3; i += 1) {
+      const before = go;
+      go();
+      await waitFor(() => expect(go === before && states().includes('unsure')).toBe(false));
+    }
+    await waitFor(() => expect(states()).toEqual(['failed', 'failed', 'failed', 'done']));
+    expect(asked).toEqual([['new.txt']]);
+  });
+
+  it('knows them still when it is closed again before they were looked up', async () => {
+    withPublish();
+    await leave(0);
+    setSource({ ...theSource(), isPublished: () => new Promise(() => undefined) });
+    void takeOver();
+    await waitFor(() => expect(states()).toHaveLength(3));
+    const kept = await device().get<Record<string, { entries: object[] }>>(`batches ${library.get().address}`);
+    expect(Object.values(kept ?? {}).map((b) => b.entries.length)).toEqual([3]);
   });
 
   it('leaves the files of a window that is still open alone, and takes them as soon as it says that it closes', async () => {

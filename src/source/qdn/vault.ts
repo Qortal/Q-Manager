@@ -1,12 +1,12 @@
 import { secretbox } from '@noble/ciphers/salsa.js';
-import type { Device } from '../../device/device';
+import { memoryDevice, type Device } from '../../device/device';
 import { MY_LIST, type Group, type ListId } from '../../files/types';
 import { pack, readNotes, textIn, writeNotes } from '../../lists/format';
 import { NO_NOTES, type Notes } from '../../lists/notes';
 import type { Bytes } from './bytes';
 import type { Title } from './entries';
 import type { Hit } from './search';
-import { makeLock, openLock, type Lock } from './seal';
+import { makeLock, openLock } from './seal';
 
 /** What the newest version of a list says, word for word. */
 export interface KnownList {
@@ -67,8 +67,6 @@ interface Sealed {
   nonce: Bytes;
   data: Bytes;
 }
-/** With the key of all this, which only Hub opens, and only for this account. */
-type Locked = Sealed & { lock: string };
 
 export interface Vault {
   /** What was put in the last time. undefined: nothing, or it can't be opened. */
@@ -88,42 +86,77 @@ const seal = (key: Bytes, content: Bytes): Sealed => {
 const unseal = (key: Bytes, { nonce, data }: Sealed): Bytes => secretbox(key, nonce).open(data) as Bytes;
 
 /**
- * A place on this device for what is known about an account's files, so that they show at once the next
- * time. Names and keys of private files are in it, and up to Hub 3.0.3 and in GO every app can read what
- * lies on the device: so it is sealed the way the files on QDN are.
+ * The key for everything of an account on this device. Names and keys of private files are in there, and up
+ * to Hub 3.0.3 and in GO every app can read what lies on the device: so it is sealed the way the files on
+ * QDN are. Only Hub opens the key, and only for this account. All windows of the app use the same one.
  */
-export function vaultOf(device: Device, address: string): Vault {
-  const place = `vault ${address}`;
-  let lock: Promise<Lock> | null = null;
-  let before = '';
-  const key = async (): Promise<Lock> => {
-    lock ??= makeLock();
-    return lock.catch((e: unknown) => {
-      lock = null;
-      throw e;
-    });
+export async function keyFor(device: Device, address: string): Promise<Bytes> {
+  const place = `lock ${address}`;
+  let lock = await device.get<string>(place);
+  if (!lock) {
+    const mine = await makeLock();
+    lock = await device.update<string>(place, (there) => there ?? mine.lock);
+    if (!lock || lock === mine.lock) return mine.key;
+  }
+  return openLock(lock).catch(async () => {
+    // When Hub opens a new one and not this one, it is broken, and what is sealed with it is lost anyway.
+    const fresh = await makeLock();
+    await openLock(fresh.lock);
+    await device.update<string>(place, () => fresh.lock);
+    return fresh.key;
+  });
+}
+
+/** The same device, with everything sealed that is put there. Without a key it is kept until the app is closed. */
+export function sealedDevice(device: Device, key: () => Promise<Bytes>): Device {
+  const memory = memoryDevice();
+  const opened = <T>(mine: Bytes, there: Sealed | undefined): T | undefined => {
+    try {
+      return there && (JSON.parse(new TextDecoder().decode(unseal(mine, there))) as T);
+    } catch {
+      return undefined;
+    }
   };
   return {
+    get: async <T>(place: string) => {
+      const mine = await key().catch(() => null);
+      return mine ? opened<T>(mine, await device.get<Sealed>(place)) : memory.get<T>(place);
+    },
+    update: async <T>(place: string, change: (old: T | undefined) => T | undefined) => {
+      const mine = await key().catch(() => null);
+      if (!mine) return memory.update(place, change);
+      let next: T | undefined;
+      await device.update<Sealed>(place, (there) => {
+        next = change(opened<T>(mine, there));
+        return next === undefined ? undefined : seal(mine, new TextEncoder().encode(JSON.stringify(next)));
+      });
+      return next;
+    },
+  };
+}
+
+/** A place on this device for what is known about an account's files, so that they show at once the next time. */
+export function vaultOf(device: Device, address: string, key: () => Promise<Bytes>): Vault {
+  const place = `vault ${address}`;
+  let before = '';
+  return {
     async open() {
-      const there = await device.get<Locked>(place);
+      const there = await device.get<Sealed>(place);
       if (!there) return undefined;
-      const mine: Lock = { lock: there.lock, key: await openLock(there.lock) };
-      before = await textIn(unseal(mine.key, there));
-      lock ??= Promise.resolve(mine);
+      before = await textIn(unseal(await key(), there));
       return fromText(before);
     },
     async put(what) {
       const text = asText(what);
       if (text === before) return;
-      const mine = await key();
-      const sealed: Locked = { lock: mine.lock, ...seal(mine.key, await pack(text)) };
-      await device.update<Locked>(place, () => sealed);
+      const sealed = seal(await key(), await pack(text));
+      await device.update<Sealed>(place, () => sealed);
       before = text;
     },
     async picture(at, name) {
       const there = await device.get<Sealed>(`${place} ${at}`);
       if (!there) throw new Error('not there');
-      const all = unseal((await key()).key, there);
+      const all = unseal(await key(), there);
       const end = all.indexOf(0);
       const [whose, type] = JSON.parse(new TextDecoder().decode(all.subarray(0, end))) as [string, string];
       if (whose !== name) throw new Error('another one');
@@ -131,7 +164,7 @@ export function vaultOf(device: Device, address: string): Vault {
     },
     async putPicture(at, name, picture) {
       const content = new Blob([JSON.stringify([name, picture.type]), Uint8Array.of(0), picture]);
-      const sealed = seal((await key()).key, new Uint8Array(await content.arrayBuffer()));
+      const sealed = seal(await key(), new Uint8Array(await content.arrayBuffer()));
       await device.update<Sealed>(`${place} ${at}`, () => sealed);
     },
   };

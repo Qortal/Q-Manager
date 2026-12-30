@@ -1,10 +1,9 @@
-import { device } from '../device/device';
 import { words } from '../device/words';
 import { keyOf, type FileEntry } from '../files/types';
 import { theSource } from '../source/current';
 import { reasonOf, wordsOf, type Reason, type Step, type ToPublish } from '../source/source';
 import { t } from '../text';
-import { addFile, dropFile, letGo, library, listsFor, sent, whenSaved, withFiles } from './library';
+import { addFile, dropFile, letGo, library, listsFor, sent, setAccount, whenSaved, withFiles } from './library';
 import { createStore } from './store';
 import { toast } from './toasts';
 
@@ -85,9 +84,10 @@ async function compare(items: readonly QueueItem[]): Promise<void> {
 
 /**
  * Asks QDN what became of these. What Hub calls failed can have got there all the same, and would be
- * paid twice. With `again`, what isn't there waits for its next try. Returns false when it could not be asked.
+ * paid twice. With `again`, what isn't there waits for its next try. Without an answer it ends at once, and
+ * nobody knows about the others either.
  */
-async function lookUp(which: (item: QueueItem) => boolean, again: boolean): Promise<boolean> {
+async function lookUp(which: (item: QueueItem) => boolean, again: boolean): Promise<void> {
   for (const item of queue.get().items.filter((i) => (i.state === 'unsure' || i.state === 'failed') && which(i))) {
     const { job, entry } = item;
     const id = keyOf(entry);
@@ -95,11 +95,9 @@ async function lookUp(which: (item: QueueItem) => boolean, again: boolean): Prom
       if (await (job === 'delete' ? theSource().isDeleted(entry) : isThere(entry))) arrived(id);
       else mark(id, again && canGoOn(item) ? { state: 'waiting', progress: 0, reason: undefined, said: undefined, left: undefined } : { state: 'failed', reason: job === 'delete' ? 'stopped' : entry.before ? 'notReplaced' : 'closed' });
     } catch {
-      mark(id, { state: 'unsure', reason: 'node', said: undefined });
-      return false;
+      return mark(id, { state: 'unsure', reason: 'node', said: undefined });
     }
   }
-  return true;
 }
 
 /** Sends some files that go together, and says of each what became of it. */
@@ -113,13 +111,13 @@ async function send(job: Job, items: readonly QueueItem[]): Promise<void> {
   await sent(lists);
 }
 
-/** Sends what waits. One run at a time; what is added meanwhile goes next. Nothing is sent unless `first` says so. */
-async function run(first: () => Promise<boolean> = () => Promise.resolve(true)): Promise<void> {
+/** Sends what waits, after others were looked up. One run at a time: what is added meanwhile goes next, also while it only looks. */
+async function run(first: () => Promise<void>): Promise<void> {
   if (queue.get().running) return;
   queue.set({ running: true });
   try {
     await whenSaved();
-    if (!(await first())) return;
+    await first();
     for (;;) {
       const [next, ...others] = queue.get().items.filter((i) => i.state === 'waiting');
       if (!next) break;
@@ -150,8 +148,8 @@ async function run(first: () => Promise<boolean> = () => Promise.resolve(true)):
 /** Somebody wants the rest, too. What was sent before is looked up first. */
 export const goOn = (): Promise<void> => run(() => lookUp(() => true, true));
 
-/** Finds out what became of files another window has left, and sends nothing. */
-const onlyLook = (): Promise<void> => run(() => lookUp((i) => !!i.left, false).then(() => false));
+/** Finds out what became of files another window has left. None of them is sent. */
+const onlyLook = (): Promise<void> => run(() => lookUp((i) => !!i.left, false));
 
 /** When nothing but deletions was to do and all are done, a short word is enough. What didn't work stays on the card. */
 function tellDeleted(): void {
@@ -162,12 +160,8 @@ function tellDeleted(): void {
 }
 
 async function refreshBalance(): Promise<void> {
-  try {
-    const account = await theSource().account();
-    library.set({ account });
-  } catch {
-    // The last balance stays.
-  }
+  // The last one stays when it can't be read.
+  await theSource().account().then(setAccount, () => undefined);
 }
 
 function put(items: readonly Omit<QueueItem, 'state' | 'progress'>[]): void {
@@ -221,7 +215,7 @@ const LOOK_AGAIN = 20;
 
 let signs: ReturnType<typeof setInterval> | undefined;
 
-/** Up to Hub 3.0.3 every app can read what lies on the device. The lists on QDN have the keys. */
+/** The lists on QDN have the keys, and here nobody needs them. */
 function withoutKeys({ small: _small, ...entry }: FileEntry): FileEntry {
   if (!entry.seal) return entry;
   const { key: _key, iv: _iv, sum: _sum, ...seal } = entry.seal;
@@ -230,14 +224,14 @@ function withoutKeys({ small: _small, ...entry }: FileEntry): FileEntry {
 
 /** Writes down what is on its way. */
 async function write(): Promise<void> {
-  const address = library.get().account?.address;
+  const { address } = library.get();
   const open = queue.get().items.filter(isOpen);
   const entries = open.map(({ entry }) => withoutKeys(entry));
   const leaving = open.filter((i) => i.job === 'delete').map((i) => keyOf(i.entry));
   clearInterval(signs);
   if (entries.length) signs = setInterval(() => void write(), SIGN_MS);
   if (!address) return;
-  await device().update<Record<string, Kept>>(`batches ${address}`, (all = {}) => {
+  await theSource().safe.update<Record<string, Kept>>(`batches ${address}`, (all = {}) => {
     const { [WINDOW]: _mine, ...others } = all;
     const next = entries.length ? { ...others, [WINDOW]: { at: Date.now(), entries, ...(leaving.length ? { leaving } : {}) } } : others;
     return Object.keys(next).length ? next : undefined;
@@ -246,15 +240,18 @@ async function write(): Promise<void> {
 
 /** Takes over what windows that are gone have left, and looks up what became of it. */
 export async function takeOver(): Promise<void> {
-  const address = library.get().account?.address;
+  const { address } = library.get();
   if (!address) return;
   let found: Pick<QueueItem, 'job' | 'entry'>[] = [];
   const said = closed.all();
-  await device().update<Record<string, Kept>>(`batches ${address}`, (all = {}) => {
+  await theSource().safe.update<Record<string, Kept>>(`batches ${address}`, (all = {}) => {
     const isGone = ([window, { at }]: [string, Kept]) => window !== WINDOW && (said.includes(window) || Date.now() - at > GONE_MS);
-    found = Object.entries(all).filter(isGone).flatMap(([, { entries, leaving = [] }]) => entries.map((entry) => ({ job: leaving.includes(keyOf(entry)) ? 'delete' : 'add', entry }) as const));
-    const rest = Object.entries(all).filter((one) => !isGone(one));
-    return rest.length ? Object.fromEntries(rest) : undefined;
+    const left = Object.entries(all).filter(isGone).map(([, batch]) => batch);
+    found = left.flatMap(({ entries, leaving = [] }) => entries.map((entry) => ({ job: leaving.includes(keyOf(entry)) ? 'delete' : 'add', entry }) as const));
+    if (!left.length) return Object.keys(all).length ? all : undefined;
+    // They are this window's now: when it is closed before they were looked up, the next one finds them.
+    const mine = [...left, ...(all[WINDOW] ? [all[WINDOW]] : [])];
+    return { ...Object.fromEntries(Object.entries(all).filter((one) => !isGone(one))), [WINDOW]: { at: Date.now(), entries: mine.flatMap((b) => b.entries), leaving: mine.flatMap((b) => b.leaving ?? []) } };
   });
   closed.drop(said);
   const here = new Set(queue.get().items.map((i) => keyOf(i.entry)));

@@ -26,7 +26,8 @@ function begin() {
   };
   return { source, read };
 }
-const vault = () => device().get<{ lock: string; nonce: Uint8Array; data: Uint8Array }>(`vault ${ME}`);
+const vault = () => device().get<{ nonce: Uint8Array; data: Uint8Array }>(`vault ${ME}`);
+const lock = () => device().get<string>(`lock ${ME}`);
 const noted = () => expect.poll(vault).toBeTruthy();
 /** A private file with its list, a public one, and a folder. */
 async function publishSome(): Promise<StandIn> {
@@ -46,9 +47,9 @@ afterEach(() => vi.restoreAllMocks());
 describe('what is known about files, on this device', () => {
   it('lies there sealed: no name, no id and no key can be read', async () => {
     await publishSome();
-    const { lock, nonce, data } = (await vault()) as { lock: string; nonce: Uint8Array; data: Uint8Array };
+    const { nonce, data } = (await vault()) as { nonce: Uint8Array; data: Uint8Array };
     expect(nonce).toHaveLength(24);
-    const all = `${lock} ${new TextDecoder('latin1').decode(data)}`;
+    const all = `${await lock()} ${new TextDecoder('latin1').decode(data)}`;
     for (const word of ['Boat', 'insurance', 'fjord', 'qmp_', 'Trips', MARA]) expect(all).not.toContain(word);
   });
 
@@ -126,14 +127,16 @@ describe('what is known about files, on this device', () => {
     expect((await begin().read()).first.files).toEqual([]);
   });
 
-  it('is of no use to another account, and nothing breaks when it can’t be opened', async () => {
-    await publishSome();
-    await device().update(`vault ${ME}`, () => ({ lock: 'AAAA', nonce: new Uint8Array(24), data: new Uint8Array(80) }));
+  it('is of no use to another account, and made anew when nobody can open it', async () => {
+    const { world } = await publishSome();
+    const before = await vault();
+    await device().update<string>(`lock ${ME}`, () => 'AAAA');
     const { first, last } = await begin().read();
     expect(first.files.length).toBeGreaterThan(0);
     expect(names(last as Listing)).toEqual(['Boat insurance.pdf', 'fjord.txt']);
-    // It is made anew.
-    await expect.poll(async () => (await vault())?.lock).not.toBe('AAAA');
+    await expect.poll(vault).not.toEqual(before);
+    world.fails = () => 0;
+    expect(names((await begin().read()).first)).toEqual(['Boat insurance.pdf', 'fjord.txt']);
   });
 
   it('isn’t replaced by half of the files', async () => {
@@ -190,5 +193,29 @@ describe('what is known about files, on this device', () => {
     await read();
     await expect.poll(() => mine.get(`vault ${ME}`)).toBeTruthy();
     expect(await vault()).toBeUndefined();
+  });
+});
+
+describe('the drawer for what waits', () => {
+  it('is sealed, and every window of the account opens it', async () => {
+    standIn();
+    const [one, two] = [qdnSource().safe, qdnSource().safe];
+    // Both make a key at the same moment, and one of them counts.
+    await Promise.all([one.update<string[]>('changes', (all = []) => [...all, 'Boat insurance']), two.update<string[]>('changes', (all = []) => [...all, 'Tax 2026'])]);
+    expect(await qdnSource().safe.get('changes')).toEqual(['Boat insurance', 'Tax 2026']);
+    const there = await device().get<{ data: Uint8Array }>('changes');
+    expect(new TextDecoder('latin1').decode(there?.data)).not.toMatch(/Boat|Tax/);
+    expect(await one.update('changes', () => undefined)).toBeUndefined();
+    expect(await device().get('changes')).toBeUndefined();
+  });
+
+  it('keeps things in memory when Hub doesn’t say whose it is, and leaves the device alone', async () => {
+    const { world } = standIn({ declines: true });
+    const { safe } = qdnSource();
+    await safe.update('changes', () => 'Boat insurance');
+    expect(await safe.get('changes')).toBe('Boat insurance');
+    expect(await device().get('changes')).toBeUndefined();
+    world.declines = false;
+    expect(await qdnSource().safe.get('changes')).toBeUndefined();
   });
 });

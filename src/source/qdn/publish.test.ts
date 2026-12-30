@@ -687,3 +687,44 @@ describe('deleting', () => {
     expect([(await qdnSource().group(812)).files, (await qdnSource().group(640)).files]).toEqual([[], []]);
   });
 });
+
+describe('while names are still asked for', () => {
+  const old = (id: string): Thing => ({ service: 'DOCUMENT', owner: MARA, id, data: LONG, files: ['fjord.txt'] });
+  const world = { groups: [GARDEN], members: { 640: [{ member: ME }] }, things: [old('pub-q-manager-fjord'), old('grp-q-manager_1_group_640_aB3dE5gH7j')] };
+  /** Reads the files, and stops before the names are in. */
+  async function reading(group?: number) {
+    const before = fetch;
+    let go = () => undefined as void;
+    const wait = new Promise<void>((done) => (go = done));
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (/\/arbitrary\/metadata\/.*q-manager/.test(url)) await wait;
+      return before(url, init);
+    });
+    const source = qdnSource();
+    let parts = 0;
+    const run = group === undefined ? source.mine(() => (parts += 1)) : source.group(group, () => (parts += 1));
+    await expect.poll(() => parts).toBeGreaterThan(1);
+    return { source, end: () => (go(), run) };
+  }
+
+  it.each([['my files', undefined], ['a group', 640]])('a new file stays in %s, and a deleted one away', async (_, group) => {
+    standIn(world);
+    const { source, end } = await reading(group);
+    const [stays, goes] = files({ 'Packing.md': LONG, 'Draft.md': LONG }, group ? { access: 'public', group } : {});
+    await send(source, [stays, goes], listOf([stays, goes]));
+    // A newer version of it, and then it is deleted: the old one doesn't come back either.
+    const next = newerVersion(goes.entry, new File([`${LONG}!`], 'Draft.md'), false, Date.now() + 5);
+    await send(source, [next]);
+    await source.remove([next.entry], () => undefined);
+    expect(names(await end())).toEqual(['Packing.md', 'fjord.txt']);
+  });
+
+  it('a file whose list didn’t get there stands in its group all the same, under its name', async () => {
+    standIn({ ...world, fate: (r) => (r.identifier.endsWith('-files-v1') ? 'refused' : 'there') });
+    const source = qdnSource();
+    const items = files({ 'Packing.md': LONG }, { access: 'public', group: 640 });
+    expect(ends(items, await send(source, items))).toEqual(['done']);
+    expect(names(await source.group(640))).toEqual(['Packing.md', 'fjord.txt']);
+    expect(names(await source.mine())).toEqual(['fjord.txt']);
+  });
+});
