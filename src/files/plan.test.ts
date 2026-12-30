@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { noteOf } from '../lists/notes';
-import { MAX_BYTES, newerVersion, planFiles, ready, serviceFor, toPublish, whyNotNewer } from './plan';
+import { MAX_BYTES, needsNewPlace, newerVersion, planFiles, ready, serviceFor, toPublish, whyNotNewer } from './plan';
+import type { FileEntry } from './types';
 
 const file = (name: string, content = 'text', type = '') => new File([content], name, { type });
 const big = (name: string, size: number) => Object.defineProperty(file(name), 'size', { value: size });
@@ -51,6 +52,24 @@ describe('files about to be published', () => {
     expect(entry).toEqual({ ...old, name: 'Garden plan.pdf', size: 11, at: 60, before: 5, changed: 91 });
     // Nothing about name and folder: another device may have changed them since.
     expect(noteOf(entry)).toEqual({ service: 'DOCUMENT', owner: 'Mara Lind', id: old.id, name: '', type: '', size: 11, at: 60, changed: 91 });
+  });
+
+  it('a large private file never gets other content under its id: its newer version is a new file, and the old one goes after it', () => {
+    const [{ entry }] = toPublish(planFiles([file('Film.mp4')], []), { folder: 'f1', access: 'group', group: 812, owner: 'Mara Lind' }, 5);
+    const old: FileEntry = { ...entry, name: 'Summer.mp4', pinned: true, changed: 90, seal: { for: 'group', group: 812, key: 'k', iv: 'i', sum: 's' } };
+    expect([needsNewPlace(entry), needsNewPlace(old)]).toEqual([false, true]);
+    // In a place of its own it may be as large as any other, but what it is called has to be true still.
+    expect(whyNotNewer(old, big('Film 2.mp4', 900 * 1024 * 1024))).toBeNull();
+    expect(whyNotNewer(old, big('Film 2.mp4', 2049 * 1024 * 1024))).toBe('tooBig');
+    expect(whyNotNewer(old, file('Notes.txt'))).toBe('kind');
+    const next = newerVersion(old, file('Film 2.mp4', 'another film'), true, 60);
+    expect(next.instead).toBe(old);
+    const { id, ...rest } = next.entry;
+    expect(id).not.toBe(old.id);
+    // Neither the key nor its beginning come along.
+    expect(rest).toEqual({ service: 'FILE', owner: 'Mara Lind', name: 'Summer.mp4', type: 'video/mp4', size: 12, at: 60, access: 'group', folder: 'f1', group: 812, seal: { for: 'group', group: 812 }, pinned: true });
+    // For the list all of it is new, also that it stands at the top.
+    expect(noteOf(next.entry)).toMatchObject({ id, name: 'Summer.mp4', folder: 'f1', pinned: true, sealed: 'group' });
   });
 
   it('only the same kind of file can take the place of another, and not a larger one than fits there', () => {

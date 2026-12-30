@@ -267,6 +267,15 @@ async function mine(size, mode) {
   if (narrow) await press(t('search'));
   await page.getByRole('textbox', { name: t('searchIn', { place: t('myFiles') }) }).fill('harbour');
   await shot('2-search', { deep: false });
+  // A large private one: its newer version is a file of its own, and the window says what that means.
+  await page.getByRole('textbox', { name: t('searchIn', { place: t('myFiles') }) }).fill('old photos');
+  await press(t('more', { name: 'Old photos.zip' }));
+  await page.getByRole(phone ? 'button' : 'menuitem', { name: t('replace') }).click();
+  await page.getByRole('dialog', { name: t('replaceTitle') }).waitFor();
+  await page.waitForTimeout(300);
+  await shot('2-replace-large');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
   await press(t('clearSearch'));
   await page.waitForTimeout(300);
   await openPictureAndPdf(a, 'Harbour at dusk.jpg', 'Garden plan.pdf');

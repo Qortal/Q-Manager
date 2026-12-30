@@ -1,7 +1,8 @@
 import { words } from '../device/words';
+import type { NewVersion } from '../files/plan';
 import { keyOf, type FileEntry } from '../files/types';
 import { theSource } from '../source/current';
-import { reasonOf, wordsOf, type Reason, type Step, type ToPublish } from '../source/source';
+import { reasonOf, wordsOf, type Reason, type Step } from '../source/source';
 import { t } from '../text';
 import { addFile, dropFile, letGo, library, listsFor, sent, setAccount, whenSaved, withFiles } from './library';
 import { createStore } from './store';
@@ -27,6 +28,10 @@ export interface QueueItem {
   left?: boolean;
   /** a newer version: it was looked up what is there, before the first try */
   compared?: boolean;
+  /** a newer version with an id of its own: the one before, which goes when this one is on QDN, and never sooner */
+  instead?: FileEntry;
+  /** the deletion of one like that: its newer version */
+  newer?: FileEntry;
 }
 
 interface Queue {
@@ -44,7 +49,8 @@ export const queue = createStore<Queue>({ items: [], running: false, waits: fals
 
 export const isOpen = (item: QueueItem): boolean => item.state !== 'done';
 /** The files that are on their way, or nobody knows. They have to get there before anything else can be done with them. */
-export const busyKeys = (items: readonly QueueItem[]): ReadonlySet<string> => new Set(items.filter((i) => isOpen(i) && i.state !== 'failed').map((i) => keyOf(i.entry)));
+export const busyKeys = (items: readonly QueueItem[]): ReadonlySet<string> =>
+  new Set(items.filter((i) => isOpen(i) && i.state !== 'failed').flatMap((i) => [i.entry, ...(i.instead ? [i.instead] : [])].map(keyOf)));
 /** It can be sent (again): a deletion needs nothing for that, a file has to be in memory still. */
 export const canGoOn = (item: QueueItem): boolean => isOpen(item) && (item.job === 'delete' || !!item.file);
 
@@ -58,7 +64,17 @@ function arrived(id: string): void {
   mark(id, { state: 'done', progress: 1, reason: undefined, said: undefined });
   if (item.job === 'delete') dropFile(item.entry);
   else addFile(item.entry);
+  if (item.instead) oldOneGoes(item.instead, item.entry, item.left);
   void write();
+}
+
+/** Its newer version is on QDN, so it can be deleted. After a window was closed it is looked up first: Hub may have gone on. */
+function oldOneGoes(entry: FileEntry, newer: FileEntry, left?: boolean): void {
+  const key = keyOf(entry);
+  const { items } = queue.get();
+  if (items.some((i) => keyOf(i.entry) === key && i.job === 'delete' && i.state !== 'failed')) return;
+  const next: QueueItem = { job: 'delete', entry, newer, progress: 0, ...(left ? { state: 'unsure', left } : { state: 'waiting' }) };
+  queue.set({ items: [...items.filter((i) => keyOf(i.entry) !== key), next] });
 }
 
 function onStep(step: Step): void {
@@ -88,15 +104,28 @@ async function compare(items: readonly QueueItem[]): Promise<void> {
  * nobody knows about the others either.
  */
 async function lookUp(which: (item: QueueItem) => boolean, again: boolean): Promise<void> {
-  for (const item of queue.get().items.filter((i) => (i.state === 'unsure' || i.state === 'failed') && which(i))) {
-    const { job, entry } = item;
+  const seen = new Set<string>();
+  // One that got there can bring the next one along: the version before it.
+  const nextOne = () => queue.get().items.find((i) => (i.state === 'unsure' || i.state === 'failed') && which(i) && !seen.has(keyOf(i.entry)));
+  for (let item = nextOne(); item; item = nextOne()) {
+    const { job, entry, instead } = item;
     const id = keyOf(entry);
+    seen.add(id);
     try {
       if (await (job === 'delete' ? theSource().isDeleted(entry) : isThere(entry))) arrived(id);
-      else mark(id, again && canGoOn(item) ? { state: 'waiting', progress: 0, reason: undefined, said: undefined, left: undefined } : { state: 'failed', reason: job === 'delete' ? 'stopped' : entry.before ? 'notReplaced' : 'closed' });
+      else mark(id, again && canGoOn(item) ? { state: 'waiting', progress: 0, reason: undefined, said: undefined, left: undefined } : { state: 'failed', reason: job === 'delete' ? 'stopped' : entry.before || instead ? 'notReplaced' : 'closed' });
     } catch {
       return mark(id, { state: 'unsure', reason: 'node', said: undefined });
     }
+  }
+}
+
+/** A deletion can't be taken back. So the node itself has to say that the newer version is there before the one before goes. */
+async function beSure(): Promise<void> {
+  for (const { entry, newer, state } of queue.get().items) {
+    if (!newer || state !== 'waiting') continue;
+    const there = await theSource().isPublished(newer).catch(() => null);
+    if (!there) mark(keyOf(entry), { state: 'failed', reason: there === null ? 'node' : 'notThere' });
   }
 }
 
@@ -119,6 +148,7 @@ async function run(first: () => Promise<void>): Promise<void> {
     await whenSaved();
     await first();
     for (;;) {
+      await beSure();
       const [next, ...others] = queue.get().items.filter((i) => i.state === 'waiting');
       if (!next) break;
       const { job } = next;
@@ -174,13 +204,16 @@ function put(items: readonly Omit<QueueItem, 'state' | 'progress'>[]): void {
     return !there || (there.state === 'failed' && !(there.job === 'delete' && i.job === 'delete'));
   });
   const again = new Set(fresh.map((i) => keyOf(i.entry)));
-  queue.set({ items: [...left.filter((i) => !again.has(keyOf(i.entry))), ...fresh.map((i): QueueItem => ({ ...i, state: 'waiting', progress: 0 }))] });
+  // The same for a newer version with an id of its own, where the one before is what both have in common.
+  const olds = new Set(fresh.flatMap((i) => (i.instead ? [keyOf(i.instead)] : [])));
+  const makesRoom = (i: QueueItem) => again.has(keyOf(i.entry)) || (i.state === 'failed' && !!i.instead && olds.has(keyOf(i.instead)));
+  queue.set({ items: [...left.filter((i) => !makesRoom(i)), ...fresh.map((i): QueueItem => ({ ...i, state: 'waiting', progress: 0 }))] });
   // What is stuck stays so until somebody wants it again: whoever adds a file isn't asked once more for what they declined.
   const wanted = new Set(items.map((i) => keyOf(i.entry)));
   void run(() => lookUp((i) => wanted.has(keyOf(i.entry)), true));
 }
 
-export const enqueue = (files: readonly ToPublish[]): void => put(files.map(({ entry, file, clean }) => ({ job: 'add', entry, file, clean })));
+export const enqueue = (files: readonly NewVersion[]): void => put(files.map(({ entry, file, clean, instead }) => ({ job: 'add', entry, file, clean, ...(instead ? { instead } : {}) })));
 
 /** A file leaves the list when QDN has taken its deletion, not before (F7). */
 export const deleteFiles = (files: readonly FileEntry[]): void => put(files.map((entry) => ({ job: 'delete', entry })));
@@ -201,6 +234,8 @@ interface Kept {
   entries: FileEntry[];
   /** keys of those that were to be deleted */
   leaving?: string[];
+  /** by the key of a newer version: the one before, which was to go after it */
+  instead?: Record<string, FileEntry>;
 }
 
 const WINDOW = Math.random().toString(36).slice(2);
@@ -225,15 +260,17 @@ function withoutKeys({ small: _small, ...entry }: FileEntry): FileEntry {
 /** Writes down what is on its way. */
 async function write(): Promise<void> {
   const { address } = library.get();
-  const open = queue.get().items.filter(isOpen);
+  // Of an older version that is to go, the newer one is written down: that comes first, also in the next window.
+  const open = queue.get().items.filter(isOpen).map((i): QueueItem => (i.newer ? { ...i, job: 'add', entry: i.newer, instead: i.entry } : i));
   const entries = open.map(({ entry }) => withoutKeys(entry));
   const leaving = open.filter((i) => i.job === 'delete').map((i) => keyOf(i.entry));
+  const instead = Object.fromEntries(open.flatMap((i) => (i.instead ? [[keyOf(i.entry), withoutKeys(i.instead)]] : [])));
   clearInterval(signs);
   if (entries.length) signs = setInterval(() => void write(), SIGN_MS);
   if (!address) return;
   await theSource().safe.update<Record<string, Kept>>(`batches ${address}`, (all = {}) => {
     const { [WINDOW]: _mine, ...others } = all;
-    const next = entries.length ? { ...others, [WINDOW]: { at: Date.now(), entries, ...(leaving.length ? { leaving } : {}) } } : others;
+    const next = entries.length ? { ...others, [WINDOW]: { at: Date.now(), entries, ...(leaving.length ? { leaving } : {}), ...(Object.keys(instead).length ? { instead } : {}) } } : others;
     return Object.keys(next).length ? next : undefined;
   });
 }
@@ -242,16 +279,21 @@ async function write(): Promise<void> {
 export async function takeOver(): Promise<void> {
   const { address } = library.get();
   if (!address) return;
-  let found: Pick<QueueItem, 'job' | 'entry'>[] = [];
+  let found: Pick<QueueItem, 'job' | 'entry' | 'instead'>[] = [];
   const said = closed.all();
   await theSource().safe.update<Record<string, Kept>>(`batches ${address}`, (all = {}) => {
     const isGone = ([window, { at }]: [string, Kept]) => window !== WINDOW && (said.includes(window) || Date.now() - at > GONE_MS);
     const left = Object.entries(all).filter(isGone).map(([, batch]) => batch);
-    found = left.flatMap(({ entries, leaving = [] }) => entries.map((entry) => ({ job: leaving.includes(keyOf(entry)) ? 'delete' : 'add', entry }) as const));
+    found = left.flatMap(({ entries, leaving = [], instead = {} }) =>
+      entries.map((entry) => {
+        const old = instead[keyOf(entry)];
+        return { job: leaving.includes(keyOf(entry)) ? 'delete' : 'add', entry, ...(old ? { instead: old } : {}) } as const;
+      }),
+    );
     if (!left.length) return Object.keys(all).length ? all : undefined;
     // They are this window's now: when it is closed before they were looked up, the next one finds them.
     const mine = [...left, ...(all[WINDOW] ? [all[WINDOW]] : [])];
-    return { ...Object.fromEntries(Object.entries(all).filter((one) => !isGone(one))), [WINDOW]: { at: Date.now(), entries: mine.flatMap((b) => b.entries), leaving: mine.flatMap((b) => b.leaving ?? []) } };
+    return { ...Object.fromEntries(Object.entries(all).filter((one) => !isGone(one))), [WINDOW]: { at: Date.now(), entries: mine.flatMap((b) => b.entries), leaving: mine.flatMap((b) => b.leaving ?? []), instead: Object.assign({}, ...mine.map((b) => b.instead)) as Record<string, FileEntry> } };
   });
   closed.drop(said);
   const here = new Set(queue.get().items.map((i) => keyOf(i.entry)));

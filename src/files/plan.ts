@@ -75,10 +75,17 @@ export function toPublish(planned: readonly Planned[], to: AddTo, now: number = 
 
 // ---- a newer version -----------------------------------------------------------------------------
 
+/**
+ * A large private file, sealed while it was sent, never gets another content under its id: that would be
+ * sealed with the same key and the same beginning, and two such files give away what is in them. So its
+ * newer version is a file of its own, with a new id and a new key. No link opens the old one anyway.
+ */
+export const needsNewPlace = ({ seal }: Pick<FileEntry, 'seal'>): boolean => !!seal?.iv;
+
 /** What it may weigh to go out in the same place and in the same form, which the links that are out expect. */
 export function mostFor({ service, seal }: Pick<FileEntry, 'service' | 'seal'>): number {
   const most = /^IMAGE(_PRIVATE)?$/.test(service) ? IMAGE_MAX_BYTES : MAX_BYTES;
-  if (!seal) return most;
+  if (!seal || needsNewPlace({ seal })) return most;
   // Sealed for oneself it is written as text first, which takes a third more.
   const inside = seal.for === 'me' ? ((most - 1024) * 3) / 4 : most - 1024;
   return Math.min(wholeUpTo(), inside);
@@ -92,9 +99,21 @@ export function whyNotNewer(old: FileEntry, file: File): 'empty' | 'tooBig' | 'k
   return !before || typeOf(file.name, file.type) === before ? null : 'kind';
 }
 
-/** The next version of a file: another content under the same id, name and folder. */
-export const newerVersion = (old: FileEntry, file: File, clean: boolean, now: number = Date.now()): ToPublish => ({
-  entry: { ...old, size: file.size, at: now, before: old.at, changed: Math.max(now, (old.changed ?? 0) + 1) },
-  file,
-  clean: clean && tracesOf(file.name, file.type) === 'cleaned',
-});
+/** What is to be published, and the older version that goes when it is on QDN. */
+export interface NewVersion extends ToPublish {
+  instead?: FileEntry;
+}
+
+/** The next version of a file: another content under the same id, name and folder. Or, where that can't be, a new file with the same name in the same folder. */
+export function newerVersion(old: FileEntry, file: File, clean: boolean, now: number = Date.now()): NewVersion {
+  if (needsNewPlace(old)) {
+    const { name, folder, access, owner, group } = old;
+    const [next] = toPublish([{ file, name }], { folder, access, owner, group, clean }, now);
+    return { ...next, entry: { ...next.entry, ...(old.pinned ? { pinned: true } : {}) }, instead: old };
+  }
+  return {
+    entry: { ...old, size: file.size, at: now, before: old.at, changed: Math.max(now, (old.changed ?? 0) + 1) },
+    file,
+    clean: clean && tracesOf(file.name, file.type) === 'cleaned',
+  };
+}

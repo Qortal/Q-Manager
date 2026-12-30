@@ -197,6 +197,8 @@ export function makeWorld(now: number = Date.now()): World {
     const file: FileEntry = { service, owner: row.owner ?? 'Mara Lind', id, name: row.name, type, size: row.size, at: now - row.days * DAY - ((count * 37) % 9) * HOUR, access, folder: row.folder ?? null };
     if (group) file.group = group.id;
     if (row.from) file.from = row.from;
+    // As large ones are: sealed while they were sent.
+    if (access === 'private' && row.size > 50 * MB) file.seal = { for: 'me', key: 'bWFkZSB1cA==', iv: 'bWFkZSB1cA==' };
     if (row.ownerLeft) file.ownerLeft = true;
     inside.set(id, row.inside);
     return file;

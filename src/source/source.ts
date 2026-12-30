@@ -37,6 +37,8 @@ export type Reason =
   | 'closed'
   /** the same with a newer version: the one before is still there */
   | 'notReplaced'
+  /** the node doesn't know the newer version yet, so the one before isn't deleted */
+  | 'notThere'
   /** the app was closed before it was deleted */
   | 'stopped'
   /** a sealed file so large that no chat opens it from a link */

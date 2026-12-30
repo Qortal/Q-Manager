@@ -271,6 +271,26 @@ describe('a newer version', () => {
     await waitFor(() => expect(within(deleting).getByRole('button', { name: 'Delete 1 file' })).toBeEnabled());
   });
 
+  it('of a large private file is a new file, and the old one goes after it, which costs more and is said before', async () => {
+    const LARGE = 'Old photos.zip';
+    const user = await open();
+    const dialog = await start(user, LARGE);
+    expect(dialog).toHaveTextContent('It is large and sealed, so the new version goes out as a new file with a key of its own.');
+    expect(dialog).toHaveTextContent('When the new one is on QDN, the old one is deleted. You are asked twice.');
+    expect(dialog).toHaveTextContent('The new version, your list and the deletion of the old one, 0.01 QORT each.');
+    expect(dialog).toHaveTextContent('0.03 QORT');
+    await user.upload(screen.getByTestId('pick-newer'), pdf('a plan'));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('This is another kind of file. Choose one like “Old photos.zip”.');
+    await user.upload(screen.getByTestId('pick-newer'), new File(['newer photos'], 'Photos.zip', { type: 'application/zip' }));
+    const old = library.get().mine.list?.files.find((f) => f.name === LARGE);
+    await user.click(within(dialog).getByRole('button', { name: 'Replace' }));
+    await dialogGone();
+    expect(await screen.findByText('1 file is published · 1 file is deleted')).toBeVisible();
+    const now = library.get().mine.list?.files.filter((f) => f.name === LARGE) ?? [];
+    expect(now).toMatchObject([{ size: 12, folder: old?.folder }]);
+    expect(now[0].id).not.toBe(old?.id);
+  });
+
   it('can be dropped onto the window that asks for it', async () => {
     const user = await open();
     const dialog = await start(user);
@@ -281,7 +301,7 @@ describe('a newer version', () => {
     expect(await within(dialog).findByText('Plan, second try.pdf')).toBeVisible();
   });
 
-  it('isn’t offered for what others published, nor for websites and files that are too large to be sealed again', async () => {
+  it('isn’t offered for what others published, nor for websites', async () => {
     const user = await open('?groupId=812');
     await user.click(screen.getByRole('button', { name: 'More about Everyone at the pier.jpg' }));
     expect(await screen.findByRole('menuitem', { name: 'Save' })).toBeVisible();
@@ -289,7 +309,6 @@ describe('a newer version', () => {
     await act(() => loadMine());
     const mine = plan();
     expect(canReplace(mine)).toBe(true);
-    expect(canReplace({ ...mine, seal: { for: 'me', key: 'k', iv: 'i' } })).toBe(false);
     expect(canReplace({ ...mine, nameless: true })).toBe(false);
     expect(canReplace({ ...mine, service: 'WEBSITE' })).toBe(false);
     expect(canReplace({ ...mine, from: { app: 'Q-Share' } })).toBe(false);

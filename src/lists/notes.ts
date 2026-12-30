@@ -146,6 +146,7 @@ export function noteOf(file: FileEntry): FileNote {
   if (file.before) return { service, owner, id, name: file.openName ? name : '', type: file.openName ? type : '', size, at, ...(group === undefined ? {} : { group }), ...(seal?.for === 'group' ? { sealed: seal.for } : {}), changed: file.changed ?? at };
   const note: FileNote = { service, owner, id, name, type, size, folder, at, changed: file.changed ?? at };
   if (group !== undefined) note.group = group;
+  if (file.pinned) note.pinned = true;
   if (seal) {
     note.sealed = seal.for;
     if (seal.key) note.key = seal.key;

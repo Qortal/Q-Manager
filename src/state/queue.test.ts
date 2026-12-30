@@ -7,7 +7,7 @@ import { setSource, theSource } from '../source/current';
 import { madeUpSource } from '../source/madeUp';
 import { Problem, type Source, type Step, type ToPublish } from '../source/source';
 import { createFolder, library, loadAccount, loadMine, renameFile } from './library';
-import { deleteFiles, enqueue, goOn, leaveRest, queue, takeOver } from './queue';
+import { busyKeys, deleteFiles, enqueue, goOn, leaveRest, queue, takeOver } from './queue';
 
 type Send = (files: ToPublish[], onStep: (step: Step) => void) => Promise<void>;
 type Remove = (files: FileEntry[], onStep: (step: Step) => void) => Promise<void>;
@@ -350,6 +350,152 @@ describe('a newer version', () => {
     await waitFor(() => expect(states()).toEqual(['done']));
     expect(plan().size).toBe(12);
     expect(asked).toEqual([]);
+  });
+});
+
+describe('a newer version of a large private file, which is a file of its own', () => {
+  const NAME = 'Old photos.zip';
+  const all = () => library.get().mine.list?.files.filter((f) => f.name === NAME) ?? [];
+  const old = () => {
+    const [file] = all();
+    if (!file?.seal?.iv) throw new Error('it is not one that was sealed while it was sent');
+    return file;
+  };
+  const jobs = () => queue.get().items.map((i) => [i.job, i.state, i.reason]);
+  type How = () => Promise<void>;
+  const works: How = () => Promise.resolve();
+  const declined: How = () => Promise.reject(new Problem('declined'));
+
+  /** Publishes and deletes as each test says. `there` and `gone` is what the node knows by itself. */
+  function withBoth(...how: How[]) {
+    const asked: string[] = [];
+    const [there, gone] = [new Set<string>(), new Set<string>()];
+    const node = { sees: true };
+    const next = async (what: string, files: readonly FileEntry[], onStep: (step: Step) => void, to: Set<string>) => {
+      asked.push(...files.map((f) => `${what} ${f.id}`));
+      const step = how.shift();
+      if (!step) throw new Error('asked once too often');
+      await step();
+      files.forEach((f) => (node.sees && to.add(f.id), onStep({ id: keyOf(f), state: 'done' })));
+    };
+    setSource({
+      ...madeUpSource({ pause: 0 }),
+      publish: (files, _lists, onStep) => next('add', files.map((f) => f.entry), onStep, there),
+      remove: (files, onStep) => next('delete', files, onStep, gone),
+      isPublished: (file) => Promise.resolve(there.has(file.id)),
+      isDeleted: (file) => Promise.resolve(gone.has(file.id)),
+    });
+    return { asked, there, gone, node };
+  }
+  const newer = (from: FileEntry, text = 'newer photos') => newerVersion(from, new File([text], 'Photos.zip'), false);
+
+  it('goes out first, and then the one before is deleted', async () => {
+    const { asked } = withBoth(works, works);
+    const before = old();
+    const next = newer(before);
+    enqueue([next]);
+    // Until that is done nobody deletes or replaces it once more.
+    expect(busyKeys(queue.get().items).has(keyOf(before))).toBe(true);
+    await ended();
+    expect(asked).toEqual([`add ${next.entry.id}`, `delete ${before.id}`]);
+    expect(jobs()).toEqual([['add', 'done', undefined], ['delete', 'done', undefined]]);
+    expect(all()).toMatchObject([{ id: next.entry.id, size: 12, folder: before.folder }]);
+  });
+
+  it('that doesn’t get there leaves the one before alone, and makes room for another try', async () => {
+    const { asked } = withBoth(declined, works, works);
+    const before = old();
+    enqueue([newer(before, 'the wrong ones')]);
+    await ended();
+    expect(jobs()).toEqual([['add', 'failed', 'declined']]);
+    expect(all()).toEqual([before]);
+    const next = newer(before);
+    enqueue([next]);
+    await ended();
+    expect(asked.slice(1)).toEqual([`add ${next.entry.id}`, `delete ${before.id}`]);
+    expect(jobs()).toEqual([['add', 'done', undefined], ['delete', 'done', undefined]]);
+    expect(all()).toHaveLength(1);
+  });
+
+  it('that the node doesn’t know deletes nothing, whatever Hub said', async () => {
+    const { asked, there, node } = withBoth(works, works);
+    node.sees = false;
+    const before = old();
+    const next = newer(before);
+    enqueue([next]);
+    await ended();
+    expect(asked).toEqual([`add ${next.entry.id}`]);
+    expect(jobs()).toEqual([['add', 'done', undefined], ['delete', 'failed', 'notThere']]);
+    expect(all()).toHaveLength(2);
+    there.add(next.entry.id);
+    await goOn();
+    expect(asked).toEqual([`add ${next.entry.id}`, `delete ${before.id}`]);
+    expect(all()).toHaveLength(1);
+  });
+
+  it('stays next to the one before when the deletion is declined, and going on asks only for that', async () => {
+    const { asked } = withBoth(works, declined, works);
+    const before = old();
+    const next = newer(before);
+    enqueue([next]);
+    await ended();
+    expect(jobs()).toEqual([['add', 'done', undefined], ['delete', 'failed', 'declined']]);
+    expect(all().map((f) => f.id).sort()).toEqual([before.id, next.entry.id].sort());
+    await goOn();
+    expect(asked).toEqual([`add ${next.entry.id}`, `delete ${before.id}`, `delete ${before.id}`]);
+    expect(all()).toHaveLength(1);
+  });
+
+  it('is written down with the one before, without keys, until that is gone', async () => {
+    withBoth(works, declined);
+    const before = old();
+    const next = newer(before);
+    enqueue([next]);
+    await ended();
+    type Left = Record<string, { entries: FileEntry[]; leaving?: string[]; instead?: Record<string, FileEntry> }>;
+    const kept = async () => Object.values((await theSource().safe.get<Left>(`batches ${library.get().account?.address}`)) ?? {});
+    await waitFor(async () => expect(await kept()).toMatchObject([{ entries: [{ id: next.entry.id }], instead: { [keyOf(next.entry)]: { id: before.id } } }]));
+    expect((await kept())[0].leaving).toBeUndefined();
+    expect(JSON.stringify(await kept())).not.toContain(before.seal?.iv);
+  });
+
+  it('of a window that was closed is looked up, and nothing more is sent before somebody says so', async () => {
+    const before = old();
+    const { entry } = newer(before);
+    const leave = () => device().update(`batches ${library.get().account?.address}`, () => ({ other: { at: 0, entries: [entry], instead: { [keyOf(entry)]: before } } }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+
+    // It didn't get there: the one before stays.
+    let { asked, there, gone } = withBoth();
+    await leave();
+    void takeOver();
+    await waitFor(() => expect(jobs()).toEqual([['add', 'failed', 'notReplaced']]));
+    expect(all()).toEqual([before]);
+    leaveRest();
+
+    // It did, and Hub went on by itself: both are done, and nothing is asked for.
+    ({ asked, there, gone } = withBoth());
+    there.add(entry.id);
+    gone.add(before.id);
+    await leave();
+    void takeOver();
+    await waitFor(() => expect(jobs()).toEqual([['add', 'done', undefined], ['delete', 'done', undefined]]));
+    expect([asked, all().map((f) => f.id)]).toEqual([[], [entry.id]]);
+  });
+
+  it('of a window that was closed lets the one before go when somebody goes on', async () => {
+    const before = old();
+    const { entry } = newer(before);
+    const { asked, there } = withBoth(works);
+    there.add(entry.id);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await device().update(`batches ${library.get().account?.address}`, () => ({ other: { at: 0, entries: [entry], instead: { [keyOf(entry)]: before } } }));
+    void takeOver();
+    await waitFor(() => expect(jobs()).toEqual([['add', 'done', undefined], ['delete', 'failed', 'stopped']]));
+    expect(asked).toEqual([]);
+    await goOn();
+    expect(asked).toEqual([`delete ${before.id}`]);
+    expect(all().map((f) => f.id)).toEqual([entry.id]);
   });
 });
 
