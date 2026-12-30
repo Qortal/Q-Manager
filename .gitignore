@@ -23,3 +23,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Copied from pdfjs-dist before each start and build
+public/pdfjs
+
+# Pictures of the screen check
+e2e/shots*/
