@@ -2,7 +2,44 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [1.0.0] - 2026-12-30
+
+A new app in the place of the old one, under the same name. It finds the files, folders and links of 0.2 by itself and changes nothing of them. [docs/PLAN.md](docs/PLAN.md) says how it works, [docs/OLD-FAULTS.md](docs/OLD-FAULTS.md) what was wrong before.
+
+### Added
+
+- **All files of all your names in one list**, private and public together. They are found on QDN without a button and without an import.
+- **Many files at once:** one window says where they go, who can open them, under which name, and what it costs.
+- **Each file shows how far it is.** What didn't get through can be sent with one tap, also when the app was closed in the middle. The app looks on QDN first, so what arrived isn't sent again.
+- **Photos lose their place, time and camera** before they go out, unless you switch that off. Files where that can't be done are named.
+- **A newer version** in the place of a file, under the same link.
+- **Viewers** for pictures, PDFs, films, sound, text and Markdown.
+- **Folders, names and pins in one sealed list** for all your names. Two devices don't undo each other: lists are joined line by line.
+- **Groups:** the files of all members and who they are from, folders, and a start in the group when the app is opened from its chat.
+- **From other apps:** films, websites and more that other apps published under your names.
+- **Large private files**, up to 2 GB, sealed piece by piece while they are sent.
+- **12 languages**, the one Hub is set to. Arabic runs from right to left.
+- **Phones, Hub's small window and wide screens**, light and dark as in Hub, with keyboard and screen reader. GO's Back button closes windows and folders.
+- **A quick start:** what was there last shows before the node has answered, and 10,000 files don't slow it down.
+
+### Changed
+
+- Every file gets a random id that is used once. Before, the id was made from the first 20 letters of the name, so a file could replace another one.
+- The name of a sealed file lies sealed beside it. It isn't lost with the list any more, and in a private group only the members can read it.
+- Private and public files share the same folders. A lock or a globe shows which is which.
+- What the app keeps on the device is sealed for the account.
+- A deleted file leaves the list when QDN has taken the deletion, not before. The window says what goes, what stays and what it costs.
+
+### Removed
+
+- The list of folders as a file, to save it and to read it back. The list on QDN takes its place.
+- The switches for small pictures and for reminders. Small pictures show by themselves, and what is only on this device stands in a bar until it is saved.
+
+### Fixed
+
+- The 49 faults in [docs/OLD-FAULTS.md](docs/OLD-FAULTS.md). The worst lost files, folders or money without a word: files that replaced each other, files that were paid for and not in the list, a deletion under the wrong name, and an empty list in the place of a good one.
+
+## [0.2.1 to 0.2.7]
 
 ### Added
 
