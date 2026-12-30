@@ -8,6 +8,8 @@ export default defineConfig({
   build: {
     target: 'es2020',
     sourcemap: false,
+    // The licences of everything that is built in go along with the app.
+    license: { fileName: 'licenses.md' },
     // pdf.js comes as a part of its own, loaded with the first PDF.
     chunkSizeWarningLimit: 1800,
     rolldownOptions: {
