@@ -9,7 +9,7 @@ import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import SearchOffOutlinedIcon from '@mui/icons-material/SearchOffOutlined';
 import { isFiltered } from '../files/order';
 import { keyOf, type Folder, type Note } from '../files/types';
-import { useNarrowLayout } from '../hub/frame';
+import { useNarrowLayout, useSmallTiles } from '../hub/frame';
 import { theSource } from '../source/current';
 import { canDelete } from '../state/actions';
 import { canAddTo, library, load, loadAccount, shelfOf, type Shelf } from '../state/library';
@@ -20,7 +20,7 @@ import { listed, sentences, t } from '../text';
 import { EmptyState } from './common/EmptyState';
 import { BottomBars } from './BottomBars';
 import { DropZone } from './DropZone';
-import { FileList, tiles } from './FileList';
+import { FILE_TILES, FileList } from './FileList';
 import { Header, PAGE_WIDTH } from './Header';
 import { Initials } from './Badge';
 import { Logo } from './Logo';
@@ -32,15 +32,16 @@ const NO_FOLDERS: Folder[] = [];
 /** The shape of what is on its way, so nothing jumps when it comes. */
 function Waiting({ rows = false }: { rows?: boolean }) {
   const inTiles = view.use((v) => v.layout === 'tiles') && !rows;
+  const small = useSmallTiles();
   if (inTiles)
     return (
       <Box role="status" sx={{ pt: 5.25 }}>
         <span className="sr-only">{t('loading')}</span>
-        <Box aria-hidden sx={tiles(168)}>
+        <Box aria-hidden sx={FILE_TILES}>
           {Array.from({ length: 8 }, (_, i) => (
             <Box key={i} sx={{ borderRadius: 2, border: 1, borderColor: 'divider', overflow: 'hidden' }}>
               <Skeleton variant="rectangular" sx={{ aspectRatio: '4 / 3', height: 'auto' }} />
-              <Box sx={{ height: 56, px: 1.25, py: 1 }}>
+              <Box sx={small ? { height: 47, px: 1, py: 0.5 } : { height: 56, px: 1.25, py: 1 }}>
                 <Skeleton width={`${72 - ((i * 13) % 30)}%`} height={20} />
                 <Skeleton width={`${48 - ((i * 7) % 14)}%`} height={16} />
               </Box>

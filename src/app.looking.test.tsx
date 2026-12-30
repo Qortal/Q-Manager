@@ -1,8 +1,9 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Problem } from './source/source';
 import { view } from './state/view';
 import { dialogGone, file, open } from './test/openApp';
+import { setWidth } from './test/setup';
 
 describe('opening', () => {
   it('F36: one click shows the picture, and the arrows lead to the next file', async () => {
@@ -69,6 +70,22 @@ describe('finding', () => {
     expect(await atNextStart()).toBe('list');
     await user.click(screen.getByRole('button', { name: 'Show as tiles' }));
     expect(await atNextStart()).toBe('tiles');
+  });
+
+  it('a small tile has one thing below the name: who else it is from, or its day', async () => {
+    // A lock or a globe comes first, in words for a screen reader.
+    const below = (name: string) => file(name)?.textContent.replace(name, '').replace('Members only', '');
+    setWidth(1280);
+    await open('?groupId=812');
+    expect(below('Tide times.txt')).toBe('Yesterday · Tomas Reyes');
+    expect(below('Harbour at dusk.jpg')).toMatch(/^[A-Z][a-z]+ \d+ · You$/);
+    cleanup();
+    setWidth(390);
+    await open('?groupId=812');
+    expect(below('Tide times.txt')).toBe('Tomas Reyes');
+    expect(below('Harbour at dusk.jpg')).toMatch(/^[A-Z][a-z]+ \d+$/);
+    expect(screen.getByRole('button', { name: 'More about Tide times.txt' })).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: 'Select Tide times.txt' })).toBeInTheDocument();
   });
 
   it('what was found shows from its beginning, however far down one was', async () => {

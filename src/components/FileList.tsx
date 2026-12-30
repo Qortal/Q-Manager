@@ -5,7 +5,7 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { formatDay, formatSize } from '../files/format';
 import { pathTo } from '../files/order';
 import { keyOf, type FileEntry, type Folder } from '../files/types';
-import { useMouse, useTightLayout } from '../hub/frame';
+import { NARROW_MEDIA, SMALL_TILES_MEDIA, useMouse, useSmallTiles, useTightLayout } from '../hub/frame';
 import { canArrange, isMine } from '../state/actions';
 import { canChangeFolder } from '../state/library';
 import { queue } from '../state/queue';
@@ -52,7 +52,10 @@ const COLUMNS = 'minmax(0, 2.6fr) minmax(0, 1fr) 96px 84px 44px';
 
 export const ownerText = (file: FileEntry, inGroup: boolean): string => (file.ownerLeft ? t('leftGroup', { name: file.owner }) : inGroup && isMine(file) ? t('you') : file.owner);
 
-function MoreButton({ name, items, sx }: { name: string; items: () => ActionMenuItem[]; sx?: SxProps<Theme> }) {
+/** The three dots of a small tile stand beside its last line, in the corner of what can be hit, which is as large as ever. */
+const IN_CORNER = { bottom: 0, alignItems: 'flex-end', justifyContent: 'flex-end', p: 0, pr: '1px', pb: '6.5px', '& svg': { fontSize: 17 }, '&:hover': { bgcolor: 'transparent', color: 'text.primary' }, '&:focus-visible svg': { outline: 2, outlineColor: 'primary.main', outlineOffset: -1, borderRadius: 0.5 } } as const;
+
+function MoreButton({ name, items, small = false, sx }: { name: string; items: () => ActionMenuItem[]; small?: boolean; sx?: SxProps<Theme> }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
     <>
@@ -60,11 +63,12 @@ function MoreButton({ name, items, sx }: { name: string; items: () => ActionMenu
         aria-label={t('more', { name })}
         aria-haspopup="menu"
         aria-expanded={!!anchor}
+        disableRipple={small}
         onClick={(e) => {
           e.stopPropagation();
           setAnchor(e.currentTarget);
         }}
-        sx={{ width: 44, height: 44, color: 'text.secondary', ...sx }}
+        sx={[{ width: 44, height: 44, color: 'text.secondary' }, sx, small && IN_CORNER] as SxProps<Theme>}
       >
         <MoreVertIcon sx={{ fontSize: 20 }} />
       </IconButton>
@@ -135,6 +139,8 @@ interface FileProps extends Spot {
   mouse: boolean;
   /** it is being deleted */
   leaving: boolean;
+  /** a tile with little room */
+  small: boolean;
 }
 
 /** One of the chosen files takes the others along, any other goes alone. */
@@ -232,30 +238,33 @@ const FolderRow = memo(function FolderRow({ folder, count, inGroup, mouse, ...sp
 });
 
 const FileTile = memo(function FileTile(props: FileProps) {
-  const { file, shown, withOwner, where, inGroup, leaving } = props;
+  const { file, shown, withOwner, where, inGroup, leaving, small } = props;
   const { selected, choosing, onClick, handlers, toggle } = useFileClick(file, shown.order);
+  const owner = withOwner ? ownerText(file, inGroup) : '';
+  // A small one has room for one thing: where it lies, who else it is from, or its day.
+  const oneThing = leaving ? t('leaving') : where || (owner && !isMine(file) ? owner : formatDay(file.at));
   return (
-    <Box component="li" {...inSpot(props)} {...drag(props)} sx={{ ...(leaving ? LEAVING : {}), position: 'relative', minWidth: 0, borderRadius: 2, border: 1, borderColor: selected ? 'primary.main' : 'divider', bgcolor: selected ? 'action.selected' : 'background.paper', overflow: 'hidden', '@media (hover: hover)': { '&:hover': { borderColor: selected ? 'primary.main' : 'text.secondary' }, '&:hover .pick': SHOWN }, '& .pick:focus-within': SHOWN }}>
+    <Box component="li" {...inSpot(props)} {...drag(props)} sx={{ ...(leaving ? LEAVING : {}), position: 'relative', minWidth: 0, borderRadius: small ? 1.5 : 2, border: 1, borderColor: selected ? 'primary.main' : 'divider', bgcolor: selected ? 'action.selected' : 'background.paper', overflow: 'hidden', '@media (hover: hover)': { '&:hover': { borderColor: selected ? 'primary.main' : 'text.secondary' }, '&:hover .pick': SHOWN }, '& .pick:focus-within': SHOWN }}>
       <ButtonBase {...handlers} onClick={onClick} aria-label={t('openFile', { name: file.name })} sx={{ display: 'block', width: '100%', textAlign: 'start' }}>
         <Box sx={{ aspectRatio: '4 / 3' }}>
-          <Thumb file={file} icon={40} />
+          <Thumb file={file} icon={small ? 32 : 40} />
         </Box>
-        <Box sx={{ pl: 1.25, pr: 5, py: 1, minWidth: 0 }}>
-          <Typography noWrap dir="auto" sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35 }}>
+        <Box sx={{ minWidth: 0, ...(small ? { px: 1, py: 0.75 } : { pl: 1.25, pr: 5, py: 1 }) }}>
+          <Typography noWrap dir="auto" sx={{ fontSize: small ? 12.5 : 14, fontWeight: 600, lineHeight: 1.35 }}>
             {file.name}
           </Typography>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
-            <AccessIcon access={file.access} size={14} />
-            {leaving ? <Facts facts={[t('leaving')]} size={12.5} /> : <Facts facts={[where ? '' : formatDay(file.at), withOwner ? '' : formatSize(file.size)]} names={[where, withOwner ? ownerText(file, inGroup) : '']} size={12.5} />}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: small ? '3px' : 0.5, pr: small ? 1 : 0, minWidth: 0 }}>
+            <AccessIcon access={file.access} size={small ? 13 : 14} />
+            {small ? <Facts facts={[]} names={[oneThing]} size={12} /> : leaving ? <Facts facts={[t('leaving')]} size={12.5} /> : <Facts facts={[where ? '' : formatDay(file.at), withOwner ? '' : formatSize(file.size)]} names={[where, owner]} size={12.5} />}
           </Box>
         </Box>
       </ButtonBase>
-      <Box sx={{ position: 'absolute', top: 8, left: 8 }}>
+      <Box sx={{ position: 'absolute', top: small ? 5 : 8, left: small ? 5 : 8 }}>
         <Pick name={file.name} selected={selected} choosing={choosing} onPick={toggle} size={32}>
           <span />
         </Pick>
       </Box>
-      <MoreButton name={file.name} items={() => fileMenu(file)} sx={{ position: 'absolute', right: 0, bottom: 6 }} />
+      <MoreButton name={file.name} items={() => fileMenu(file)} small={small} sx={{ position: 'absolute', right: 0, bottom: 6 }} />
     </Box>
   );
 });
@@ -289,18 +298,27 @@ const Heading = ({ children }: { children: ReactNode }) => (
   </Typography>
 );
 
+const inRow = (min: string, gap: number) => ({ gap, gridTemplateColumns: `repeat(auto-fill, minmax(${min}, 1fr))` });
 /** Their edge stands under that of the title. Rows stand out by as much, because they light up as a whole. */
-export const tiles = (min: number) => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}px, calc(50% - 6px)), 1fr))`, gap: 1.5, mx: 1 });
+const tiles = (wide: string, narrow: string, where: string) => ({ display: 'grid', mx: 1, ...inRow(wide, 1.5), [`@media ${where}`]: inRow(narrow, 1) });
+/**
+ * Three files in a row on a phone, four in Hub's side panel. Somebody who drags it wider sees them grow a little, from 105 px
+ * to 175 at most, until there is room for one more: what a tile needs at least grows with the row, but more slowly.
+ */
+export const FILE_TILES = tiles('168px', 'clamp(104px, 52px + 12%, 168px)', SMALL_TILES_MEDIA);
+const FOLDER_TILES = { ...tiles('190px', 'clamp(min(148px, 50% - 4px), 30%, 190px)', NARROW_MEDIA), mt: 1.5 };
 
 /** How high each of them is: a row, a folder's tile, and a file's, with a picture of 4 to 3 above two lines of text. */
 const ROW = () => 58;
 const FOLDER_TILE = () => 62;
 const FILE_TILE = (width: number) => (width - 2) * 0.75 + 56;
+const SMALL_FILE_TILE = (width: number) => (width - 2) * 0.75 + 49;
 
 export function FileList({ shown, folders, columns, withOwner }: ListProps) {
   const inTiles = view.use((v) => v.layout === 'tiles');
   const inGroup = view.use((v) => v.place.at === 'group');
   const mouse = useMouse();
+  const small = useSmallTiles();
   const onTheirWay = queue.use((q) => q.items);
   const leaving = useMemo(() => new Set(onTheirWay.flatMap((i) => (i.job === 'delete' && (i.state === 'waiting' || i.state === 'sending') ? [keyOf(i.entry)] : []))), [onTheirWay]);
   // A search looks into the folders below, so a hit says where it lies.
@@ -314,18 +332,18 @@ export function FileList({ shown, folders, columns, withOwner }: ListProps) {
   const fileAt = (files: readonly FileEntry[]) => (i: number, spot: Spot) => {
     const file = files[i];
     const key = keyOf(file);
-    const props = { ...spot, file, shown, withOwner, where: where(file), inGroup, mouse, leaving: leaving.has(key) };
+    const props = { ...spot, file, shown, withOwner, where: where(file), inGroup, mouse, small, leaving: leaving.has(key) };
     return inTiles ? <FileTile key={key} {...props} /> : <FileRow key={key} {...props} columns={columns} />;
   };
 
   // Rows and tiles are not equally high, so each begins anew.
   return (
     <Fragment key={inTiles ? 'tiles' : 'rows'}>
-      {shown.folders.length ? <Lines count={shown.folders.length} item={folderAt} height={inTiles ? FOLDER_TILE : ROW} label={t('folders')} sx={inTiles ? { ...tiles(190), mt: 1.5 } : { mt: 1 }} /> : null}
+      {shown.folders.length ? <Lines count={shown.folders.length} item={folderAt} height={inTiles ? FOLDER_TILE : ROW} label={t('folders')} sx={inTiles ? FOLDER_TILES : { mt: 1 }} /> : null}
       {shown.sections.map((s) => (
         <section key={s.title || 'all'} aria-label={s.title || undefined}>
           {s.title ? <Heading>{s.title}</Heading> : <Box sx={{ height: inTiles ? 12 : 8 }} />}
-          <Lines count={s.files.length} item={fileAt(s.files)} height={inTiles ? FILE_TILE : ROW} sx={inTiles ? tiles(168) : undefined} />
+          <Lines count={s.files.length} item={fileAt(s.files)} height={inTiles ? (small ? SMALL_FILE_TILE : FILE_TILE) : ROW} sx={inTiles ? FILE_TILES : undefined} />
         </section>
       ))}
     </Fragment>
