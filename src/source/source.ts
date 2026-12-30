@@ -1,4 +1,5 @@
 import type { Device } from '../device/device';
+import type { Shows } from '../files/small';
 import type { FileEntry, Group, Listing, ListId, Seal } from '../files/types';
 import type { Notes } from '../lists/notes';
 
@@ -84,6 +85,12 @@ export type Step =
   /** no answer in time: it may be on QDN or not */
   | { id: string; state: 'unsure' };
 
+/** The same one each time, as long as nothing changes. */
+export interface SmallPicture {
+  url: string;
+  shows: Shows;
+}
+
 /**
  * Where files come from and go to. The windows only know this; the first version stands on made-up
  * files, the next one on QDN. Every call can throw a Problem.
@@ -113,9 +120,11 @@ export interface Source {
    */
   linkKey(file: FileEntry): string | undefined;
   /** The address of a small picture. null: there is none, undefined: `drawSmall` has to make it first. */
-  smallPicture(file: FileEntry): string | null | undefined;
-  /** Makes the small picture of a file somebody has in front of them. */
-  drawSmall?(file: FileEntry): Promise<string | null>;
+  smallPicture(file: FileEntry): SmallPicture | null | undefined;
+  /** Makes the small picture of a file somebody has in front of them, unless `signal` ends before it is its turn. */
+  drawSmall?(file: FileEntry, signal?: AbortSignal): Promise<SmallPicture | null>;
+  /** What kind of file it turned out to be when it was opened, where nothing else says it. '' : nobody knows. */
+  typeFound?(file: FileEntry): string;
   /** Calls `tell` whenever there is a new small picture. Gives back what ends it. */
   watchSmall?(tell: () => void): () => void;
   /**

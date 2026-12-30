@@ -14,6 +14,7 @@ import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
 import { kindOf } from '../files/kinds';
 import { keyOf, type FileEntry, type Kind } from '../files/types';
 import { theSource } from '../source/current';
+import { learnType } from '../state/library';
 import { whenSeen } from './whenSeen';
 
 const ICON: Record<Kind, SvgIconComponent> = {
@@ -40,20 +41,19 @@ export const kindTone = (kind: Kind | 'pdf') => (theme: Theme): string => TONE[k
 
 const isPdf = (file: Pick<FileEntry, 'type'>): boolean => file.type === 'application/pdf';
 
-export function KindIcon({ file, size = 24 }: { file: FileEntry; size?: number }) {
+export function KindIcon({ file, size = 24, pdf = isPdf(file) }: { file: FileEntry; size?: number; pdf?: boolean }) {
   const kind = kindOf(file);
-  const Icon = isPdf(file) ? PictureAsPdfOutlinedIcon : ICON[kind];
-  return <Icon aria-hidden sx={{ fontSize: size, color: kindTone(isPdf(file) ? 'pdf' : kind) }} />;
+  const Icon = pdf ? PictureAsPdfOutlinedIcon : ICON[kind];
+  return <Icon aria-hidden sx={{ fontSize: size, color: kindTone(pdf ? 'pdf' : kind) }} />;
 }
 
 const watchSmall = (tell: () => void): (() => void) => theSource().watchSmall?.(tell) ?? (() => undefined);
 
 /** The small picture of a file. One that has to be made first is made when somebody has it in front of them. */
-function useSmallPicture(file: FileEntry) {
+function useSmallPicture(file: FileEntry, wanted: boolean) {
   const box = useRef<HTMLDivElement>(null);
   const [broken, setBroken] = useState('');
-  // A sealed picture has one as soon as it was opened.
-  const picture = useSyncExternalStore(watchSmall, () => theSource().smallPicture(file));
+  const picture = useSyncExternalStore(watchSmall, () => (wanted ? theSource().smallPicture(file) : null));
   const missing = picture === undefined;
   const key = keyOf(file);
   const latest = useRef(file);
@@ -62,22 +62,42 @@ function useSmallPicture(file: FileEntry) {
   });
   useEffect(() => {
     if (!missing || !box.current) return;
-    return whenSeen(box.current, () => void theSource().drawSmall?.(latest.current));
+    const away = new AbortController();
+    const draw = async () => {
+      await theSource().drawSmall?.(latest.current, away.signal);
+      // Of a file without a name, nobody knew until now what it is.
+      learnType(latest.current, theSource().typeFound?.(latest.current) ?? '');
+    };
+    const stop = whenSeen(box.current, () => void draw());
+    return () => {
+      stop();
+      away.abort();
+    };
   }, [missing, key]);
-  return { box, picture: picture && picture !== broken ? picture : null, onError: () => setBroken(picture ?? '') };
+  return { box, picture: picture && picture.url !== broken ? picture : null, onError: () => setBroken(picture?.url ?? '') };
 }
 
 /** The small picture of a file, or its kind's icon on a tint of the same colour. Fills its box. */
 export function Thumb({ file, icon = 22 }: { file: FileEntry; icon?: number }) {
   const kind = kindOf(file);
-  const { box, picture, onError } = useSmallPicture(file);
-  const tone = kindTone(isPdf(file) ? 'pdf' : kind);
+  const large = icon >= 40;
+  const { box, picture, onError } = useSmallPicture(file, large || !isPdf(file));
+  // Of a file without a name, only its picture says what it is.
+  const pdf = isPdf(file) || picture?.shows === 'page';
+  const tone = kindTone(pdf ? 'pdf' : kind);
+  // In a row, a page would be a white square that says less than its icon.
+  const url = pdf && !large ? undefined : picture?.url;
   return (
     <Box ref={box} aria-hidden sx={{ position: 'relative', width: '100%', height: '100%', display: 'grid', placeItems: 'center', overflow: 'hidden', bgcolor: (theme) => alpha(tone(theme), 0.14) }}>
-      {picture ? <Box component="img" src={picture} onError={onError} alt="" loading="lazy" decoding="async" draggable={false} sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <KindIcon file={file} size={icon} />}
-      {picture && kind === 'video' ? (
+      {url ? <Box component="img" src={url} onError={onError} alt="" loading="lazy" decoding="async" draggable={false} sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <KindIcon file={file} size={icon} pdf={pdf} />}
+      {url && (picture?.shows === 'film' || kind === 'video') ? (
         <Box sx={{ position: 'absolute', width: icon + 6, height: icon + 6, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(10, 12, 18, 0.62)', color: '#fff' }}>
           <PlayArrowRoundedIcon sx={{ fontSize: icon }} />
+        </Box>
+      ) : null}
+      {url && pdf ? (
+        <Box sx={{ position: 'absolute', insetInlineStart: 8, bottom: 8, width: 30, height: 30, borderRadius: 1, display: 'grid', placeItems: 'center', bgcolor: 'background.paper', boxShadow: 1 }}>
+          <KindIcon file={file} size={20} pdf />
         </Box>
       ) : null}
     </Box>

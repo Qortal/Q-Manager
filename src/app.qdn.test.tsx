@@ -131,7 +131,7 @@ describe('the app on QDN', () => {
     vi.useRealTimers();
   });
 
-  it('C9: a private file in no list says so, and its kind shows once it was opened', async () => {
+  it('C9: a private file in no list says so, and what kind it is comes to light by itself', async () => {
     const { user } = await open(world);
     expect(screen.getByText(/were not found here.*If they still show on another device or with another node, save them there/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'More about Private file' }));
@@ -139,12 +139,9 @@ describe('the app on QDN', () => {
     expect(within(await screen.findByRole('dialog')).getByText(/Not known here/)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await dialogGone();
-    expect(screen.getByRole('button', { name: /^Documents/ })).toHaveTextContent('1');
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Documents/ })).toHaveTextContent('2'));
     await user.click(screen.getByRole('button', { name: 'Open Private file' }));
     expect(await screen.findByText('# The plan')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Close' }));
-    await dialogGone();
-    expect(screen.getByRole('button', { name: /^Documents/ })).toHaveTextContent('2');
   });
 
   it('the word about missing folders is said once for each account', async () => {
@@ -217,26 +214,27 @@ describe('the app on QDN', () => {
     expect(within(await screen.findByRole('dialog', { name: 'Actions' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Add files', 'New folder']);
   });
 
-  it('small pictures are made one after another, and only for public pictures', async () => {
+  it('a picture that can’t be drawn keeps its icon, public or private', async () => {
     const drawn = vi.fn(() => Promise.reject(new Error('jsdom draws nothing')));
     vi.stubGlobal('createImageBitmap', drawn);
     const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(60).fill(0)]);
-    await open({ things: [thing('IMAGE', 'q-manager-858-aB3dE5gH7j', jpg, { files: ['boat.jpg'], type: 'image/jpeg' }), thing('IMAGE_PRIVATE', 'p-q-manager-858-aB3dE5gH7j', seal.withKey(new Uint8Array(900), keyNo(1)))] });
-    await waitFor(() => expect(drawn).toHaveBeenCalledTimes(1));
+    await open({ things: [thing('IMAGE', 'q-manager-858-aB3dE5gH7j', jpg, { files: ['boat.jpg'], type: 'image/jpeg' }), thing('IMAGE_PRIVATE', 'p-q-manager-858-aB3dE5gH7j', seal.withKey(jpg, keyNo(1)))] });
+    await waitFor(() => expect(drawn).toHaveBeenCalledTimes(2));
     expect(file('boat.jpg')).toBeVisible();
+    expect(document.querySelector('main li img')).toBeNull();
   });
 
-  it('a sealed picture has its small one in the list as soon as it was opened', async () => {
+  it('sealed files show what is in them without being opened, also when nobody knows what they are', async () => {
     vi.stubGlobal('createImageBitmap', async () => ({ width: 800, height: 600, close: () => undefined }));
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob(['small'], { type: 'image/webp' })));
     const jpg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(900).fill(0)]);
-    const { user } = await open({ ...world, things: [thing('IMAGE', 'grp-q-manager_0_group_812_eB3dE5gH7j', seal.forGroup(jpg, 812), { owner: 'Lea Brandt', files: ['Pier.jpg'] })] }, '?groupId=812');
-    const row = file('Pier.jpg')?.closest('li') as HTMLElement;
-    expect(row.querySelector('img')).toBeNull();
-    await user.click(file('Pier.jpg') as HTMLElement);
-    await user.click(await screen.findByRole('button', { name: 'Close' }));
-    await dialogGone();
-    await waitFor(() => expect(row.querySelector('img')).toHaveAttribute('src', expect.stringMatching(/^blob:/)));
+    const inGroup = (service: string, id: string, data: Uint8Array) => thing(service, `grp-q-manager_0_group_812_${id}`, seal.forGroup(data, 812), { owner: 'Lea Brandt' });
+    const { asked } = await open({ ...world, things: [inGroup('IMAGE', 'eB3dE5gH7j', jpg), inGroup('DOCUMENT', 'fB3dE5gH7j', jpg), inGroup('DOCUMENT', 'gB3dE5gH7j', new Uint8Array(900).fill(7))] }, '?groupId=812');
+    const tiles = () => [...document.querySelectorAll('main li')].map((li) => li.querySelector('img')?.getAttribute('src')?.slice(0, 5) ?? 'icon').sort();
+    await waitFor(() => expect(tiles()).toEqual(['blob:', 'blob:', 'icon']));
+    // The photo that lies there as a document counts as a picture from now on.
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Pictures/ })).toHaveTextContent('2'));
+    expect(asked.filter((url) => url.startsWith('/arbitrary/DOCUMENT/') && url.includes('gB3dE5gH7j'))).toHaveLength(1);
   });
 });

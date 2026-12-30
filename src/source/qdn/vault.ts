@@ -41,6 +41,8 @@ export interface Remembered {
   lists: [string, KnownList][];
   labels: Notes;
   titles: [string, Title | null][];
+  /** what kind of file it is, where only opening it told. Not there before 1.0.1. */
+  kinds?: [string, string][];
   deleted: [string, boolean][];
   /** in which place the small picture of a file lies, the newest at the end */
   pictures: [string, number][];

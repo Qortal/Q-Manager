@@ -1,34 +1,19 @@
+import { canDraw, showsWhat, smallOf } from '../../files/small';
+import { kindOf } from '../../files/kinds';
 import { keyOf, type FileEntry } from '../../files/types';
-import { dotsIn } from '../../files/bytes';
+import { reasonOf, type SmallPicture } from '../source';
 import { queueOf } from './node';
 
-/** Twice as wide as the largest tile, for sharp screens. */
-const EDGE = 400;
-const DOTS_MAX = 50_000_000;
 const KEEP = 3000;
-
-/** A small copy, so that a page full of photos doesn't hold every photo in full size. null: it can't be drawn. */
-async function shrink(blob: Blob): Promise<Blob | null> {
-  if (!/^image\/(png|jpeg|gif|webp|avif|bmp)/.test(blob.type) || typeof createImageBitmap !== 'function') return null;
-  if (dotsIn(new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer())) > DOTS_MAX) return null;
-  const whole = await createImageBitmap(blob);
-  try {
-    // A tile is filled, so the short side counts; a very long picture isn't kept at its full length.
-    const scale = Math.min(1, EDGE / Math.min(whole.width, whole.height), (3 * EDGE) / Math.max(whole.width, whole.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(whole.width * scale));
-    canvas.height = Math.max(1, Math.round(whole.height * scale));
-    canvas.getContext('2d')?.drawImage(whole, 0, 0, canvas.width, canvas.height);
-    return await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', 0.8));
-  } finally {
-    whole.close();
-  }
-}
+/** How long nobody asks again for a file that just isn't here, and for one that can't be opened or drawn. */
+const AWAY_MS = 60_000;
+const BROKEN_MS = 10 * 60_000;
 
 export interface SmallPictures {
-  of: (file: FileEntry) => string | null | undefined;
-  draw: (file: FileEntry) => Promise<string | null>;
-  /** makes one from a file that is in memory anyway, opened or just published, so sealed pictures get one too */
+  of: (file: FileEntry) => SmallPicture | null | undefined;
+  /** Without `signal` it is made in any case, with it only while somebody has the file in front of them. */
+  draw: (file: FileEntry, signal?: AbortSignal) => Promise<SmallPicture | null>;
+  /** makes one from a file that is in memory anyway, opened or just published */
   keep: (file: FileEntry, blob: Blob) => void;
   watch: (tell: () => void) => () => void;
 }
@@ -36,28 +21,38 @@ export interface SmallPictures {
 /** Where small pictures stay when the app is closed. */
 export interface PictureStore {
   has: (key: string) => boolean;
-  /** Throws when it can't be opened. */
-  get: (key: string) => Promise<Blob>;
-  put: (key: string, picture: Blob) => void;
+  /** null: there is nothing to draw. Throws when it can't be opened. */
+  get: (key: string) => Promise<Blob | null>;
+  put: (key: string, picture: Blob | null) => void;
   drop: (key: string) => void;
 }
 
-/** `load` fetches a picture, `mayLoad` says whether it is worth it without being asked. */
-export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad: (file: FileEntry) => boolean, store: PictureStore): SmallPictures {
-  const known = new Map<string, string | null>();
-  const onTheWay = new Map<string, Promise<string | null>>();
+interface Run {
+  /** who waits for it */
+  asked: (AbortSignal | undefined)[];
+  made: Promise<SmallPicture | null>;
+}
+
+/** `make` gets a file and draws it small, null when there is nothing to draw. `worthIt` says whether it may without being asked. */
+export function smallPictures(make: (file: FileEntry) => Promise<Blob | null>, worthIt: (file: FileEntry) => boolean, store: PictureStore): SmallPictures {
+  const known = new Map<string, SmallPicture | null>();
+  /** those 0.2.7 kept in its list */
+  const fromOld = new WeakMap<FileEntry, SmallPicture>();
+  const onTheWay = new Map<string, Run>();
+  /** until when it isn't tried again */
+  const rests = new Map<string, number>();
   const watchers = new Set<() => void>();
-  // The last one asked for goes first: that is where somebody is looking now.
-  const inTurn = queueOf(2, true);
+  // One after another from the top, as one reads. What is out of sight by then is left out.
+  const inTurn = queueOf(3);
   // Another content can come under the same id. When a new file was published is only known once it is on QDN, but how large it is, its list says at once.
   const keyFor = (file: FileEntry): string => `${keyOf(file)}@${file.from ? file.at : file.size}`;
 
-  const remember = (key: string, small: Blob | null): string | null => {
-    const picture = small && URL.createObjectURL(small);
+  const remember = (key: string, small: Blob | null): SmallPicture | null => {
+    const picture = small && { url: URL.createObjectURL(small), shows: showsWhat(small.type) };
     known.set(key, picture);
     for (const old of [...known.keys()].slice(0, -KEEP)) {
-      const url = known.get(old);
-      if (url) URL.revokeObjectURL(url);
+      const was = known.get(old);
+      if (was) URL.revokeObjectURL(was.url);
       known.delete(old);
     }
     watchers.forEach((tell) => tell());
@@ -66,21 +61,28 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
   /** From here, else out of the file. */
   const get = async (key: string, from: () => Promise<Blob | null>): Promise<Blob | null> => {
     if (store.has(key)) {
-      const there = await store.get(key).catch(() => store.drop(key));
-      if (there) return there;
+      const there = await store.get(key).catch(() => {
+        store.drop(key);
+        return undefined;
+      });
+      if (there !== undefined) return there;
     }
-    const whole = await from();
-    const small = whole && (await shrink(whole));
-    if (small) store.put(key, small);
+    const small = await from();
+    store.put(key, small);
     return small;
   };
-  const make = (key: string, from: () => Promise<Blob | null>): Promise<string | null> => {
-    const run = inTurn(() => get(key, from))
-      // Not there right now: the next time this row comes into view it is tried again.
-      .then((picture) => remember(key, picture), () => null)
-      .finally(() => onTheWay.delete(key));
-    onTheWay.set(key, run);
-    return run;
+  const start = (key: string, from: () => Promise<Blob | null>, asked: Run['asked']): Promise<SmallPicture | null> => {
+    const made = inTurn(async () => {
+      if (asked.every((s) => s?.aborted)) return null;
+      try {
+        return remember(key, await get(key, from));
+      } catch (e) {
+        rests.set(key, Date.now() + (/^(waiting|node)$/.test(reasonOf(e)) ? AWAY_MS : BROKEN_MS));
+        return null;
+      }
+    }).finally(() => onTheWay.delete(key));
+    onTheWay.set(key, { asked, made });
+    return made;
   };
 
   return {
@@ -88,17 +90,24 @@ export function smallPictures(load: (file: FileEntry) => Promise<Blob>, mayLoad:
       const key = keyFor(file);
       const there = known.get(key);
       if (there) return there;
-      if (file.small) return file.small;
-      return onTheWay.has(key) || (there !== null && (store.has(key) || mayLoad(file))) ? undefined : null;
+      if (file.small) {
+        const old = fromOld.get(file) ?? { url: file.small, shows: kindOf(file) === 'video' ? 'film' : 'picture' };
+        fromOld.set(file, old);
+        return old;
+      }
+      if (there === null) return null;
+      return onTheWay.has(key) || store.has(key) || (worthIt(file) && !((rests.get(key) ?? 0) > Date.now())) ? undefined : null;
     },
-    draw(file) {
+    draw(file, signal) {
       const key = keyFor(file);
-      // A sealed one is never opened without being asked.
-      return onTheWay.get(key) ?? make(key, async () => (mayLoad(file) ? load(file) : null));
+      const run = onTheWay.get(key);
+      if (!run) return start(key, () => make(file), [signal]);
+      run.asked.push(signal);
+      return run.made;
     },
     keep(file, blob) {
       const key = keyFor(file);
-      if (!known.get(key) && !onTheWay.has(key)) void make(key, () => Promise.resolve(blob));
+      if (blob.type && canDraw(blob.type) && !known.get(key) && !onTheWay.has(key)) void start(key, () => smallOf(blob), [undefined]);
     },
     watch(tell) {
       watchers.add(tell);
