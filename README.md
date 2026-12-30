@@ -18,7 +18,7 @@ Everything your names keep on QDN in one place, and the files of your groups. A 
 
 Open Qortal Hub or Qortal GO, sign in, and open `qortal://APP/Q-Manager`. To publish you need a registered name and some QORT. In a normal browser the app shows made-up files, and nothing is published.
 
-**Coming from version 0.2:** your files, folders and links from before are there at the first start. The new version only reads what the old one kept. If your folders are only on this device, it offers to save them to QDN.
+**Coming from version 0.2:** your files and links from before are there at the first start. The new version only reads what the old one kept. If your folders are only on this device, it offers to save them to QDN. Hub 3.1 starts every app with an empty storage, so folders that were never saved to QDN don't show there, and the app says so.
 
 ## Good to know
 
