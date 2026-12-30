@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanPhoto, NotCleaned, tracesOf } from './photos';
+import { cleanPhoto, NotCleaned, tracesOf, withType } from './photos';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const text = (x: string): number[] => [...x].map((c) => c.charCodeAt(0));
@@ -15,6 +15,27 @@ describe('photos before they go out', () => {
     expect(['Beach.jpg', 'Beach.PNG', 'Beach.webp'].map((n) => tracesOf(n, ''))).toEqual(['cleaned', 'cleaned', 'cleaned']);
     expect(['Beach.heic', 'Beach.mov', 'Scan.tiff'].map((n) => tracesOf(n, ''))).toEqual(['kept', 'kept', 'kept']);
     expect(['Plan.pdf', 'Song.mp3', 'Drawing.svg'].map((n) => tracesOf(n, ''))).toEqual(['none', 'none', 'none']);
+  });
+
+  it('nobody takes raw photos apart, and kinds nobody has heard of are no exception', () => {
+    expect(['Beach.dng', 'DSC_1.NEF', 'IMG_1.CR2', 'A7.ARW', 'Beach.heif', 'Beach.3gp'].map((n) => tracesOf(n, ''))).toEqual(Array(6).fill('kept'));
+    expect(['image/x-adobe-dng', 'image/x-something-new', 'image/vnd.adobe.photoshop'].map((type) => tracesOf('Beach', type))).toEqual(Array(3).fill('kept'));
+    expect(['image/gif', 'image/bmp', 'image/vnd.dwg', 'image/x-portable-pixmap'].map((type) => tracesOf('House', type))).toEqual(Array(4).fill('none'));
+  });
+
+  it('are known without an ending, too', async () => {
+    const one = async (name: string, start: (string | number)[], type = '') => {
+      const file = await withType(new File([Uint8Array.from(start.flatMap((x) => (typeof x === 'string' ? text(x) : [x])))], name, { type, lastModified: 5 }));
+      return [file.name, file.type, file.lastModified, tracesOf(file.name, file.type)];
+    };
+    expect(await one('photo', [0xff, 0xd8, 0xff, 0xe1])).toEqual(['photo', 'image/jpeg', 5, 'cleaned']);
+    expect(await one('IMG_1.backup', [0xff, 0xd8, 0xff, 0xe1], 'application/octet-stream')).toEqual(['IMG_1.backup', 'image/jpeg', 5, 'cleaned']);
+    expect(await one('raw', ['II*', 0, 8, 0, 0, 0])).toEqual(['raw', 'image/tiff', 5, 'kept']);
+    expect(await one('phone', [0, 0, 0, 24, 'ftypheic'])).toEqual(['phone', 'image/heic', 5, 'kept']);
+    expect(await one('film', [0, 0, 0, 24, 'ftypisom'])).toEqual(['film', 'video/mp4', 5, 'kept']);
+    // All others stay what they say.
+    expect(await one('README', ['# Tents'])).toEqual(['README', '', 5, 'none']);
+    expect(await one('notes.txt', [0xff, 0xd8, 0xff, 0xe1])).toEqual(['notes.txt', '', 5, 'none']);
   });
 });
 

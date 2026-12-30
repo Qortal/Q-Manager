@@ -9,11 +9,12 @@ import { keyOf, type FileEntry } from '../../files/types';
 import { costOf } from '../../source/source';
 import { countLists, groupOf, library, listsFor, withFiles } from '../../state/library';
 import { busyKeys, enqueue, queue } from '../../state/queue';
-import { closeDialog, show } from '../../state/view';
+import { closeDialog } from '../../state/view';
 import { listed, t } from '../../text';
 import { statusText } from '../../theme/tone';
 import { accessText } from '../access';
 import { ResponsiveDialog } from '../common/ResponsiveDialog';
+import { addFiles } from '../pick';
 import { Thumb } from '../Thumb';
 import { PhotoData } from './PhotoData';
 import { PickedPicture } from './PickedPicture';
@@ -118,8 +119,7 @@ export function ReplaceDialog({ file, picked }: { file: FileEntry; picked?: File
           hidden
           data-testid="pick-newer"
           onChange={(e) => {
-            const [next] = e.target.files ?? [];
-            if (next) show({ is: 'replace', file, picked: next });
+            void addFiles([...(e.target.files ?? [])]);
             e.target.value = '';
           }}
         />

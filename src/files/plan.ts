@@ -88,7 +88,8 @@ export function mostFor({ service, seal }: Pick<FileEntry, 'service' | 'seal'>):
 export function whyNotNewer(old: FileEntry, file: File): 'empty' | 'tooBig' | 'kind' | null {
   if (file.size <= 1) return 'empty';
   if (file.size > mostFor(old)) return 'tooBig';
-  return typeOf(file.name, file.type) === typeOf(old.name, old.type) ? null : 'kind';
+  const before = typeOf(old.name, old.type);
+  return !before || typeOf(file.name, file.type) === before ? null : 'kind';
 }
 
 /** The next version of a file: another content under the same id, name and folder. */

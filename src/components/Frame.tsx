@@ -241,7 +241,7 @@ export function Frame() {
       </Box>
       <BottomBars />
       <DropZone />
-      <input ref={setPickInput} type="file" multiple hidden data-testid="pick" onChange={(e) => addFiles([...(e.target.files ?? [])])} />
+      <input ref={setPickInput} type="file" multiple hidden data-testid="pick" onChange={(e) => void addFiles([...(e.target.files ?? [])])} />
     </Box>
   );
 }

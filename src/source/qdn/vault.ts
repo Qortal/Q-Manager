@@ -3,7 +3,7 @@ import { memoryDevice, type Device } from '../../device/device';
 import { MY_LIST, type Group, type ListId } from '../../files/types';
 import { pack, readNotes, textIn, writeNotes } from '../../lists/format';
 import { NO_NOTES, type Notes } from '../../lists/notes';
-import type { Bytes } from './bytes';
+import type { Bytes } from '../../files/bytes';
 import type { Title } from './entries';
 import type { Hit } from './search';
 import { makeLock, openLock } from './seal';

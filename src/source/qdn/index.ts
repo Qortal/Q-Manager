@@ -9,7 +9,7 @@ import { askHub, publishAll, type Parcel } from '../../qortal/hub';
 import { contentToSend } from '../outgoing';
 import { Problem, reasonOf, SURE_MS, wordsOf, type Source, type Step, type ToPublish, type ToSave } from '../source';
 import { askMe, balanceOf, groupsOf, groupWith, namesOf, primaryOf, whoLeft, type Me } from './account';
-import { as64, to64, type Bytes } from './bytes';
+import { as64, to64, type Bytes } from '../../files/bytes';
 import { arrive, askLabel, fileAddress, isSealed, keyInFile, openFile, textNextTo, type Opener } from './content';
 import { entryOf, groupOfHit, maybeDeleted, sealOf, SEALED_BYTE, type Title } from './entries';
 import { groupListId, groupOfList, maybeSealed, MY_LIST_ID, OLD_BACKUPS, readId } from './ids';

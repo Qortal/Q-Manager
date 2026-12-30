@@ -3,7 +3,7 @@ import { secretbox } from '@noble/ciphers/salsa.js';
 import { cutName } from '../../files/names';
 import { askHub } from '../../qortal/hub';
 import { Problem } from '../source';
-import { as64, from64, startOf, to64, type Bytes } from './bytes';
+import { as64, from64, startOf, to64, type Bytes } from '../../files/bytes';
 
 /*
  * Sealing files. Two forms, and Hub knows both:

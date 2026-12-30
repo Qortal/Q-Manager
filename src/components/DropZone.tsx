@@ -40,7 +40,7 @@ export function DropZone() {
       e.preventDefault();
       depth = 0;
       setOver(false);
-      if (!blocked()) addFiles([...(e.dataTransfer?.files ?? [])]);
+      if (!blocked()) void addFiles([...(e.dataTransfer?.files ?? [])]);
     };
     window.addEventListener('dragenter', onEnter);
     window.addEventListener('dragover', onOver);

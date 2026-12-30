@@ -1,5 +1,5 @@
 import { keyOf, type FileEntry } from '../../files/types';
-import { dotsIn } from './bytes';
+import { dotsIn } from '../../files/bytes';
 import { queueOf } from './node';
 
 /** Twice as wide as the largest tile, for sharp screens. */

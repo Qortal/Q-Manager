@@ -1,3 +1,4 @@
+import { typeByContent } from './bytes';
 import { typeOf } from './kinds';
 
 /*
@@ -14,15 +15,25 @@ type Piece = [from: number, to: number] | Bytes;
 export class NotCleaned extends Error {}
 
 const CLEANED = /^image\/(jpeg|png|webp)$/;
-/** Can hold the same things, and can't be taken apart here. */
-const KEEPS_ALL = /^(image\/(heic|heif|tiff|avif)|video\/(mp4|quicktime|x-m4v|3gpp))$/;
+/** Films cameras and phones make. They hold the same things and can't be taken apart here, like every other kind of photo. */
+const FILMS = /^video\/(mp4|quicktime|x-m4v|3gpp2?|mp2t|x-msvideo)$/;
+/** Pictures that are drawn and not taken. */
+const DRAWN = /^image\/(gif|bmp|x-ms-bmp|svg.*|x-icon|x-xcf|x-tga|x-xbitmap|x-xpixmap|x-portable-.*|vnd\.(?!adobe).*)$/;
 
 export type Traces = 'none' | 'cleaned' | 'kept';
 
 /** What happens to place, time and camera of a file: there are none, they can be taken out, or they can't. */
 export function tracesOf(name: string, said: string): Traces {
   const type = typeOf(name, said);
-  return CLEANED.test(type) ? 'cleaned' : KEEPS_ALL.test(type) ? 'kept' : 'none';
+  if (CLEANED.test(type)) return 'cleaned';
+  return FILMS.test(type) || (type.startsWith('image/') && !DRAWN.test(type)) ? 'kept' : 'none';
+}
+
+/** A photo or a film can come without an ending. Its first bytes say what it is, and then it is treated as one. */
+export async function withType(file: File): Promise<File> {
+  if (!/^(application\/octet-stream)?$/.test(typeOf(file.name, file.type))) return file;
+  const type = await file.slice(0, 1100).arrayBuffer().then((start) => typeByContent(new Uint8Array(start)), () => '');
+  return /^(image|video)\//.test(type) ? new File([file], file.name, { type, lastModified: file.lastModified }) : file;
 }
 
 /** By what is in the file: some programs call every picture .jpg. */

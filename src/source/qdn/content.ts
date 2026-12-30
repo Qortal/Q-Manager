@@ -2,7 +2,7 @@ import { typeOf } from '../../files/kinds';
 import type { FileEntry, Seal } from '../../files/types';
 import { askHub } from '../../qortal/hub';
 import { Problem, type Reason } from '../source';
-import { as64, from64, startOf, to64, typeByContent, type Bytes } from './bytes';
+import { as64, from64, startOf, to64, typeByContent, type Bytes } from '../../files/bytes';
 import { maybeSealed, readId } from './ids';
 import { address, askNode, fromNode, NodeAnswer } from './node';
 import { isEnvelope, isForGroup, openEnvelope, openGroupLabel, openLabel, ownKeyIn, sumOf, turnStream, type Label, type OwnKey } from './seal';

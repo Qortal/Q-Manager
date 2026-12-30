@@ -56,12 +56,14 @@ export function typeByContent(bytes: Bytes): string {
   if (start.startsWith('\x89PNG')) return 'image/png';
   if (start.startsWith('\xff\xd8\xff')) return 'image/jpeg';
   if (start.startsWith('GIF8')) return 'image/gif';
+  // Most raw photos are built like this, too.
+  if (start.startsWith('II*\0') || start.startsWith('MM\0*')) return 'image/tiff';
   if (start.startsWith('RIFF')) return start.slice(8, 12) === 'WEBP' ? 'image/webp' : start.slice(8, 12) === 'WAVE' ? 'audio/wav' : 'video/x-msvideo';
   if (start.startsWith('%PDF-')) return 'application/pdf';
   if (start.startsWith('PK\x03\x04')) return 'application/zip';
   if (start.slice(4, 8) === 'ftyp') {
     const brand = start.slice(8, 12);
-    return /^(avif|avis)/.test(brand) ? 'image/avif' : /^(heic|heix|mif1|msf1)/.test(brand) ? 'image/heic' : brand.startsWith('M4A') ? 'audio/mp4' : 'video/mp4';
+    return /^(avif|avis)/.test(brand) ? 'image/avif' : /^(hei|hev|mif1|msf1)/.test(brand) ? 'image/heic' : brand.startsWith('crx') ? 'image/x-canon-cr3' : brand.startsWith('M4A') ? 'audio/mp4' : 'video/mp4';
   }
   if (start.startsWith('\x1aE\xdf\xa3')) return 'video/webm';
   if (start.startsWith('OggS')) return 'audio/ogg';

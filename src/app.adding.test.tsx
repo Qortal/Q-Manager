@@ -54,6 +54,13 @@ describe('adding', () => {
     expect(within(dialog).getByText(/The photos keep where and when they were taken/)).toBeVisible();
   });
 
+  it('names the photos whose place can’t be taken out, and knows a photo without an ending', async () => {
+    const user = await open();
+    const dialog = await add(user, [new File(['a raw photo'], 'IMG_1.dng'), new File([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0)], 'photo')]);
+    expect(within(dialog).getByRole('switch', { name: /Take place, time and camera out of 1 photo/ })).toBeChecked();
+    expect(within(dialog).getByText(/^IMG_1\.dng can say where and when it was taken/)).toBeVisible();
+  });
+
   it('can’t be done with too little QORT, and says so', async () => {
     const user = await open('', { account: async () => ({ address: 'QMara', names: ['Mara Lind'], groups: [], balance: 0.01 }) });
     const dialog = await add(user, [new File(['some text'], 'Tent.txt')]);
