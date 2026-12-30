@@ -333,6 +333,27 @@ export const en = {
   pageOf: 'Page {page} of {all}',
   pageNumber: 'Page {page}',
   pageNotDrawn: 'This page could not be drawn.',
+
+  // which version is running, and what each one brought: a line for each point
+  version: 'Version {version}',
+  whatsNew: 'What’s new',
+  newIn101: [
+    'Files show as tiles with previews: photos, PDFs and some films, private ones too. The previews are made on your device and stay there, sealed',
+    'One tap changes between tiles and a list',
+    'Large private files can be replaced with a newer version, too',
+    'When you copy the link of a private group’s file, the app says that it opens only in that group’s chat',
+    'Fixed: a large group file couldn’t be opened any more if it was replaced right after it was added',
+  ].join('\n'),
+  newIn100: [
+    'All files of all your names in one list, private and public. Q-Manager finds them by itself',
+    'Add many files at once, and see first what it costs',
+    'If something doesn’t get through, one tap sends only what is missing',
+    'Files with similar names no longer replace each other',
+    'A newer version takes the place of a file, and its link stays the same',
+    'Pictures, PDFs, films, sound and text open right in the app',
+    'Groups show the files of all members',
+    'For phones and Qortal GO, too, in 12 languages',
+  ].join('\n'),
 } satisfies Record<string, string | { one: string; other: string }>;
 
 /**

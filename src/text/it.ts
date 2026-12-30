@@ -335,4 +335,25 @@ export const texts: Texts = {
   pageOf: 'Pagina {page} di {all}',
   pageNumber: 'Pagina {page}',
   pageNotDrawn: 'Questa pagina non si è potuta disegnare.',
+
+  // which version is running, and what each one brought: a line for each point
+  version: 'Versione {version}',
+  whatsNew: 'Novità',
+  newIn101: [
+    'I file si mostrano come riquadri con anteprime: foto, PDF e alcuni video, anche privati. Le anteprime si creano sul tuo dispositivo e restano lì, crittografate',
+    'Un tocco passa dai riquadri all’elenco e viceversa',
+    'Anche i file privati grandi si possono sostituire con una versione più recente',
+    'Quando copi il link di un file di un gruppo privato, l’app dice che si apre solo nella chat di quel gruppo',
+    'Corretto: un file grande di un gruppo non si poteva più aprire se veniva sostituito subito dopo l’aggiunta',
+  ].join('\n'),
+  newIn100: [
+    'Tutti i file di tutti i tuoi nomi in un solo elenco, privati e pubblici. Q-Manager li trova da solo',
+    'Aggiungi molti file insieme e vedi prima quanto costa',
+    'Se qualcosa non arriva, un tocco invia solo ciò che manca',
+    'I file con nomi simili non si sostituiscono più a vicenda',
+    'Una versione più recente prende il posto di un file, e il suo link resta lo stesso',
+    'Immagini, PDF, video, audio e testi si aprono direttamente nell’app',
+    'I gruppi mostrano i file di tutti i membri',
+    'Anche per telefoni e Qortal GO, in 12 lingue',
+  ].join('\n'),
 };

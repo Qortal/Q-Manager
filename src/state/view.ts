@@ -14,7 +14,8 @@ export type Dialog =
   | { is: 'renameFolder'; folder: Folder }
   | { is: 'newFolder' }
   | { is: 'move'; files: FileEntry[]; folders: Folder[] }
-  | { is: 'deleteFolder'; folder: Folder };
+  | { is: 'deleteFolder'; folder: Folder }
+  | { is: 'news' };
 
 export type Layout = 'list' | 'tiles';
 

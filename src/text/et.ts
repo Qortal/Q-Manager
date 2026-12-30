@@ -335,4 +335,25 @@ export const texts: Texts = {
   pageOf: 'Lehekülg {page} / {all}',
   pageNumber: 'Lehekülg {page}',
   pageNotDrawn: 'Seda lehekülge ei saanud joonistada.',
+
+  // which version is running, and what each one brought: a line for each point
+  version: 'Versioon {version}',
+  whatsNew: 'Mis on uut',
+  newIn101: [
+    'Faile näidatakse paanidena koos eelvaadetega: fotod, PDF-id ja mõned videod, ka privaatsed. Eelvaated tehakse sinu seadmes ja jäävad sinna krüpteerituna',
+    'Üks puudutus vahetab paanide ja loendi vahel',
+    'Ka suuri privaatseid faile saab asendada uuema versiooniga',
+    'Kui kopeerid privaatse rühma faili lingi, ütleb rakendus, et see avaneb ainult selle rühma vestluses',
+    'Parandatud: rühma suurt faili ei saanud enam avada, kui see asendati kohe pärast lisamist',
+  ].join('\n'),
+  newIn100: [
+    'Kõigi sinu nimede kõik failid ühes loendis, privaatsed ja avalikud. Q-Manager leiab need ise',
+    'Lisa palju faile korraga ja vaata enne, mida see maksab',
+    'Kui midagi ei jõua kohale, saadab üks puudutus ainult selle, mis on puudu',
+    'Sarnase nimega failid ei asenda enam üksteist',
+    'Uuem versioon tuleb faili asemele ja selle link jääb samaks',
+    'Pildid, PDF-id, videod, heli ja tekst avanevad otse rakenduses',
+    'Rühmad näitavad kõigi liikmete faile',
+    'Ka telefonidele ja Qortal GO-le, 12 keeles',
+  ].join('\n'),
 };

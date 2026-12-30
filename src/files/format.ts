@@ -51,6 +51,9 @@ export function formatDay(ms: number, now: number = Date.now()): string {
   return LONG_DAY.test(text) ? inNumbers().format(date) : text;
 }
 
+/** A day that is written 2026-12-30: here, not in Greenwich. */
+export const formatDate = (day: string): string => new Date(`${day}T00:00`).toLocaleDateString(locale(), { dateStyle: 'long' });
+
 export const formatDateTime = (ms: number): string => new Date(ms).toLocaleString(locale(), { dateStyle: 'long', timeStyle: 'short' });
 
 /** The heading above a month's files. */

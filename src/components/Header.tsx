@@ -27,6 +27,7 @@ import { Logo } from './Logo';
 import { pickFiles } from './pick';
 import { groupNote, PlaceList } from './Rail';
 import { SelectionBar } from './SelectionBar';
+import { VersionRow } from './VersionRow';
 
 /** On a very wide screen a row must not become so long that nobody finds its end. The list and what is above it end at the same place. */
 export const PAGE_WIDTH = 1520;
@@ -45,6 +46,7 @@ function PlaceSwitcher({ name }: { name: string }) {
   const phone = usePhoneLayout();
   const close = () => setAnchor(null);
   const list = <PlaceList notes onPick={close} />;
+  const version = <VersionRow onPick={close} />;
   return (
     <>
       <ButtonBase aria-haspopup="dialog" aria-expanded={!!anchor} onClick={(e) => setAnchor(e.currentTarget)} sx={{ minHeight: 44, minWidth: 0, maxWidth: '100%', px: 1, mx: -1, borderRadius: 1, '&:hover': { bgcolor: 'action.hover' } }}>
@@ -55,12 +57,13 @@ function PlaceSwitcher({ name }: { name: string }) {
         <span className="sr-only">{`${t('comma')}${t('places')}`}</span>
       </ButtonBase>
       {phone ? (
-        <BottomSheet open={!!anchor} onClose={close} title={t('places')}>
+        <BottomSheet open={!!anchor} onClose={close} title={t('places')} foot={version}>
           {list}
         </BottomSheet>
       ) : (
-        <Popover open={!!anchor} anchorEl={anchor} onClose={close} anchorOrigin={{ vertical: 'bottom', horizontal: lineStart() }} transformOrigin={{ vertical: 'top', horizontal: lineStart() }} slotProps={{ paper: { role: 'dialog', 'aria-label': t('places'), sx: { width: 300, p: 1, maxHeight: '70dvh' } } }}>
-          {list}
+        <Popover open={!!anchor} anchorEl={anchor} onClose={close} anchorOrigin={{ vertical: 'bottom', horizontal: lineStart() }} transformOrigin={{ vertical: 'top', horizontal: lineStart() }} slotProps={{ paper: { role: 'dialog', 'aria-label': t('places'), sx: { width: 300, maxHeight: '70dvh', display: 'flex', flexDirection: 'column' } } }}>
+          <Box sx={{ minHeight: 0, overflowY: 'auto', p: 1 }}>{list}</Box>
+          {version}
         </Popover>
       )}
     </>

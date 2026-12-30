@@ -12,6 +12,7 @@ import { DeleteDialog } from './DeleteDialog';
 import { DetailsDialog } from './DetailsDialog';
 import { MoveDialog } from './MoveDialog';
 import { NameDialog } from './NameDialog';
+import { NewsDialog } from './NewsDialog';
 import { ReplaceDialog } from './ReplaceDialog';
 
 const NO_FOLDERS: Folder[] = [];
@@ -35,6 +36,8 @@ export function Dialogs() {
   ];
 
   switch (dialog.is) {
+    case 'news':
+      return <NewsDialog />;
     case 'add':
       return <AddDialog files={dialog.files} />;
     case 'delete': {

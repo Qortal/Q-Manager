@@ -13,6 +13,7 @@ import { t } from '../text';
 import { Initials } from './Badge';
 import { Logo } from './Logo';
 import { pickFiles } from './pick';
+import { VersionRow } from './VersionRow';
 
 export const RAIL_WIDTH = 248;
 
@@ -128,6 +129,7 @@ export function Rail() {
           <Typography sx={{ fontSize: 13, lineHeight: 1.45, color: 'text.secondary' }}>{t('madeUpBody')}</Typography>
         </Box>
       ) : null}
+      <VersionRow />
     </Box>
   );
 }

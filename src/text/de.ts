@@ -335,4 +335,25 @@ export const texts: Texts = {
   pageOf: 'Seite {page} von {all}',
   pageNumber: 'Seite {page}',
   pageNotDrawn: 'Diese Seite konnte nicht gezeichnet werden.',
+
+  // which version is running, and what each one brought: a line for each point
+  version: 'Version {version}',
+  whatsNew: 'Neuerungen',
+  newIn101: [
+    'Dateien zeigen sich als Kacheln mit Vorschau: Fotos, PDFs und manche Videos, auch private. Die Vorschaubilder entstehen auf Ihrem Gerät und bleiben dort, verschlüsselt',
+    'Ein Tippen wechselt zwischen Kacheln und Liste',
+    'Auch große private Dateien lassen sich durch eine neuere Version ersetzen',
+    'Wenn Sie den Link einer Datei aus einer privaten Gruppe kopieren, sagt die App, dass er sich nur im Chat dieser Gruppe öffnet',
+    'Behoben: Eine große Gruppendatei ließ sich nicht mehr öffnen, wenn sie gleich nach dem Hinzufügen ersetzt wurde',
+  ].join('\n'),
+  newIn100: [
+    'Alle Dateien all Ihrer Namen in einer Liste, private und öffentliche. Q-Manager findet sie von selbst',
+    'Viele Dateien auf einmal hinzufügen und vorher sehen, was es kostet',
+    'Wenn etwas nicht ankommt, sendet ein Tippen nur das, was fehlt',
+    'Dateien mit ähnlichen Namen ersetzen sich nicht mehr gegenseitig',
+    'Eine neuere Version tritt an die Stelle einer Datei, und ihr Link bleibt gleich',
+    'Bilder, PDFs, Videos, Ton und Text öffnen sich direkt in der App',
+    'Gruppen zeigen die Dateien aller Mitglieder',
+    'Auch für Handys und Qortal GO, in 12 Sprachen',
+  ].join('\n'),
 };
