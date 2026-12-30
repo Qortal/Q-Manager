@@ -117,6 +117,8 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
       return asPhoto(draw(inside.scene));
     },
 
+    sealOf: (file) => file.seal,
+
     linkKey(file) {
       if (file.access !== 'private') return '';
       if (file.size > 50 * 1024 * 1024) throw new Problem('large');

@@ -30,11 +30,8 @@ const canSeal = ({ seal, group }: FileEntry): boolean => {
   return seal?.for !== 'group' || (id !== undefined && canAddTo(library.get(), { at: 'group', id }));
 };
 
-/**
- * A newer version can take its place under the same link. Not for one that was sealed while it was sent:
- * what stands next to it can't be sealed anew, and there is no link to it anyway.
- */
-export const canReplace = (file: FileEntry): boolean => canArrange(file) && canBeDeleted(file) && canSeal(file) && !file.nameless && !file.seal?.iv;
+/** A newer version can take its place. */
+export const canReplace = (file: FileEntry): boolean => canArrange(file) && canBeDeleted(file) && canSeal(file) && !file.nameless;
 
 /** Into another folder, or to the top level with null. */
 export function moveTo(place: Place, files: readonly FileEntry[], folders: readonly Folder[], to: string | null): void {

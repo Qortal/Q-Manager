@@ -59,7 +59,8 @@ export function QueueCard() {
   const missing = items.filter(isOpen);
   const stuck = !running && missing.length > 0;
   const at = items.find((i) => i.state === 'sending');
-  const part = (done + (at?.progress ?? 0)) / items.length;
+  // Where an older version goes afterwards, that is still to come.
+  const part = (done + (at?.progress ?? 0)) / (items.length + missing.filter((i) => i.instead).length);
   const reasons = [...new Set(missing.flatMap((i) => (i.reason ? [sayWhy(i.reason, i.said)] : [])))];
   // What was on its way when the app was closed can only be looked up, not sent once more.
   const more = missing.some(canGoOn) ? 'goOn' : missing.some((i) => i.state === 'unsure') ? 'lookAgain' : null;

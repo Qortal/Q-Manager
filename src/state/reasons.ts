@@ -15,6 +15,7 @@ export const REASON_TEXT: Record<Reason, TextKey> = {
   photo: 'reasonPhoto',
   closed: 'reasonClosed',
   notReplaced: 'reasonNotReplaced',
+  notThere: 'reasonNotThere',
   stopped: 'reasonStopped',
   large: 'reasonLarge',
   noKey: 'reasonNoKey',

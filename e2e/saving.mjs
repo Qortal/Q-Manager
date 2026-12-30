@@ -281,6 +281,38 @@ const jobs = {
     await reads(other, 'Film.txt', /film and sound film and sound/);
     await b.close();
   },
+  // It never gets other content under its id: what it is sealed with may be used only once.
+  'a large private film gets a newer version as a file of its own, and only then the old one goes': async (name) => {
+    const qdn = world();
+    const phone = { width: 390, height: 844, touch: true };
+    const a = await device(name, qdn, phone);
+    const page = await a.visit();
+    await page.getByRole('button', { name: 'Add files' }).first().waitFor();
+    // The windows of an Electron know no touch, and what isn't a phone seals larger files as a whole.
+    if (!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches))) return a.close();
+    const film = (words) => ({ name: 'Film.txt', mimeType: 'text/plain', buffer: Buffer.alloc(17 * 1024 * 1024, words) });
+    await pick(page, [film('film and sound ')]);
+    await publish(page, 1);
+    const [{ id: old }] = thing(qdn, 'qmp_');
+    await page.getByRole('button', { name: 'More about Film.txt' }).click();
+    await page.getByRole('button', { name: 'Replace with a newer version…' }).click();
+    await page.getByText('When the new one is on QDN, the old one is deleted. You are asked twice.').waitFor();
+    await page.getByTestId('pick-newer').setInputFiles(film('another film '));
+    await page.getByRole('button', { name: 'Replace', exact: true }).click();
+    await page.getByText('1 file is published · 1 file is deleted', { exact: true }).waitFor();
+    const sent = a.calls.filter((c) => c.action.startsWith('PUBLISH')).map((c) => c.resources);
+    if (sent.map((r) => r.length).join() !== '2,2,1' || sent[2][0].identifier !== old) a.fail(`it was sent in ${sent.map((r) => r.map((x) => x.identifier).join(' and ')).join(', then ')}`);
+    const secrets = sent.flat().flatMap(({ encryption }) => (encryption ? [encryption.key, encryption.iv] : []));
+    if (secrets.length !== 4 || new Set(secrets).size !== 4) a.fail('a key or its beginning was used for both');
+    const left = thing(qdn, 'qmp_').map((x) => (x.id === old ? x.data.length <= 1 : x.data.length === 17 * 1024 * 1024));
+    if (left.join() !== 'true,true') a.fail('the old one is still there, or the new one is not');
+    await a.close();
+    const b = await device(`${name}, the other one`, qdn, phone);
+    const other = await b.visit();
+    await reads(other, 'Film.txt', /another film another film/);
+    if ((await open(other, 'Film.txt').count()) !== 1) b.fail('there is more than one film');
+    await b.close();
+  },
   'more than Hub takes at once, in two portions': async (name) => {
     const qdn = world();
     const a = await device(name, qdn);

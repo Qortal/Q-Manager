@@ -4,7 +4,7 @@ import GroupOutlinedIcon from '@mui/icons-material/GroupOutlined';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import PublicOutlinedIcon from '@mui/icons-material/PublicOutlined';
 import { formatDateTime, formatQort, formatSize } from '../../files/format';
-import { mostFor, newerVersion, whyNotNewer } from '../../files/plan';
+import { mostFor, needsNewPlace, newerVersion, whyNotNewer } from '../../files/plan';
 import { keyOf, type FileEntry } from '../../files/types';
 import { costOf } from '../../source/source';
 import { countLists, groupOf, library, listsFor, withFiles } from '../../state/library';
@@ -40,7 +40,10 @@ function Version({ label, picture, name, says, children }: { label: string; pict
   );
 }
 
-/** A newer version in the place of a file: links to it stay, what was in it goes. It says so before anything happens. */
+/**
+ * A newer version in the place of a file: links to it stay, what was in it goes. A large private one goes out
+ * as a new file, and the old one is deleted after it. It says so before anything happens.
+ */
 export function ReplaceDialog({ file, picked }: { file: FileEntry; picked?: File }) {
   const input = useRef<HTMLInputElement>(null);
   const [clean, setClean] = useState(true);
@@ -49,10 +52,11 @@ export function ReplaceDialog({ file, picked }: { file: FileEntry; picked?: File
   const group = library.use((s) => groupOf(s, file.group));
   const busy = queue.use((q) => busyKeys(q.items).has(keyOf(file)));
   const problem = picked ? whyNotNewer(file, picked) : null;
-  const cost = costOf(1 + countLists(withFiles(listsFor([file], changes), [{ ...file, before: file.at }])));
+  const anew = needsNewPlace(file);
+  const cost = costOf((anew ? 2 : 1) + countLists(withFiles(listsFor([file], changes), [{ ...file, before: file.at }])));
   const poor = balance !== null && balance < cost;
   const AccessIcon = file.access === 'public' ? PublicOutlinedIcon : file.access === 'private' ? LockOutlinedIcon : GroupOutlinedIcon;
-  const why = problem === 'empty' ? t('emptyFile') : problem === 'tooBig' ? t('tooBig', { size: formatSize(mostFor(file)) }) : problem ? t('replaceKind', { name: file.name }) : '';
+  const why = problem === 'empty' ? t('emptyFile') : problem === 'tooBig' ? t('tooBig', { size: formatSize(mostFor(file)) }) : problem ? t(anew ? 'replaceOther' : 'replaceKind', { name: file.name }) : '';
 
   const choose = (
     <Button variant={picked ? 'text' : 'outlined'} onClick={() => input.current?.click()} sx={{ minHeight: 44, flexShrink: 0 }}>
@@ -67,7 +71,7 @@ export function ReplaceDialog({ file, picked }: { file: FileEntry; picked?: File
       title={t('replaceTitle')}
       actions={
         <>
-          <Price cost={cost} says={[t(file.group === undefined ? 'costAdd' : 'costGroup', { n: 1, fee: costOf(1) })]} why={busy ? t('stillOnWay', { n: 1 }) : poor ? t('notEnough', { qort: formatQort(balance) }) : ''} />
+          <Price cost={cost} says={[anew ? t('costAnew', { fee: costOf(1) }) : t(file.group === undefined ? 'costAdd' : 'costGroup', { n: 1, fee: costOf(1) })]} why={busy ? t('stillOnWay', { n: 1 }) : poor ? t('notEnough', { qort: formatQort(balance) }) : ''} />
           <Button
             variant="contained"
             disabled={!picked || !!problem || poor || busy}
@@ -83,7 +87,7 @@ export function ReplaceDialog({ file, picked }: { file: FileEntry; picked?: File
     >
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
         <Box>
-          <Typography sx={{ fontSize: 14.5, lineHeight: 1.5 }}>{t('replaceBody')}</Typography>
+          <Typography sx={{ fontSize: 14.5, lineHeight: 1.5 }}>{t(anew ? 'replaceAnew' : 'replaceBody')}</Typography>
           <Typography sx={{ mt: 0.5, fontSize: 14.5, fontWeight: 650, lineHeight: 1.5, color: statusText('error') }}>{t('replaceGone')}</Typography>
         </Box>
         <Version

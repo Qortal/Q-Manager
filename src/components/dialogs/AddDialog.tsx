@@ -11,7 +11,7 @@ import RadioButtonCheckedIcon from '@mui/icons-material/RadioButtonChecked';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import { formatQort, formatSize } from '../../files/format';
 import { pathTo } from '../../files/order';
-import { MAX_BYTES, planFiles, ready, toPublish, whyNotNewer, type Planned } from '../../files/plan';
+import { MAX_BYTES, planFiles, ready, toPublish, whyNotNewer, wholeUpTo, type Planned } from '../../files/plan';
 import type { Access, Listing } from '../../files/types';
 import { AT_ONCE, costOf } from '../../source/source';
 import { canReplace } from '../../state/actions';
@@ -104,6 +104,8 @@ export function AddDialog({ files }: { files: File[] }) {
   const good = ready(planned);
   const n = good.length;
   const access: Access = group ? (group.open ? 'public' : 'group') : forWhom;
+  // To a large sealed file there is no link, and whoever wants to give one should know that before.
+  const large = good.some((p) => p.file.size > wholeUpTo());
   // The list with names and folders is published too: once for the whole batch.
   const lists = n ? countLists(listsFor([{ owner, group: groupId, folder }], changes), true) : 0;
   const cost = costOf(n + lists);
@@ -194,7 +196,7 @@ export function AddDialog({ files }: { files: File[] }) {
             </Box>
           ) : (
             <Box role="radiogroup" aria-labelledby="for-whom" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-              <Option on={access === 'private'} icon={<LockOutlinedIcon />} title={t('onlyMe')} body={t('onlyMeBody')} onPick={() => setForWhom('private')} />
+              <Option on={access === 'private'} icon={<LockOutlinedIcon />} title={t('onlyMe')} body={large ? t('onlyMeLargeBody', { size: formatSize(wholeUpTo()) }) : t('onlyMeBody')} onPick={() => setForWhom('private')} />
               <Option on={access === 'public'} icon={<PublicOutlinedIcon />} title={t('everybody')} body={t('everybodyBody')} onPick={() => setForWhom('public')} />
             </Box>
           )}

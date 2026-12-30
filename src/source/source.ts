@@ -1,5 +1,5 @@
 import type { Device } from '../device/device';
-import type { FileEntry, Group, Listing, ListId } from '../files/types';
+import type { FileEntry, Group, Listing, ListId, Seal } from '../files/types';
 import type { Notes } from '../lists/notes';
 
 export interface Account {
@@ -37,6 +37,8 @@ export type Reason =
   | 'closed'
   /** the same with a newer version: the one before is still there */
   | 'notReplaced'
+  /** the node doesn't know the newer version yet, so the one before isn't deleted */
+  | 'notThere'
   /** the app was closed before it was deleted */
   | 'stopped'
   /** a sealed file so large that no chat opens it from a link */
@@ -103,6 +105,8 @@ export interface Source {
   content(file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void): Promise<Blob>;
   /** The address of a file that isn't sealed, once the node has all of it, for a player or for Hub. null: it has to be opened first. */
   asItIs?(file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void): Promise<string | null>;
+  /** How a file is sealed, with all that is known here: of one that went out just now, only the source knows what it was sealed with. */
+  sealOf(file: FileEntry): Seal | undefined;
   /**
    * What a link needs so that others can open a file: the key of a private one, '' for all that need
    * none. undefined: only opening it tells. Throws a Problem when no link can open it.

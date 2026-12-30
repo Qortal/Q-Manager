@@ -28,7 +28,7 @@ Open Qortal Hub or Qortal GO, sign in, and open `qortal://APP/Q-Manager`. To pub
 - **Names and folders** lie on QDN in a list that only your account can read, so they are the same on all your devices. Changes wait on the device, sealed, until you add the next file or tap Save.
 - **Deleting can't be undone.** QDN then holds one byte in the place of the file. Whoever saved the file before still has it.
 - **Keep the app open while it publishes.** If it is closed in the middle, it says at the next start what is missing, and sends only that.
-- **Large files:** up to 2 GB. Private files above 50 MB (16 MB on a phone) have no link that opens in a chat yet, and can't be replaced with a newer version.
+- **Large files:** up to 2 GB. Private files above 50 MB (16 MB on a phone) have no link that opens in a chat yet. A newer version of one goes out as a new file with a key of its own, and then the old one is deleted. That costs 0.01 QORT more, and Hub or GO asks you twice.
 - Raw photos, HEIC pictures and films keep what the camera wrote into them. The app names them before you publish.
 - Keep another copy of anything you can't lose.
 
