@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Alert, Box, Button, IconButton, Skeleton, Typography } from '@mui/material';
-import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import CloudOffOutlinedIcon from '@mui/icons-material/CloudOffOutlined';
@@ -24,6 +23,7 @@ import { DropZone } from './DropZone';
 import { FileList, tiles } from './FileList';
 import { Header, PAGE_WIDTH } from './Header';
 import { Initials } from './Badge';
+import { Logo } from './Logo';
 import { addFiles, pickFiles, setPickInput } from './pick';
 import { groupNote, PlaceRow, Rail } from './Rail';
 
@@ -134,7 +134,7 @@ function Files({ shown, folders }: { shown: Shown; folders: readonly Folder[] })
 
   if (!shelf.list) {
     if (!shelf.failed) return <Waiting />;
-    if (shelf.failed === 'signIn') return <EmptyState icon={<AccountCircleOutlinedIcon />} title={t('signIn')} body={t('signInBody')} action={<Button variant="contained" onClick={again}>{t('askAgain')}</Button>} />;
+    if (shelf.failed === 'signIn') return <EmptyState icon={<Logo size={64} />} title={t('signIn')} body={t('signInBody')} action={<Button variant="contained" onClick={again}>{t('askAgain')}</Button>} />;
     return <EmptyState icon={<CloudOffOutlinedIcon />} title={t(place.at === 'group' ? 'notReadGroup' : 'notReadMine')} body={t('notReadBody')} action={<Retry onClick={again} />} />;
   }
 
@@ -154,7 +154,7 @@ function Files({ shown, folders }: { shown: Shown; folders: readonly Folder[] })
         <EmptyState icon={<FolderOpenOutlinedIcon />} title={t('emptyMine')} body={t('otherAppsBody')} />
       ) : (
         <EmptyState
-          icon={<FolderOpenOutlinedIcon />}
+          icon={folder || place.at === 'group' ? <FolderOpenOutlinedIcon /> : <Logo size={64} />}
           title={t(folder ? 'emptyFolder' : place.at === 'group' ? 'emptyGroup' : 'emptyMine')}
           body={folder ? undefined : t(place.at === 'group' ? 'emptyGroupBody' : 'emptyMineBody')}
           action={
@@ -175,7 +175,7 @@ function Groups() {
   const account = library.use((s) => s.account);
   const failed = library.use((s) => s.accountFailed);
   const again = () => void loadAccount();
-  if (failed === 'signIn' && !account) return <EmptyState icon={<AccountCircleOutlinedIcon />} title={t('signIn')} body={t('signInBody')} action={<Button variant="contained" onClick={again}>{t('askAgain')}</Button>} />;
+  if (failed === 'signIn' && !account) return <EmptyState icon={<Logo size={64} />} title={t('signIn')} body={t('signInBody')} action={<Button variant="contained" onClick={again}>{t('askAgain')}</Button>} />;
   if (account ? !account.groups : failed) return <EmptyState icon={<CloudOffOutlinedIcon />} title={t('notReadGroups')} body={t('notReadBody')} action={<Retry onClick={again} />} />;
   if (!account?.groups) return <Waiting rows />;
   if (!account.groups.length) return <EmptyState icon={<GroupsOutlinedIcon />} title={t('noGroups')} body={t('noGroupsBody')} />;

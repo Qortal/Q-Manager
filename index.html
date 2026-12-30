@@ -27,13 +27,14 @@
         root.style.setProperty('--qm-height', framed && window.innerHeight > 0 ? Math.round(window.innerHeight) + 'px' : '100dvh');
       })();
     </script>
-    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/src/logo.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <title>Q-Manager</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Until the app is loaded. It takes this place itself. -->
+    <div id="root"><img src="/src/logo.svg" alt="" width="72" height="72" style="position: fixed; inset: 0; margin: auto" /></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
