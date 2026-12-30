@@ -168,14 +168,15 @@ export const isSealed = (file: Where, signal: AbortSignal): Promise<boolean> =>
     { range: 'bytes=0-47' },
   );
 
-/** Title and description as they stand next to a file. '' where there is none. */
-export async function textNextTo({ service, owner, id }: Where): Promise<{ title: string; description: string }> {
+/** Title and description as they stand next to a file, and what the file itself is called there. '' where there is none. */
+export async function textNextTo({ service, owner, id }: Where): Promise<{ title: string; description: string; filename: string }> {
   const says = (await askNode(address(['arbitrary', 'metadata', service, owner, id]), { ms: 10_000 }).catch((e: unknown) => {
     if (e instanceof NodeAnswer) return null;
     throw e;
-  })) as { title?: unknown; description?: unknown } | null;
+  })) as { title?: unknown; description?: unknown; files?: unknown } | null;
   const text = (x: unknown): string => (typeof x === 'string' ? x : '');
-  return { title: text(says?.title), description: text(says?.description) };
+  const files = Array.isArray(says?.files) ? says.files : [];
+  return { title: text(says?.title), description: text(says?.description), filename: files.length === 1 ? text(files[0]) : '' };
 }
 
 /** What a new file is called, and what opens it, out of the label next to it. null: there is none for this account. */

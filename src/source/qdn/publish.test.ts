@@ -493,6 +493,20 @@ describe('a newer version', () => {
     expect((await qdnSource().mine()).files).toHaveLength(1);
   });
 
+  it('of a public one keeps the name all others know, whatever it is called here by now', async () => {
+    const { world, sent } = standIn({ things: [{ service: 'DOCUMENT', owner: MARA, id: 'pub-q-manager-nameless', data: LONG }] });
+    const source = qdnSource();
+    const [item] = files({ 'Scan.txt': LONG }, { access: 'public' });
+    await send(source, [item]);
+    const lay = label(world, item.entry);
+    const old = (await source.mine()).files.find((f) => f.from === 'old') as FileEntry;
+    await send(source, [next({ ...item.entry, name: 'Letter to the lawyer.txt' }, NEWER), next({ ...old, name: 'Letter from the lawyer.txt' }, NEWER)]);
+    expect(label(world, item.entry)).toEqual(lay);
+    const [one, two] = sent()[1].filter((r) => r.identifier !== MY_LIST_ID);
+    expect([one.filename, one.title, two.filename, two.title]).toEqual(['Scan.txt', 'Scan.txt', 'file.txt', undefined]);
+    expect([one, two].map((r) => (r.file as File).name)).toEqual(['Scan.txt', 'file.txt']);
+  });
+
   it('F12: goes out under the name that published it, whichever is chosen in Hub', async () => {
     const { world, sent } = standIn({ names: [MARA, 'Mara Fotos'], primary: MARA, chosen: MARA, things: [{ service: 'IMAGE', owner: 'Mara Fotos', id: 'pub-q-manager-fjord', data: LONG, files: ['fjord.jpg'], type: 'image/jpeg' }] });
     const source = qdnSource();

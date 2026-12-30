@@ -1,6 +1,6 @@
 import { device } from '../../device/device';
 import { cutBytes, diskName } from '../../files/names';
-import { typeOf } from '../../files/kinds';
+import { typeOf, withEnding } from '../../files/kinds';
 import { wholeUpTo } from '../../files/plan';
 import { keyOf, listKeyOf, MY_LIST, type FileEntry, type Folder, type Group, type Listing, type ListId, type Note, type Seal } from '../../files/types';
 import { MOST_PACKED, pack, unpack, writeNotes } from '../../lists/format';
@@ -617,6 +617,13 @@ export function qdnSource({ later = 2000 } = {}): Source {
     if (entry.before && entry.seal) return nextParcel(item, entry.seal);
     const where = { service: entry.service, name: entry.owner, identifier: entry.id };
     const content = await contentToSend(item);
+    if (!entry.seal && entry.before) {
+      // It may have another name by now, in a list only its owner can read: for all others it keeps the one it has.
+      const { title, description, filename: known } = await textNextTo(entry);
+      if (!title && entry.from !== 'old') throw new Problem('waiting');
+      const filename = known || diskName(title || withEnding('file', typeOf(entry.name, entry.type)));
+      return { ...where, filename, ...(title ? { title } : {}), ...(description ? { description } : {}), file: new File([content], filename, { type: entry.type }) };
+    }
     if (!entry.seal) {
       const filename = diskName(entry.name);
       return { ...where, filename, title: cutBytes(entry.name, 80), file: new File([content], filename, { type: entry.type }) };
