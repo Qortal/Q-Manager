@@ -185,7 +185,10 @@ export const countChanges = (changes: Changes): number => Object.values(changes)
 
 /** What opened files turned out to be, by key: a list that is read again doesn't know it. */
 const learned = new Map<string, string>();
-const withLearned = (list: Listing): Listing => (learned.size ? { ...list, files: list.files.map((f) => (f.type ? f : { ...f, type: learned.get(keyOf(f)) ?? '' })) } : list);
+const withLearned = (list: Listing): Listing => {
+  const type = (f: FileEntry): string => f.type || (learned.get(keyOf(f)) ?? '');
+  return learned.size ? { ...list, files: list.files.map((f) => (type(f) === f.type ? f : { ...f, type: type(f) })) } : list;
+};
 
 /** The reading that counts, by place: what an older one still brings is dropped. */
 const readings = new Map<string, symbol>();

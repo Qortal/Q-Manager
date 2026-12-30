@@ -5,7 +5,7 @@ import MoreVertIcon from '@mui/icons-material/MoreVert';
 import { formatDay, formatSize } from '../files/format';
 import { pathTo } from '../files/order';
 import { keyOf, type FileEntry, type Folder } from '../files/types';
-import { useMouse } from '../hub/frame';
+import { useMouse, useTightLayout } from '../hub/frame';
 import { canArrange, isMine } from '../state/actions';
 import { canChangeFolder } from '../state/library';
 import { queue } from '../state/queue';
@@ -199,6 +199,7 @@ const FileRow = memo(function FileRow({ columns, ...props }: FileProps & { colum
 const AboutFolder = ({ folder, count, inGroup, size }: { folder: Folder; count: number; inGroup: boolean; size?: number }) => (
   <Facts facts={[t('items', { n: count })]} names={[!inGroup ? '' : !folder.owner ? t('onlyYouSee') : canChangeFolder(folder) ? t('you') : folder.owner]} size={size} />
 );
+const TWO_LINES = { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', overflowWrap: 'anywhere' } as const;
 
 interface FolderProps extends Spot {
   folder: Folder;
@@ -261,18 +262,20 @@ const FileTile = memo(function FileTile(props: FileProps) {
 
 const FolderTile = memo(function FolderTile({ folder, count, inGroup, mouse, ...spot }: FolderProps) {
   useLanguage();
+  // With little room the name counts. Whose it is, the list says.
+  const tight = useTightLayout();
   const { over, target } = useDrop(folder.id);
   return (
     <Box component="li" {...inSpot(spot)} {...target} {...dragFolder(folder, mouse)} sx={{ position: 'relative', minWidth: 0, borderRadius: 2, border: 1, borderColor: 'divider', bgcolor: 'background.paper', '@media (hover: hover)': { '&:hover': { borderColor: 'text.secondary' } }, ...(over ? OVER : {}) }}>
-      <ButtonBase onClick={() => enter(folder.id)} aria-label={t('openFolder', { name: folder.name })} sx={{ width: '100%', minHeight: 60, pl: 1, pr: 5.5, gap: 1.25, justifyContent: 'flex-start', textAlign: 'start', borderRadius: 2 }}>
-        <Box sx={{ width: 40, height: 40, borderRadius: 1, overflow: 'hidden', flexShrink: 0 }}>
+      <ButtonBase onClick={() => enter(folder.id)} aria-label={t('openFolder', { name: folder.name })} sx={{ width: '100%', minHeight: 60, pl: tight ? 0.75 : 1, pr: tight ? 4.25 : 5.5, gap: tight ? 1 : 1.25, justifyContent: 'flex-start', textAlign: 'start', borderRadius: 2 }}>
+        <Box sx={{ width: tight ? 28 : 40, height: tight ? 28 : 40, borderRadius: 1, overflow: 'hidden', flexShrink: 0 }}>
           <FolderThumb />
         </Box>
         <Box sx={{ minWidth: 0 }}>
-          <Typography noWrap dir="auto" sx={{ fontSize: 14, fontWeight: 600, lineHeight: 1.35 }}>
+          <Typography dir="auto" sx={{ ...TWO_LINES, fontSize: 14, fontWeight: 600, lineHeight: 1.3 }}>
             {folder.name}
           </Typography>
-          <AboutFolder folder={folder} count={count} inGroup={inGroup} size={12.5} />
+          <AboutFolder folder={folder} count={count} inGroup={inGroup && !tight} size={tight ? 12 : 12.5} />
         </Box>
       </ButtonBase>
       {canChangeFolder(folder) ? <MoreButton name={folder.name} items={() => folderMenu(folder)} sx={{ position: 'absolute', right: 0, top: 8 }} /> : null}
@@ -286,7 +289,8 @@ const Heading = ({ children }: { children: ReactNode }) => (
   </Typography>
 );
 
-const tiles = (min: number) => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}px, calc(50% - 6px)), 1fr))`, gap: 1.5 });
+/** Their edge stands under that of the title. Rows stand out by as much, because they light up as a whole. */
+export const tiles = (min: number) => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}px, calc(50% - 6px)), 1fr))`, gap: 1.5, mx: 1 });
 
 /** How high each of them is: a row, a folder's tile, and a file's, with a picture of 4 to 3 above two lines of text. */
 const ROW = () => 58;

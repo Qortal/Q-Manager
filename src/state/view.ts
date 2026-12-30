@@ -1,4 +1,5 @@
 import { NO_FILTER, type Filter, type Sort } from '../files/order';
+import { words } from '../device/words';
 import type { FileEntry, Folder } from '../files/types';
 import { load, type Place } from './library';
 import { createStore } from './store';
@@ -34,7 +35,10 @@ interface View {
 
 const NONE: ReadonlySet<string> = new Set();
 
-export const view = createStore<View>({ place: { at: 'mine' }, folder: null, filter: NO_FILTER, sort: 'date', layout: 'list', selected: NONE, anchor: null, open: null, dialog: null });
+/** Tiles show what is in a file, so that is how it begins. Who chose the list on this device gets the list. */
+const looks = words('q-manager-2-looks');
+
+export const view = createStore<View>({ place: { at: 'mine' }, folder: null, filter: NO_FILTER, sort: 'date', layout: looks.all().includes('list') ? 'list' : 'tiles', selected: NONE, anchor: null, open: null, dialog: null });
 
 /** Going back and forth between places doesn't ask the node each time. */
 const FRESH_MS = 60_000;
@@ -51,6 +55,12 @@ export function enter(folder: string | null): void {
 
 export const setFilter = (change: Partial<Filter>): void => view.set((v) => ({ filter: { ...v.filter, ...change }, selected: NONE, anchor: null }));
 export const clearFilter = (): void => view.set({ filter: NO_FILTER });
+
+export function showAs(layout: Layout): void {
+  if (layout === 'list') looks.add('list');
+  else looks.drop(['list']);
+  view.set({ layout });
+}
 
 export const show = (dialog: Dialog): void => view.set({ dialog });
 export const closeDialog = (): void => view.set({ dialog: null });

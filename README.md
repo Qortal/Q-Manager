@@ -6,7 +6,7 @@ Everything your names keep on QDN in one place, and the files of your groups. A 
 
 ## What it does
 
-- **Your files:** everything your names have published, private and public, in folders. Search, kinds, order, as a list or as tiles. Films, websites and other things published with other apps have a view of their own.
+- **Your files:** everything your names have published, private and public, in folders. Search, kinds, order, as tiles with a small picture of what is in them or as a list. Films, websites and other things published with other apps have a view of their own.
 - **Files of your groups:** what the members put there, and who it is from. In a private group only its members can open them. In an open group everybody can.
 - **Adding:** many files at once, for yourself, for everybody or for a group. The window says what it costs before you press the button. Photos lose their place, time and camera first, unless you switch that off.
 - **Looking:** pictures, PDFs, films, sound, text and Markdown open inside the app.

@@ -157,9 +157,12 @@ describe('what is known about files, on this device', () => {
     const { asked } = standIn({ things: ['A', 'B'].map((x) => ({ service: 'FILE', owner: MARA, id: `qmp_${x}aBcDeFgHiJkLmNpPqRsTuVwXy`, data: seal.withKey(jpg, keyNo(1)) })) });
     const first = begin();
     const [one, two] = (await first.read()).last?.files ?? [];
-    expect(first.source.smallPicture(one)).toBeNull();
-    await first.source.content(one, new AbortController().signal);
-    await expect.poll(() => first.source.smallPicture(one)).toMatch(/^blob:/);
+    const blob = { url: expect.stringMatching(/^blob:/) as string, shows: 'picture' };
+    expect(first.source.smallPicture(one)).toBeUndefined();
+    expect(await first.source.drawSmall?.(one)).toEqual(blob);
+    expect(first.source.smallPicture(one)).toEqual(blob);
+    // Only that one was loaded for it.
+    expect(asked.filter((url) => url.startsWith('/arbitrary/FILE/') && url.includes(two.id))).toEqual([]);
     const lies = () => device().get<{ data: Uint8Array }>(`vault ${ME} 0`);
     await expect.poll(lies).toBeTruthy();
     expect(new TextDecoder('latin1').decode((await lies())?.data)).not.toMatch(/harbour|qmp_|webp/);
@@ -168,21 +171,33 @@ describe('what is known about files, on this device', () => {
     asked.length = 0;
     const next = begin();
     await next.read();
-    // It is there as soon as it is looked for, the other one isn't opened for it.
+    // It comes from the device, so the file isn't loaded and opened again.
     expect(next.source.smallPicture(one)).toBeUndefined();
-    expect(await next.source.drawSmall?.(one)).toMatch(/^blob:/);
-    expect(next.source.smallPicture(one)).toMatch(/^blob:/);
-    expect(next.source.smallPicture(two)).toBeNull();
-    expect(await next.source.drawSmall?.(two)).toBeNull();
+    expect(await next.source.drawSmall?.(one)).toEqual(blob);
     expect(asked.filter((url) => url.includes('qmp_'))).toEqual([]);
 
-    // What lies in its place can be the picture of another file: then there is none.
+    // What lies in its place can be the picture of another file: then it is made anew.
     await device().update(`vault ${ME} 0`, () => ({ nonce: new Uint8Array(24), data: new Uint8Array(99) }));
     const last = begin();
     await last.read();
-    expect(await last.source.drawSmall?.(one)).toBeNull();
-    expect(last.source.smallPicture(one)).toBeNull();
-    expect(asked.filter((url) => url.includes('qmp_'))).toEqual([]);
+    expect(await last.source.drawSmall?.(one)).toEqual(blob);
+    expect(asked.filter((url) => url.includes(one.id))).not.toEqual([]);
+  });
+
+  it('knows the next time what a file without a name is', async () => {
+    const pdf = new TextEncoder().encode(`%PDF-1.4 ${'x'.repeat(900)}`);
+    standIn({ groups: [HARBOUR], things: [{ service: 'DOCUMENT', owner: 'Lea Brandt', id: 'grp-q-manager_0_group_812_fB3dE5gH7j', data: seal.forGroup(pdf, 812) }] });
+    const first = begin();
+    const [file] = (await first.read(812)).last?.files ?? [];
+    expect(file).toMatchObject({ name: 'File of a group', type: '' });
+    await noted();
+    const before = await vault();
+    await first.source.drawSmall?.(file);
+    expect(first.source.typeFound?.(file)).toBe('application/pdf');
+    await expect.poll(vault).not.toEqual(before);
+    const next = await begin().read(812);
+    expect(next.first.files[0].type).toBe('application/pdf');
+    expect(next.last?.files[0].type).toBe('application/pdf');
   });
 
   it('is written to the device it was read from', async () => {

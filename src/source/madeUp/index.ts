@@ -1,9 +1,10 @@
 import { device } from '../../device/device';
 import { typeOf } from '../../files/kinds';
+import { showsWhat, smallOf } from '../../files/small';
 import { keyOf, listKeyOf, type FileEntry, type Listing } from '../../files/types';
 import { inPlace, join, NO_NOTES, sizeOf, without, withNotes, type Notes } from '../../lists/notes';
 import { contentToSend } from '../outgoing';
-import { costOf, Problem, reasonOf, type Source, type Step, type ToPublish, type ToSave } from '../source';
+import { costOf, Problem, reasonOf, type SmallPicture, type Source, type Step, type ToPublish, type ToSave } from '../source';
 import { asPhoto, asUrl, draw, type Scene } from './pictures';
 import { makeWorld, type World } from './world';
 
@@ -34,16 +35,18 @@ const copy = (list: Listing): Listing => ({ files: [...list.files], folders: [..
 export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}): Source {
   const world: World = makeWorld(now);
   const added = new Map<string, Blob>();
-  const pictures = new Map<string, string>();
-  const drawings = new Map<Scene, string>();
+  const pictures = new Map<string, SmallPicture | null>();
+  const drawing = new Map<string, Promise<SmallPicture | null>>();
+  const watching = new Set<() => void>();
+  const drawings = new Map<Scene, SmallPicture>();
   let balance = 12.4;
   let stumbled = false;
   let failing = broken;
 
-  const drawing = (scene: Scene): string => {
-    let url = drawings.get(scene);
-    if (!url) drawings.set(scene, (url = asUrl(draw(scene))));
-    return url;
+  const scenery = (scene: Scene): SmallPicture => {
+    let small = drawings.get(scene);
+    if (!small) drawings.set(scene, (small = { url: asUrl(draw(scene)), shows: 'picture' }));
+    return small;
   };
 
   /** Something is broken once; "Try again" then works. */
@@ -127,9 +130,30 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
 
     smallPicture(file) {
       const known = pictures.get(file.id);
-      if (known) return known;
+      if (known !== undefined) return known;
       const inside = world.inside.get(file.id);
-      return inside && 'scene' in inside ? drawing(inside.scene) : null;
+      if (inside && 'scene' in inside) return scenery(inside.scene);
+      return inside && 'make' in inside && file.type === 'application/pdf' ? undefined : null;
+    },
+
+    /** The first page of a PDF, from what is really in it. */
+    drawSmall(file) {
+      const make = async (): Promise<SmallPicture | null> => {
+        const inside = world.inside.get(file.id);
+        const small = inside && 'make' in inside ? await smallOf(await inside.make()).catch(() => null) : null;
+        const picture = small && { url: URL.createObjectURL(small), shows: showsWhat(small.type) };
+        pictures.set(file.id, picture);
+        watching.forEach((tell) => tell());
+        return picture;
+      };
+      const now = drawing.get(file.id) ?? make();
+      drawing.set(file.id, now);
+      return now;
+    },
+
+    watchSmall(tell) {
+      watching.add(tell);
+      return () => watching.delete(tell);
     },
 
     async publish(files: ToPublish[], all: ToSave[], onStep: (step: Step) => void) {
@@ -156,7 +180,7 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
           continue;
         }
         added.set(entry.id, file);
-        if (typeOf(entry.name, entry.type).startsWith('image/') && typeof URL.createObjectURL === 'function') pictures.set(entry.id, URL.createObjectURL(file));
+        if (typeOf(entry.name, entry.type).startsWith('image/') && typeof URL.createObjectURL === 'function') pictures.set(entry.id, { url: URL.createObjectURL(file), shows: 'picture' });
         balance -= costOf(1);
         const list = listAt(entry.group);
         const { before: _before, ...now } = entry;
@@ -181,8 +205,8 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
         onStep({ id: keyOf(f), state: 'sending', progress: 0 });
         await wait(400 * pause);
         balance -= costOf(1);
-        const url = pictures.get(f.id);
-        if (url) URL.revokeObjectURL(url);
+        const small = pictures.get(f.id);
+        if (small) URL.revokeObjectURL(small.url);
         pictures.delete(f.id);
         added.delete(f.id);
         const list = listAt(f.group);

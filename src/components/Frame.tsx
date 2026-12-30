@@ -21,7 +21,7 @@ import { listed, sentences, t } from '../text';
 import { EmptyState } from './common/EmptyState';
 import { BottomBars } from './BottomBars';
 import { DropZone } from './DropZone';
-import { FileList } from './FileList';
+import { FileList, tiles } from './FileList';
 import { Header, PAGE_WIDTH } from './Header';
 import { Initials } from './Badge';
 import { addFiles, pickFiles, setPickInput } from './pick';
@@ -29,8 +29,26 @@ import { groupNote, PlaceRow, Rail } from './Rail';
 
 const NO_FOLDERS: Folder[] = [];
 
-/** The shape of the list while it is on its way, so nothing jumps when it comes. */
-function Waiting() {
+/** The shape of what is on its way, so nothing jumps when it comes. */
+function Waiting({ rows = false }: { rows?: boolean }) {
+  const inTiles = view.use((v) => v.layout === 'tiles') && !rows;
+  if (inTiles)
+    return (
+      <Box role="status" sx={{ pt: 5.25 }}>
+        <span className="sr-only">{t('loading')}</span>
+        <Box aria-hidden sx={tiles(168)}>
+          {Array.from({ length: 8 }, (_, i) => (
+            <Box key={i} sx={{ borderRadius: 2, border: 1, borderColor: 'divider', overflow: 'hidden' }}>
+              <Skeleton variant="rectangular" sx={{ aspectRatio: '4 / 3', height: 'auto' }} />
+              <Box sx={{ height: 56, px: 1.25, py: 1 }}>
+                <Skeleton width={`${72 - ((i * 13) % 30)}%`} height={20} />
+                <Skeleton width={`${48 - ((i * 7) % 14)}%`} height={16} />
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      </Box>
+    );
   return (
     <Box role="status" sx={{ pt: 2 }}>
       <span className="sr-only">{t('loading')}</span>
@@ -159,7 +177,7 @@ function Groups() {
   const again = () => void loadAccount();
   if (failed === 'signIn' && !account) return <EmptyState icon={<AccountCircleOutlinedIcon />} title={t('signIn')} body={t('signInBody')} action={<Button variant="contained" onClick={again}>{t('askAgain')}</Button>} />;
   if (account ? !account.groups : failed) return <EmptyState icon={<CloudOffOutlinedIcon />} title={t('notReadGroups')} body={t('notReadBody')} action={<Retry onClick={again} />} />;
-  if (!account?.groups) return <Waiting />;
+  if (!account?.groups) return <Waiting rows />;
   if (!account.groups.length) return <EmptyState icon={<GroupsOutlinedIcon />} title={t('noGroups')} body={t('noGroupsBody')} />;
   return (
     <Box sx={{ pt: 1 }}>

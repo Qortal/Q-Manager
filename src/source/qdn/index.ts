@@ -1,7 +1,8 @@
 import { device } from '../../device/device';
 import { cutBytes, diskName } from '../../files/names';
-import { typeOf, withEnding } from '../../files/kinds';
+import { kindOf, typeOf, withEnding } from '../../files/kinds';
 import { wholeUpTo } from '../../files/plan';
+import { canDraw, ofFilm, smallOf } from '../../files/small';
 import { keyOf, listKeyOf, MY_LIST, type FileEntry, type Folder, type Group, type Listing, type ListId, type Note, type Seal } from '../../files/types';
 import { MOST_PACKED, pack, unpack, writeNotes } from '../../lists/format';
 import { folderOf, join, NO_NOTES, noteFor, noteOf, settle, sizeOf, without, type FileNote, type Notes } from '../../lists/notes';
@@ -32,6 +33,12 @@ const NAMES_STEP = 40;
 /** With many files, drawing up the list takes a moment: while names come in, this often is enough. */
 const TELL_MS = 500;
 const NAMES_MAX = 600;
+/** In the place of a small picture: there is nothing to draw. */
+const NOTHING = -1;
+/** Up to this a film may be put together by the node only for its small picture. */
+const FILM_TO_BUILD = 100 * MB;
+/** A PDF is drawn in the app itself, so only what is quickly done is drawn without being asked. */
+const PAGES_UPTO = 5 * MB;
 /** Of so many groups the files are kept for the next start. */
 const GROUPS_KEPT = 6;
 const HUB_MS = 10 * 60_000;
@@ -71,8 +78,13 @@ const versionOf = (hit: Pick<Hit, 'service' | 'owner' | 'id' | 'at'>): string =>
 const isFresh = (hit: Hit): boolean => 'fresh' in readId(hit.service, hit.id);
 const foldersOf = ({ folders }: Notes, group?: number): Folder[] => [...folders.values()].filter((f) => f.group === group).map(folderOf);
 
-/** On one's own computer large pictures cost nothing, over the air they do. */
 const nodeIsHere = (): boolean => /^(localhost|127\.|\[::1\])/.test(window.location.hostname);
+
+/** Up to this size a picture is fetched without being asked. On one's own computer that costs nothing, on the way with a phone it does. */
+function picturesUpTo(): number {
+  const { connection } = navigator as Navigator & { connection?: { type?: string; saveData?: boolean } };
+  return (nodeIsHere() ? 12 : connection?.saveData || connection?.type === 'cellular' ? 1.5 : 6) * MB;
+}
 
 /** A second try, for an answer that got lost on the way. */
 async function twice<T>(run: () => Promise<T>): Promise<T> {
@@ -110,6 +122,12 @@ export function qdnSource({ later = 2000 } = {}): Source {
   const opened = new Map<string, { key?: string; bare?: boolean; large?: boolean }>();
   /** What QDN calls files that are in no list. null: it doesn't know either. */
   const titles = new Map<string, Title | null>();
+  /** What kind of file it is, of those where only the file itself says it. */
+  const kinds = new Map<string, string>();
+  const titleOf = (version: string): Title | null | undefined => {
+    const [title, type] = [titles.get(version), kinds.get(version)];
+    return type && !title?.type ? { name: title?.name ?? '', type } : title;
+  };
   /** Which versions of files are gone: one byte, or what was there before it. null: couldn't be looked at. */
   const deleted = new Map<string, boolean | null>();
   /** The keys of deleted files. When a list is saved, what it says about them is left out. */
@@ -379,6 +397,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
   /** What was in the vault counts until something newer is known. */
   const takeOver = (known: Remembered): void => {
     known.pictures.forEach(([file, at]) => places.set(file, at));
+    known.kinds?.forEach(([version, type]) => kinds.set(version, type));
     if (searched) return;
     groups ??= { mine: new Set(known.groups.mine), sealed: known.groups.sealed, old: true };
     for (const [place, list] of known.lists) {
@@ -425,6 +444,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
       lists: [...lists].filter(([, { id }]) => id.group === undefined || visited.has(id.group) || mine.has(id.owner)),
       labels: { files: new Map([...labels].filter(([key]) => files.has(key))), folders: NO_NOTES.folders },
       titles: [...titles].filter(([version]) => versions.has(version)),
+      kinds: [...kinds].filter(([version]) => versions.has(version)),
       deleted: [...deleted].flatMap(([version, is]) => (is !== null && versions.has(version) ? [[version, is] as [string, boolean]] : [])),
       pictures: [...places],
     };
@@ -524,7 +544,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
     const shown = (hit: Hit): FileEntry[] => {
       const group = groupOfHit(hit, all);
       if (group === undefined ? blind && isFresh(hit) && readId(hit.service, hit.id).is === 'group' : !groups || groups.mine.has(group)) return [];
-      const entry = entryOf(hit, all, titles.get(versionOf(hit)));
+      const entry = entryOf(hit, all, titleOf(versionOf(hit)));
       return entry ? [entry] : [];
     };
     return {
@@ -541,7 +561,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
     // The oldest ids don't say which group they belong to, the lists do.
     const here = [...new Map(current([...(mine?.hits ?? []), ...hits]).filter((hit) => groupOfHit(hit, all) === id).map((hit) => [keyOf(hit), hit])).values()];
     const files = alive(here, all).flatMap((hit): FileEntry[] => {
-      const entry = entryOf(hit, all, titles.get(versionOf(hit)));
+      const entry = entryOf(hit, all, titleOf(versionOf(hit)));
       return entry ? [{ ...entry, group: id, ...(left.has(hit.owner) ? { ownerLeft: true } : {}) }] : [];
     });
     const used = new Set<string>();
@@ -555,18 +575,55 @@ export function qdnSource({ later = 2000 } = {}): Source {
     };
   };
 
+  /** Opens a file, and notes down what came to light with it: its key, and whether it is sealed at all. */
+  const openNow = async (file: FileEntry, signal: AbortSignal, onPart?: (part: number) => void, patience?: number): Promise<Blob> => {
+    const seal = file.seal ? { ...keys.get(keyOf(file)), ...file.seal } : undefined;
+    const { blob, key, bare, label } = await openFile({ ...file, seal }, opener, signal, onPart, patience);
+    if (key) keys.set(keyOf(file), { ...keys.get(keyOf(file)), key, ...(label?.iv ? { iv: to64(label.iv) } : {}) });
+    opened.set(versionOf(file), { key, bare, large: !!label?.iv });
+    if (blob.type && !typeOf(file.name, file.type)) kinds.set(versionOf(file), blob.type);
+    return blob;
+  };
+
+  /** Of a film that lies open, the browser takes only as much as it needs. */
+  const isFilm = (file: FileEntry): boolean => kindOf(file) === 'video' && !file.seal;
+
+  /** Only when all of the film is here: no node fetches a whole film for a small picture. */
+  const momentOf = async (file: FileEntry): Promise<Blob | null> => {
+    const { status, localChunkCount: have = 0, totalChunkCount: all = 0 } = (await askNode(address(['arbitrary', 'resource', 'status', file.service, file.owner, file.id || 'default']))) as { status?: string; localChunkCount?: number; totalChunkCount?: number };
+    if (status !== 'READY' && !(all && have >= all && file.size <= FILM_TO_BUILD)) throw new Problem('waiting');
+    if (maybeSealed(file.id) && (await isSealed(file, never()))) throw new Problem('locked');
+    return ofFilm(`${fileAddress(file)}?v=${file.at}`);
+  };
+
+  /** What gets a small picture without being asked: what is quickly here and quickly drawn. */
+  const worthIt = (file: FileEntry): boolean => {
+    if (isFilm(file)) return nodeIsHere();
+    const type = typeOf(file.name, file.type);
+    if (file.size > picturesUpTo() || !canDraw(type)) return false;
+    // Of strangers' PDFs none is opened unasked. A sealed one is from somebody in the group.
+    if (type === 'application/pdf') return file.size <= PAGES_UPTO && (file.group === undefined || !!file.seal);
+    return kindOf(file) === 'picture' || !!file.seal;
+  };
+
   const pictures = smallPictures(
-    async (file) => (await openFile(file, opener, never(), undefined, PATIENCE.picture)).blob,
-    (file) => !file.seal && typeOf(file.name, file.type).startsWith('image/') && file.size <= (nodeIsHere() ? 12 : 1.5) * MB,
+    async (file) => (isFilm(file) ? momentOf(file) : smallOf(await openNow(file, never(), undefined, PATIENCE.picture))),
+    worthIt,
     {
       has: (file) => places.has(file),
       get: async (file) => {
+        const at = places.get(file) ?? NOTHING;
+        if (at === NOTHING) return null;
         if (!vault) throw new Error('not open');
-        return vault.picture(places.get(file) ?? -1, file);
+        return vault.picture(at, file);
       },
       put: (file, picture) => {
         void remembered().then(() => {
-          const at = (([...places.values()].at(-1) ?? -1) + 1) % PICTURES_KEPT;
+          if (!picture) {
+            places.set(file, NOTHING);
+            return noteDown();
+          }
+          const at = (([...places.values()].filter((place) => place !== NOTHING).at(-1) ?? -1) + 1) % PICTURES_KEPT;
           for (const [other, its] of places) if (its === at || other === file) places.delete(other);
           places.set(file, at);
           return vault?.putPicture(at, file, picture).then(noteDown);
@@ -753,10 +810,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
     },
 
     async content(file, signal, onPart) {
-      const seal = file.seal ? { ...keys.get(keyOf(file)), ...file.seal } : undefined;
-      const { blob, key, bare, label } = await openFile({ ...file, seal }, opener, signal, onPart);
-      if (key) keys.set(keyOf(file), { ...keys.get(keyOf(file)), key, ...(label?.iv ? { iv: to64(label.iv) } : {}) });
-      opened.set(versionOf(file), { key, bare, large: !!label?.iv });
+      const blob = await openNow(file, signal, onPart);
       pictures.keep(file, blob);
       return blob;
     },
@@ -786,6 +840,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
 
     smallPicture: pictures.of,
     drawSmall: pictures.draw,
+    typeFound: (file) => kinds.get(versionOf(file)) ?? '',
     watchSmall: pictures.watch,
 
     async publish(files, toSave, onStep, onWait = () => undefined) {
@@ -810,7 +865,7 @@ export function qdnSource({ later = 2000 } = {}): Source {
       const tell = (step: Step) => {
         const item = step.state === 'done' ? going.find((i) => keyOf(i.entry) === step.id) : undefined;
         // Right now it is in memory. Later it would have to be opened first.
-        if (item?.entry.type.startsWith('image/')) pictures.keep(item.entry, item.file.slice(0, item.file.size, item.entry.type));
+        if (item) pictures.keep(item.entry, item.file.slice(0, item.file.size, item.entry.type));
         if (item) cameThrough(item.entry, item.file.size);
         onStep(step);
       };

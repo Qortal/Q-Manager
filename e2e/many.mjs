@@ -134,7 +134,8 @@ try {
   note('a letter in the search', await timed(page, type('f'), () => document.querySelector('main [aria-label^="Open Fjord"]')), 600);
   note('the next letter', await timed(page, type('j'), () => document.querySelector('header input').value === 'fj'), 600);
   await page.getByRole('button', { name: 'Clear the search' }).click();
-  note('as tiles', await timed(page, () => document.querySelector('[aria-label="Show as tiles"]').click(), () => document.querySelector('main li img')?.naturalWidth), 900);
+  note('as a list', await timed(page, () => document.querySelector('[aria-label="Show as a list"]').click(), () => document.querySelector('main li img')?.naturalWidth), 900);
+  note('as tiles again', await timed(page, () => document.querySelector('[aria-label="Show as tiles"]').click(), () => document.querySelector('main li img')?.naturalWidth), 900);
   await page.close();
 
   page = await start();

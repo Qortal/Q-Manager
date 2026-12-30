@@ -45,7 +45,14 @@ The format of files in the new encrypted chats is good, but no Hub opens it from
 IndexedDB `q-manager-2`, for each account, and all of it sealed with a key that only Hub can open for this account, as safe as the sealed files on QDN:
 
 - **changes that are not on QDN yet**, and the files that are on their way;
-- **what the app knew last**, so that everything shows at once at the next start, before the node has answered: files, lists, names, and the last 1,000 small pictures. It is noted two seconds after the last news, and never when something couldn't be read. The node is asked all the same, and its answer takes the place of what was remembered. When the node says nothing, the app shows what it remembers and says that it isn't fresh.
+- **what the app knew last**, so that everything shows at once at the next start, before the node has answered: files, lists, names, what a file without a name turned out to be, and the last 1,000 small pictures. It is noted two seconds after the last news, and never when something couldn't be read. The node is asked all the same, and its answer takes the place of what was remembered. When the node says nothing, the app shows what it remembers and says that it isn't fresh.
+
+**Small pictures** are made here, of photos, of a moment of a film and of the first page of a PDF, when a file comes into view. QDN has none, so the file itself is loaded for it. A sealed one is opened as if somebody looked at it, and its small picture is kept sealed like everything else. Limits keep that light:
+
+- pictures and sealed files up to 12 MB with a node on the same computer, 6 MB with one elsewhere, 1.5 MB on mobile data;
+- a film only when the node has all of it already, so that no node fetches a whole film for a small picture;
+- PDFs up to 5 MB, and of those that lie open only one's own: they are drawn in the app itself, where a bad one could hold it up. A device that takes long for one isn't asked for more, and one the app stood still over isn't drawn unasked again;
+- three at once, from the top, and nothing for what is out of sight by then. What isn't there or can't be opened is left alone for a while.
 
 A few words stand in localStorage (`q-manager-2-…`): which hints were put away, which window was closed in the middle of publishing, and Hub's language. The old app's stores are only read.
 

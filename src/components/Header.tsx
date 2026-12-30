@@ -17,7 +17,7 @@ import type { Folder } from '../files/types';
 import { useHeightVar, useNarrowLayout, usePhoneLayout } from '../hub/frame';
 import { canMakeFolder, groupOf, library, type Place } from '../state/library';
 import type { Shown } from '../state/shown';
-import { enter, setFilter, show, view } from '../state/view';
+import { enter, setFilter, show, showAs, view } from '../state/view';
 import { lineStart, t, type TextKey } from '../text';
 import { BottomSheet } from './common/BottomSheet';
 import { Chips } from './Chips';
@@ -152,18 +152,11 @@ const SORTS: [Sort, TextKey][] = [
   ['kind', 'kind'],
 ];
 
-function useChoiceGroups(shown: Shown): { sort: ChoiceGroup; layout: ChoiceGroup; owner: ChoiceGroup | null; access: ChoiceGroup | null } {
-  const { place, sort, layout, filter } = view.use((v) => v);
+function useChoiceGroups(shown: Shown): { sort: ChoiceGroup; owner: ChoiceGroup | null; access: ChoiceGroup | null } {
+  const { place, sort, filter } = view.use((v) => v);
   const inGroup = place.at === 'group';
   return {
     sort: { title: t('sortBy'), choices: SORTS.map(([key, text]) => ({ key, label: t(text), on: sort === key, pick: () => view.set({ sort: key }) })) },
-    layout: {
-      title: t('showAs'),
-      choices: [
-        { key: 'list', label: t('asList'), on: layout === 'list', pick: () => view.set({ layout: 'list' }) },
-        { key: 'tiles', label: t('asTiles'), on: layout === 'tiles', pick: () => view.set({ layout: 'tiles' }) },
-      ],
-    },
     owner:
       shown.owners.length > 1 || filter.owner
         ? {
@@ -181,6 +174,17 @@ function useChoiceGroups(shown: Shown): { sort: ChoiceGroup; layout: ChoiceGroup
   };
 }
 
+/** Tiles or a list, one tap away in every width. */
+function LayoutSwitch() {
+  const list = view.use((v) => v.layout === 'list');
+  const label = t(list ? 'showAsTiles' : 'showAsList');
+  return (
+    <IconButton aria-label={label} title={label} onClick={() => showAs(list ? 'tiles' : 'list')} sx={{ width: 44, height: 44, color: 'text.secondary' }}>
+      {list ? <GridViewOutlinedIcon /> : <ViewListOutlinedIcon />}
+    </IconButton>
+  );
+}
+
 const chosen = (group: ChoiceGroup): string => group.choices.find((c) => c.on)?.label ?? '';
 const isGroup = (g: ChoiceGroup | null): g is ChoiceGroup => !!g;
 
@@ -188,7 +192,6 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
   const place = view.use((v) => v.place);
   const folder = view.use((v) => v.folder);
   const filter = view.use((v) => v.filter);
-  const layout = view.use((v) => v.layout);
   const choosing = view.use((v) => v.selected.size > 0);
   const group = library.use((s) => (place.at === 'group' ? groupOf(s, place.id) : undefined));
   const phone = usePhoneLayout();
@@ -250,7 +253,10 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
               <SearchField place={path.length ? path[path.length - 1].name : name} />
             )}
             {!list ? null : phone ? (
-              <Choices label={t('viewOptions')} icon={<TuneIcon />} marked={!!filter.owner || filter.access !== 'all'} groups={[groups.owner, groups.access, groups.sort, groups.layout].filter(isGroup)} />
+              <>
+                <LayoutSwitch />
+                <Choices label={t('viewOptions')} icon={<TuneIcon />} marked={!!filter.owner || filter.access !== 'all'} groups={[groups.owner, groups.access, groups.sort].filter(isGroup)} />
+              </>
             ) : (
               <>
                 {canFile ? (
@@ -258,9 +264,7 @@ export function Header({ shown, folders }: { shown: Shown; folders: readonly Fol
                     <CreateNewFolderOutlinedIcon />
                   </IconButton>
                 ) : null}
-                <IconButton aria-label={t(layout === 'list' ? 'showAsTiles' : 'showAsList')} title={t(layout === 'list' ? 'showAsTiles' : 'showAsList')} onClick={() => view.set({ layout: layout === 'list' ? 'tiles' : 'list' })} sx={{ width: 44, height: 44, color: 'text.secondary' }}>
-                  {layout === 'list' ? <GridViewOutlinedIcon /> : <ViewListOutlinedIcon />}
-                </IconButton>
+                <LayoutSwitch />
               </>
             )}
             {narrow && !phone ? (

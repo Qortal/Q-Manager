@@ -17,9 +17,22 @@ const RELOAD_KEY = 'q-manager-2-reload';
 /** Whether a reload would lose something: files that are on their way, or were just picked. */
 let wouldLose = (): boolean => false;
 
-/** Reloads the page unless it already did in the last minute, or something would be lost. true when a reload started. */
+/** How many parts are being loaded right now that nobody asked for. */
+let unasked = 0;
+
+/** Loads a part of the app nobody asked for, like the one for small pictures. The page isn't reloaded when it is missing. */
+export async function quietly<T>(load: () => Promise<T>): Promise<T> {
+  unasked++;
+  try {
+    return await load();
+  } finally {
+    unasked--;
+  }
+}
+
+/** Reloads the page unless it already did in the last minute, something would be lost, or nobody asked for the part. true when a reload started. */
 export function reloadOnce(): boolean {
-  if (wouldLose()) return false;
+  if (unasked || wouldLose()) return false;
   try {
     const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
     if (Date.now() - last < 60_000) return false;
