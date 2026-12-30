@@ -102,6 +102,7 @@ export const texts: Texts = {
   publicBody: 'Kuka tahansa Qortalissa voi avata sen.',
   private: 'Yksityinen',
   privateBody: 'Vain sinä voit avata sen, ja ne, joille annat linkin.',
+  privateNoLinkBody: 'Vain sinä voit avata sen.',
   groupOnly: 'Vain jäsenet',
   groupOnlyBody: 'Vain ryhmän {group} jäsenet voivat avata sen.',
   someGroupOnlyBody: 'Vain sen ryhmän jäsenet, jolle se tehtiin, voivat avata sen.',

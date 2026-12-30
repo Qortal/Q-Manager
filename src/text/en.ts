@@ -100,6 +100,7 @@ export const en = {
   publicBody: 'Everybody on Qortal can open it.',
   private: 'Private',
   privateBody: 'Only you can open it, and people you give the link.',
+  privateNoLinkBody: 'Only you can open it.',
   groupOnly: 'Members only',
   groupOnlyBody: 'Only members of {group} can open it.',
   someGroupOnlyBody: 'Only members of the group it was made for can open it.',

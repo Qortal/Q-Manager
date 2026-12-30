@@ -102,6 +102,7 @@ export const texts: Texts = {
   publicBody: 'Qortal の誰でも開けます。',
   private: '非公開',
   privateBody: '開けるのは、あなたと、あなたがリンクを渡した人だけです。',
+  privateNoLinkBody: '開けるのはあなただけです。',
   groupOnly: 'メンバーのみ',
   groupOnlyBody: '{group} のメンバーだけが開けます。',
   someGroupOnlyBody: '対象のグループのメンバーだけが開けます。',

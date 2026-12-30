@@ -102,6 +102,7 @@ export const texts: Texts = {
   publicBody: 'Igaüks Qortalis saab seda avada.',
   private: 'Privaatne',
   privateBody: 'Ainult sina saad seda avada, ja need, kellele annad lingi.',
+  privateNoLinkBody: 'Ainult sina saad seda avada.',
   groupOnly: 'Ainult liikmed',
   groupOnlyBody: 'Ainult rühma {group} liikmed saavad seda avada.',
   someGroupOnlyBody: 'Ainult selle rühma liikmed, mille jaoks see tehti, saavad seda avada.',

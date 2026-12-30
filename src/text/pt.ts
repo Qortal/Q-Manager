@@ -102,6 +102,7 @@ export const texts: Texts = {
   publicBody: 'Qualquer pessoa na Qortal pode abri-lo.',
   private: 'Privado',
   privateBody: 'Só você pode abri-lo, e as pessoas a quem você der o link.',
+  privateNoLinkBody: 'Só você pode abri-lo.',
   groupOnly: 'Só membros',
   groupOnlyBody: 'Só membros de {group} podem abri-lo.',
   someGroupOnlyBody: 'Só membros do grupo para o qual foi feito podem abri-lo.',

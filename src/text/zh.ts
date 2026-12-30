@@ -102,6 +102,7 @@ export const texts: Texts = {
   publicBody: 'Qortal 上的任何人都可以打开。',
   private: '私密',
   privateBody: '只有你和你给了链接的人可以打开。',
+  privateNoLinkBody: '只有你可以打开。',
   groupOnly: '仅限成员',
   groupOnlyBody: '只有 {group} 的成员可以打开。',
   someGroupOnlyBody: '只有它所属群组的成员可以打开。',

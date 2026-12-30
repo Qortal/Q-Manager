@@ -279,6 +279,9 @@ describe('a newer version', () => {
     expect(dialog).toHaveTextContent('When the new one is on QDN, the old one is deleted. You are asked twice.');
     expect(dialog).toHaveTextContent('The new version, your list and the deletion of the old one, 0.01 QORT each.');
     expect(dialog).toHaveTextContent('0.03 QORT');
+    // To the old one there is no link, so nothing is said about any.
+    expect(within(dialog).getByText('Only you can open it.')).toBeVisible();
+    expect(dialog).not.toHaveTextContent(/link/);
     await user.upload(screen.getByTestId('pick-newer'), pdf('a plan'));
     expect(within(dialog).getByRole('alert')).toHaveTextContent('This is another kind of file. Choose one like “Old photos.zip”.');
     await user.upload(screen.getByTestId('pick-newer'), new File(['newer photos'], 'Photos.zip', { type: 'application/zip' }));
