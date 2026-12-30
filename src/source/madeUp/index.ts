@@ -1,5 +1,6 @@
 import { device } from '../../device/device';
 import { typeOf } from '../../files/kinds';
+import { measuresIn } from '../../files/measures';
 import { showsWhat, smallOf } from '../../files/small';
 import { keyOf, listKeyOf, type FileEntry, type Listing } from '../../files/types';
 import { inPlace, join, NO_NOTES, sizeOf, without, withNotes, type Notes } from '../../lists/notes';
@@ -141,7 +142,7 @@ export function madeUpSource({ now, pause = 1, broken = '' }: MadeUpOptions = {}
       const make = async (): Promise<SmallPicture | null> => {
         const inside = world.inside.get(file.id);
         const small = inside && 'make' in inside ? await smallOf(await inside.make()).catch(() => null) : null;
-        const picture = small && { url: URL.createObjectURL(small), shows: showsWhat(small.type) };
+        const picture = small && { url: URL.createObjectURL(small), shows: showsWhat(small.type), ...measuresIn(small.type) };
         pictures.set(file.id, picture);
         watching.forEach((tell) => tell());
         return picture;

@@ -21,6 +21,12 @@ describe('links', () => {
     expect(Object.fromEntries(new URLSearchParams(link.split('?')[1]))).toMatchObject({ name: 'Mara’s (old) name', fileName: 'What? 50% <b>of*it</b> & "more"!.jpg', encryptionType: 'private', key: 'a+b/c=' });
   });
 
+  it('say how large it is and how long it plays, as far as somebody knows, in whole numbers', () => {
+    const film = { ...file, name: 'Crossing.webm', type: 'video/webm' };
+    expect(linkTo(film, 'k', { bytes: 1234.4, ms: 5400.6, width: 1280, height: 720 })).toMatch(/&key=k&sizeBytes=1234&durationMs=5401&width=1280&height=720$/);
+    expect(linkTo(film, '', { bytes: 0, ms: Infinity, width: NaN, height: undefined })).toBe(linkTo(film));
+  });
+
   it('a file nobody knows the name of still says what kind it is', () => {
     expect(linkTo({ ...file, name: 'Private file', type: 'application/pdf', nameless: true })).toContain('fileName=Private%20file.pdf');
   });

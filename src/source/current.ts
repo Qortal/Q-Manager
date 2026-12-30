@@ -80,6 +80,12 @@ export function contentOf(file: FileEntry, onPart?: (part: number) => void, sign
   return mine.run;
 }
 
+/** The content of a file that was opened a moment ago. */
+export async function atHand(file: FileEntry): Promise<Blob | undefined> {
+  const there = contents.get(keyOf(file));
+  return there?.at === file.at && there.size !== undefined ? there.run : undefined;
+}
+
 /** How often a file got another content since the app was opened. */
 const turns = new Map<string, number>();
 

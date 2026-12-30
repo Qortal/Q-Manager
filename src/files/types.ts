@@ -29,6 +29,8 @@ export interface FileEntry {
   /** MIME type, '' when unknown */
   type: string;
   size: number;
+  /** no list says how large it is when it is open: `size` is what Core lists, that of the packed and maybe sealed file */
+  roughSize?: boolean;
   /** when it was published, in ms */
   at: number;
   access: Access;

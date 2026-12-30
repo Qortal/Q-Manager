@@ -588,13 +588,19 @@ export function qdnSource({ later = 2000 } = {}): Source {
   /** Of a film that lies open, the browser takes only as much as it needs. */
   const isFilm = (file: FileEntry): boolean => kindOf(file) === 'video' && !file.seal;
 
-  /** Only when all of the film is here: no node fetches a whole film for a small picture. */
-  const momentOf = async (file: FileEntry): Promise<Blob | null> => {
-    const { status, localChunkCount: have = 0, totalChunkCount: all = 0 } = (await askNode(address(['arbitrary', 'resource', 'status', file.service, file.owner, file.id || 'default']))) as { status?: string; localChunkCount?: number; totalChunkCount?: number };
+  /** Where a player gets a file that lies open. With the time in it: it remembers for a while what it got, and a newer version has the same address. */
+  const addressOf = (file: FileEntry): string => `${fileAddress(file)}?v=${file.at}`;
+
+  /** Only when all of the file is here: no node fetches a whole film for a small picture, or a sound for a link. */
+  const ifHere = async (file: FileEntry, signal: AbortSignal): Promise<string> => {
+    if (file.seal) throw new Problem('locked');
+    const { status, localChunkCount: have = 0, totalChunkCount: all = 0 } = (await askNode(address(['arbitrary', 'resource', 'status', file.service, file.owner, file.id || 'default']), { signal })) as { status?: string; localChunkCount?: number; totalChunkCount?: number };
     if (status !== 'READY' && !(all && have >= all && file.size <= FILM_TO_BUILD)) throw new Problem('waiting');
-    if (maybeSealed(file.id) && (await isSealed(file, never()))) throw new Problem('locked');
-    return ofFilm(`${fileAddress(file)}?v=${file.at}`);
+    if (maybeSealed(file.id) && (await isSealed(file, signal))) throw new Problem('locked');
+    return addressOf(file);
   };
+
+  const momentOf = async (file: FileEntry): Promise<Blob | null> => ofFilm(await ifHere(file, never()));
 
   /** What gets a small picture without being asked: what is quickly here and quickly drawn. */
   const worthIt = (file: FileEntry): boolean => {
@@ -818,9 +824,10 @@ export function qdnSource({ later = 2000 } = {}): Source {
     async asItIs(file, signal, onPart) {
       if (file.seal) return null;
       await arrive(file, signal, onPart);
-      // With the time in it: a player remembers for a while what it got from an address, and a newer version has the same one.
-      return maybeSealed(file.id) && (await isSealed(file, signal)) ? null : `${fileAddress(file)}?v=${file.at}`;
+      return maybeSealed(file.id) && (await isSealed(file, signal)) ? null : addressOf(file);
     },
+
+    ifHere,
 
     sealOf: (file) => file.seal && { ...keys.get(keyOf(file)), ...file.seal },
 

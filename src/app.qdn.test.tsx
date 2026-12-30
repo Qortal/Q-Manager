@@ -88,6 +88,36 @@ describe('the app on QDN', () => {
     expect(qdn.hub.at(-1)).toEqual({ action: 'CREATE_AND_COPY_EMBED_LINK', type: 'ATTACHMENT', name: 'Lea Brandt', identifier: 'grp-q-manager_0_group_812_aB3dE5gH7j', service: 'DOCUMENT', mimeType: 'text/plain', fileName: 'route.txt', encryptionType: 'group', groupId: '812' });
   });
 
+  it('a link says how large the file is, and nothing when only the size of the packed one is known', async () => {
+    known();
+    const qdn = await open({ ...world, things: [...things, thing('DOCUMENT', 'pub-q-manager-tide', LONG, { files: ['tide.txt'], type: 'text/plain' })] });
+    const { user } = qdn;
+    const size = async (name: string) => {
+      await navigator.clipboard.writeText('');
+      await user.click(screen.getByRole('button', { name: `More about ${name}` }));
+      await user.click(screen.getByRole('menuitem', { name: 'Copy link' }));
+      await waitFor(async () => expect(await navigator.clipboard.readText()).not.toBe(''));
+      return openLink(qdn.world, await navigator.clipboard.readText(), 812).says.sizeBytes;
+    };
+    // It is in no list, and Core only says how large it is when it is packed.
+    expect(await size('tide.txt')).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: 'Open the folder Trips' }));
+    // The list says so.
+    expect(await size('fjord.txt')).toBe('420');
+    await user.click(screen.getByRole('button', { name: 'My files', current: false }));
+    await user.click(screen.getByRole('button', { name: 'Open the folder Papers' }));
+    // It was opened for its key, so its own size counts, not that in the list.
+    expect(await size('plan.md')).toBe(String('# The plan'.length));
+    await user.click(screen.getByRole('button', { name: /^Harbour walk/ }));
+    await waitFor(() => expect(file('route.txt')).toBeVisible());
+    expect(await size('route.txt')).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: 'Open route.txt' }));
+    expect(await screen.findByText('Along the pier')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await dialogGone();
+    expect(await size('route.txt')).toBe(String('Along the pier'.length));
+  });
+
   it('F33: saving lets Hub fetch a public file, and hands over a sealed one opened', async () => {
     known();
     const { user, hub } = await open(world);
