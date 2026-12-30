@@ -6,3 +6,5 @@ export const IMAGE_MAX_PIXELS = 50_000_000;
 export const GUESS_MAX_BYTES = 50 * 1024 * 1024;
 /** The most text that is shown at once. */
 export const TEXT_MAX_BYTES = 1024 * 1024;
+/** A page of Markdown with more parts than this is shown as plain text: drawing it would stop the app. */
+export const PAGE_MAX_PARTS = 20_000;

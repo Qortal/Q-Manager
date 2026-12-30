@@ -1,117 +1,131 @@
 import { createElement, Fragment, type ReactNode } from 'react';
 import { Box } from '@mui/material';
 import { alpha } from '@mui/material/styles';
+import { PAGE_MAX_PARTS } from './limits';
 
 /**
  * Markdown as a page: headings, lists, quotes, tables, code, bold, italic. It builds elements and
- * never HTML, so nothing in a file can run or load anything.
+ * never HTML, so nothing in a file can run or load anything. The file can be anybody's: no pattern here
+ * looks at the same text again and again, whatever is in it.
  */
 
-const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(!?\[[^\]]*\]\([^)\s]+\))/;
-
-function inline(text: string): ReactNode {
-  const hit = INLINE.exec(text);
-  if (!hit) return text;
-  const [found, code, bold, italic, link] = hit;
-  let mid: ReactNode;
-  if (code) mid = <code>{code.slice(1, -1)}</code>;
-  else if (bold) mid = <strong>{inline(bold.slice(2, -2))}</strong>;
-  else if (italic) mid = <em>{inline(italic.slice(1, -1))}</em>;
-  else {
-    const [, label, to] = /\[([^\]]*)\]\(([^)\s]+)\)/.exec(link) ?? ['', link, ''];
-    // Only links inside Qortal can be followed. Others show where they lead.
-    mid = to.startsWith('qortal://') ? <a href={to}>{label || to}</a> : label && label !== to ? `${label} (${to})` : to;
-  }
-  return (
-    <>
-      {text.slice(0, hit.index)}
-      {mid}
-      {inline(text.slice(hit.index + found.length))}
-    </>
-  );
-}
-
-const cells = (line: string): string[] => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*|(?<![\p{L}\p{N}_])__[^_]+__(?![\p{L}\p{N}_]))|(\*[^*\s][^*]*\*|(?<![\p{L}\p{N}_])_[^_\s][^_]*_(?![\p{L}\p{N}_]))|(!?\[[^[\]]*\]\([^)\s[]{1,1000}\))/gu;
+const LINK = /\[([^\]]*)\]\(([^)\s]+)\)/;
 const BULLET = /^\s*[-*+]\s+(?:\[([ xX])\]\s+)?(.*)$/;
 const NUMBER = /^\s*\d+[.)]\s+(.*)$/;
 const STARTS = /^(#{1,6}\s|\s*[-*+]\s|\s*\d+[.)]\s|>|```|\|)/;
+/** A quote in a quote in a quote: deeper ones are text. */
+const DEEPEST = 10;
 
-function blocks(source: string): ReactNode[] {
-  const lines = source.replace(/\r\n?/g, '\n').split('\n');
-  const out: ReactNode[] = [];
-  let i = 0;
-  const take = (test: (line: string) => boolean): string[] => {
-    const got: string[] = [];
-    while (i < lines.length && test(lines[i])) got.push(lines[i++]);
-    return got;
+const TOO_MANY = new Error('too many parts');
+
+/** The parts of a page, or null when there are too many of them. */
+export function pageOf(source: string): ReactNode[] | null {
+  let parts = 0;
+  /** Every element goes through here. */
+  const one = (part: ReactNode): ReactNode => {
+    parts += 1;
+    if (parts > PAGE_MAX_PARTS) throw TOO_MANY;
+    return part;
   };
-  while (i < lines.length) {
-    const line = lines[i];
-    const heading = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line);
-    if (!line.trim()) i++;
-    else if (heading) {
-      out.push(createElement(`h${heading[1].length}`, null, inline(heading[2])));
-      i++;
-    } else if (line.startsWith('```')) {
-      i++;
-      const code = take((l) => !l.startsWith('```'));
-      i++;
-      out.push(<pre>{code.join('\n')}</pre>);
-    } else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
-      out.push(<hr />);
-      i++;
-    } else if (line.startsWith('>')) out.push(<blockquote>{blocks(take((l) => l.startsWith('>')).map((l) => l.replace(/^>\s?/, '')).join('\n')).map((b, k) => <Fragment key={k}>{b}</Fragment>)}</blockquote>);
-    else if (BULLET.test(line)) {
-      out.push(
-        <ul>
-          {take((l) => BULLET.test(l)).map((l, k) => {
-            const [, ticked, text] = BULLET.exec(l) ?? [];
-            return (
-              <li key={k} style={ticked === undefined ? undefined : { listStyle: 'none', marginInlineStart: '-1.2em' }}>
-                {ticked === undefined ? null : ticked === ' ' ? '☐ ' : '☑ '}
-                {inline(text)}
-              </li>
-            );
-          })}
-        </ul>,
-      );
-    } else if (NUMBER.test(line)) out.push(<ol>{take((l) => NUMBER.test(l)).map((l, k) => <li key={k}>{inline(NUMBER.exec(l)?.[1] ?? l)}</li>)}</ol>);
-    else if (line.trim().startsWith('|') && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1] ?? '')) {
-      const head = cells(line);
-      i += 2;
-      const rows = take((l) => l.trim().startsWith('|')).map(cells);
-      out.push(
-        <div className="table" tabIndex={0} role="group">
-          <table>
-            <thead>
-              <tr>
-                {head.map((c, k) => (
-                  <th key={k}>{inline(c)}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, r) => (
-                <tr key={r}>
-                  {head.map((_, k) => (
-                    <td key={k}>{inline(row[k] ?? '')}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>,
-      );
-    } else {
-      // A line that looks like a block but is none is plain text, too: always at least one is taken.
-      const text = [lines[i++], ...take((l) => !!l.trim() && !STARTS.test(l))];
-      out.push(<p>{inline(text.join(' '))}</p>);
+  const each = (all: readonly ReactNode[]): ReactNode => all.map((part, k) => <Fragment key={k}>{part}</Fragment>);
+
+  function inline(text: string): ReactNode {
+    const out: ReactNode[] = [];
+    let at = 0;
+    for (const hit of text.matchAll(INLINE)) {
+      const [found, code, bold, italic, link] = hit;
+      if (hit.index > at) out.push(text.slice(at, hit.index));
+      at = hit.index + found.length;
+      if (code) out.push(one(<code>{code.slice(1, -1)}</code>));
+      else if (bold) out.push(one(<strong>{inline(bold.slice(2, -2))}</strong>));
+      else if (italic) out.push(one(<em>{inline(italic.slice(1, -1))}</em>));
+      else {
+        const [, label, to] = LINK.exec(link) ?? ['', link, ''];
+        // Only links inside Qortal can be followed. Others show where they lead.
+        out.push(one(to.startsWith('qortal://') ? <a href={to}>{label || to}</a> : label && label !== to ? `${label} (${to})` : to));
+      }
     }
+    return at ? each([...out, text.slice(at)]) : text;
   }
-  return out;
+
+  const cells = (line: string): string[] => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+
+  function blocks(text: string, deep: number): ReactNode[] {
+    const lines = text.split('\n');
+    const out: ReactNode[] = [];
+    let i = 0;
+    const take = (test: (line: string) => boolean): string[] => {
+      const got: string[] = [];
+      while (i < lines.length && test(lines[i])) got.push(lines[i++]);
+      return got;
+    };
+    while (i < lines.length) {
+      const line = lines[i];
+      const heading = /^(#{1,6})\s(.*)$/.exec(line);
+      const under = (lines[i + 1] ?? '').trim();
+      if (!line.trim()) i++;
+      else if (heading) {
+        out.push(one(createElement(`h${heading[1].length}`, null, inline(heading[2].trim().replace(/\s#+$/, '')))));
+        i++;
+      } else if (line.startsWith('```')) {
+        i++;
+        const code = take((l) => !l.startsWith('```'));
+        i++;
+        out.push(one(<pre>{code.join('\n')}</pre>));
+      } else if (/^([-*_])(\s*\1){2,}$/.test(line.trim())) {
+        out.push(one(<hr />));
+        i++;
+      } else if (line.startsWith('>') && deep < DEEPEST) {
+        const quote = take((l) => l.startsWith('>')).map((l) => l.replace(/^>\s?/, ''));
+        out.push(one(<blockquote>{each(blocks(quote.join('\n'), deep + 1))}</blockquote>));
+      } else if (BULLET.test(line)) {
+        const items = take((l) => BULLET.test(l)).map((l) => {
+          const [, ticked, text] = BULLET.exec(l) ?? [];
+          return one(
+            <li style={ticked === undefined ? undefined : { listStyle: 'none', marginInlineStart: '-1.2em' }}>
+              {ticked === undefined ? null : ticked === ' ' ? '☐ ' : '☑ '}
+              {inline(text)}
+            </li>,
+          );
+        });
+        out.push(<ul>{each(items)}</ul>);
+      } else if (NUMBER.test(line)) {
+        const items = take((l) => NUMBER.test(l)).map((l) => one(<li>{inline(NUMBER.exec(l)?.[1] ?? l)}</li>));
+        out.push(<ol>{each(items)}</ol>);
+      } else if (line.trim().startsWith('|') && under.includes('-') && /^[\s:|-]+$/.test(under)) {
+        const head = cells(line);
+        i += 2;
+        const rows = take((l) => l.trim().startsWith('|')).map(cells);
+        out.push(
+          <div className="table" tabIndex={0} role="group">
+            <table>
+              <thead>
+                <tr>{each(head.map((c) => one(<th>{inline(c)}</th>)))}</tr>
+              </thead>
+              <tbody>{each(rows.map((row) => one(<tr>{each(head.map((_, k) => one(<td>{inline(row[k] ?? '')}</td>)))}</tr>)))}</tbody>
+            </table>
+          </div>,
+        );
+      } else {
+        // A line that looks like a block but is none is plain text, too: always at least one is taken.
+        const text = [lines[i++], ...take((l) => !!l.trim() && !STARTS.test(l))];
+        out.push(one(<p>{inline(text.join(' '))}</p>));
+      }
+    }
+    return out;
+  }
+
+  try {
+    return blocks(source.replace(/\r\n?|[\u2028\u2029]/g, '\n'), 0);
+  } catch (e) {
+    if (e === TOO_MANY) return null;
+    throw e;
+  }
 }
 
-export function Markdown({ text }: { text: string }) {
+/** What `pageOf` has made, drawn. */
+export function MarkdownPage({ parts }: { parts: readonly ReactNode[] }) {
   return (
     // It is laid out the way its first word is written, not the way Hub is.
     <Box
@@ -148,8 +162,8 @@ export function Markdown({ text }: { text: string }) {
         '& hr': { border: 0, borderTop: 1, borderColor: 'divider', my: 3 },
       }}
     >
-      {blocks(text).map((b, k) => (
-        <Fragment key={k}>{b}</Fragment>
+      {parts.map((part, k) => (
+        <Fragment key={k}>{part}</Fragment>
       ))}
     </Box>
   );
