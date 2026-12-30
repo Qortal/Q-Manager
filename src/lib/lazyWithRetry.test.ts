@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installPreloadErrorReload } from './lazyWithRetry';
+import { installPreloadErrorReload, quietly } from './lazyWithRetry';
 
 describe('a part of the app that is gone after an update', () => {
   let busy = false;
@@ -30,6 +30,19 @@ describe('a part of the app that is gone after an update', () => {
     expect(missing()).toBe(true);
     expect(reload).not.toHaveBeenCalled();
     busy = false;
+    expect(missing()).toBe(false);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('never for a part nobody asked for, like the one for small pictures', async () => {
+    begin();
+    const load = async () => {
+      expect(missing()).toBe(true);
+      throw new Error('gone');
+    };
+    await expect(quietly(load)).rejects.toThrow('gone');
+    expect(reload).not.toHaveBeenCalled();
+    // Then somebody opens such a file.
     expect(missing()).toBe(false);
     expect(reload).toHaveBeenCalledTimes(1);
   });

@@ -1,4 +1,5 @@
 import { words } from '../../device/words';
+import { quietly } from '../../lib/lazyWithRetry';
 import { loadPdfEngine, openPdf } from './loadPdf';
 
 /** A page that isn't drawn after this long is given up. */
@@ -29,7 +30,7 @@ export function firstPage(blob: Blob, width: number, opened = false): Promise<{ 
   const run = before.then(async () => {
     const mark = await markOf(blob);
     if (stuck.has(mark) && !opened) throw new Error('stood still');
-    await loadPdfEngine();
+    await quietly(loadPdfEngine);
     await rest();
     const began = performance.now();
     const end = new AbortController();

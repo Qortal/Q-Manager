@@ -1,3 +1,4 @@
+import { quietly } from '../lib/lazyWithRetry';
 import { dotsIn } from './bytes';
 
 /** Twice as wide as the largest tile, for sharp screens. */
@@ -42,7 +43,7 @@ async function ofPicture(blob: Blob): Promise<Blob | null> {
 }
 
 async function ofPage(blob: Blob, opened: boolean): Promise<Blob | null> {
-  const { firstPage } = await import('../viewers/pdf/firstPage');
+  const { firstPage } = await quietly(() => import('../viewers/pdf/firstPage'));
   const { canvas, ms } = await firstPage(blob, EDGE, opened);
   if (ms > PAGE_MS) slowPages = true;
   return canvas && asPicture(canvas, 'page');
