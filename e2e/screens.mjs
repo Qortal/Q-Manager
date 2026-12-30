@@ -442,12 +442,12 @@ async function states(size, mode) {
   await a.context.close();
   // Folders of 0.2.7 that lie only here: one tap, and nobody asks any more.
   const b = await openApp(size, mode, 'made-up=old');
-  await b.page.getByText(t('noteOnlyHere')).waitFor();
+  await b.page.getByText(t('changesOld')).waitFor();
   await b.shot('s6-old-folders');
   await b.press(t('saveList', { qort: (0.01).toLocaleString(locale(), { minimumFractionDigits: 2 }) }));
   await b.page.getByText(t('listSaved')).waitFor();
   await b.shot('s6-saved', { deep: false });
-  if (await b.page.getByText(t('noteOnlyHere')).count() || await b.page.getByText(like('changes')).count()) b.fail('it still offers to save the old folders');
+  if (await b.page.getByText(t('changesOld')).count() || await b.page.getByText(like('changes')).count()) b.fail('it still offers to save the old folders');
   await b.context.close();
 }
 
