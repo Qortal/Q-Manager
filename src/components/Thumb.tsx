@@ -80,7 +80,10 @@ function useSmallPicture(file: FileEntry, wanted: boolean) {
 /** The small picture of a file, or its kind's icon on a tint of the same colour. Fills its box. */
 export function Thumb({ file, icon = 22 }: { file: FileEntry; icon?: number }) {
   const kind = kindOf(file);
-  const large = icon >= 40;
+  const large = icon > 30;
+  // Signs on a picture hide as little of a small tile as of a large one.
+  const badge = icon < 40 ? { away: 5, size: 24, icon: 16 } : { away: 8, size: 30, icon: 20 };
+  const play = large && icon < 40 ? 26 : icon;
   const { box, picture, onError } = useSmallPicture(file, large || !isPdf(file));
   // Of a file without a name, only its picture says what it is.
   const pdf = isPdf(file) || picture?.shows === 'page';
@@ -91,13 +94,13 @@ export function Thumb({ file, icon = 22 }: { file: FileEntry; icon?: number }) {
     <Box ref={box} aria-hidden sx={{ position: 'relative', width: '100%', height: '100%', display: 'grid', placeItems: 'center', overflow: 'hidden', bgcolor: (theme) => alpha(tone(theme), 0.14) }}>
       {url ? <Box component="img" src={url} onError={onError} alt="" loading="lazy" decoding="async" draggable={false} sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <KindIcon file={file} size={icon} pdf={pdf} />}
       {url && (picture?.shows === 'film' || kind === 'video') ? (
-        <Box sx={{ position: 'absolute', width: icon + 6, height: icon + 6, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(10, 12, 18, 0.62)', color: '#fff' }}>
-          <PlayArrowRoundedIcon sx={{ fontSize: icon }} />
+        <Box sx={{ position: 'absolute', width: play + 6, height: play + 6, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'rgba(10, 12, 18, 0.62)', color: '#fff' }}>
+          <PlayArrowRoundedIcon sx={{ fontSize: play }} />
         </Box>
       ) : null}
       {url && pdf ? (
-        <Box sx={{ position: 'absolute', insetInlineStart: 8, bottom: 8, width: 30, height: 30, borderRadius: 1, display: 'grid', placeItems: 'center', bgcolor: 'background.paper', boxShadow: 1 }}>
-          <KindIcon file={file} size={20} pdf />
+        <Box sx={{ position: 'absolute', insetInlineStart: badge.away, bottom: badge.away, width: badge.size, height: badge.size, borderRadius: 1, display: 'grid', placeItems: 'center', bgcolor: 'background.paper', boxShadow: 1 }}>
+          <KindIcon file={file} size={badge.icon} pdf />
         </Box>
       ) : null}
     </Box>

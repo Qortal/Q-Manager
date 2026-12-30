@@ -48,11 +48,11 @@ await studio.close();
 
 const SIZES = {
   tab: { width: 1280, height: 800, search: '' },
-  window: { width: 600, height: 680, search: 'groupId=812' },
-  small: { width: 540, height: 520, search: 'groupId=812' },
-  narrow: { width: 320, height: 520, search: 'groupId=812', touch: true },
-  phone: { width: 390, height: 844, search: '', touch: true, scale: 2 },
-  phone360: { width: 360, height: 640, search: '', touch: true, scale: 2 },
+  window: { width: 600, height: 680, search: 'groupId=812', inRow: 4 },
+  small: { width: 540, height: 520, search: 'groupId=812', inRow: 4 },
+  narrow: { width: 320, height: 520, search: 'groupId=812', touch: true, inRow: 2 },
+  phone: { width: 390, height: 844, search: '', touch: true, scale: 2, inRow: 3 },
+  phone360: { width: 360, height: 640, search: '', touch: true, scale: 2, inRow: 3 },
 };
 const sizes = option('sizes', Object.keys(SIZES).join()).split(',');
 const modes = option('modes', 'dark,light').split(',');
@@ -260,10 +260,37 @@ async function version({ page, shot, press, here, phone, narrow }, place, prefix
 }
 
 /** From the own files: folders, tiles, search, a new name, details. */
+/** How many files are next to each other, and how wide each is. */
+const row = (page) =>
+  page
+    .locator('main ul', { has: page.locator('input[type=checkbox]') })
+    .first()
+    .evaluate((ul) => ({ files: getComputedStyle(ul).gridTemplateColumns.split(' ').length, wide: Math.round(ul.firstElementChild.getBoundingClientRect().width) }));
+
+/** Three or four files next to each other where it is narrow, two on the smallest phones: larger ones would show too few. */
+async function inRow({ page, fail }, size) {
+  const { inRow: right, height, width } = SIZES[size];
+  if (right) {
+    const { files } = await row(page);
+    if (files !== right) fail(`${files} files in a row, not ${right}`);
+    return;
+  }
+  // Somebody drags the panel wider: they grow a little, then one more comes into the row. Never two huge ones.
+  let before = 3;
+  for (let to = 360; to <= 1010; to += 10) {
+    await page.setViewportSize({ width: to, height });
+    const { files, wide } = await row(page);
+    if (files < 3 || Math.abs(files - before) > 1 || wide < 104 || wide > 180) fail(`dragged to ${to}: ${files} files in a row, ${before} before, each ${wide} px wide`);
+    before = files;
+  }
+  await page.setViewportSize({ width, height });
+}
+
 async function mine(size, mode) {
   const a = await openApp(size, mode);
   const { page, shot, press, phone, narrow, fail } = a;
   await page.getByRole('button', { name: t('openFile', { name: 'Harbour at dusk.jpg' }) }).waitFor();
+  await inRow(a, size);
   await shot('1-my-files');
   await version(a, t('myFiles'), '1-');
   await press(t('showAsList'));
@@ -385,6 +412,7 @@ async function group(size, mode) {
   const a = await openApp(size, mode, 'groupId=812');
   const { page, shot, press, phone, narrow, fail } = a;
   await page.getByRole('button', { name: t('openFile', { name: 'Everyone at the pier.jpg' }) }).waitFor();
+  await inRow(a, size);
   await shot('g1-group');
   if (narrow) await version(a, 'Harbour walk', 'g2-');
   if (phone) {

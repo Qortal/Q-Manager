@@ -59,8 +59,12 @@ export function usePhoneLayout(): boolean {
   return useMediaQuery(`@media ${PHONE_MEDIA}`);
 }
 
-/** Two tiles next to each other are as narrow as they get. */
-export const useTightLayout = (): boolean => useMediaQuery('(max-width: 479.95px)');
+/** Up to here file tiles are small. Above it, four large ones fit beside the list of places, so nothing jumps while somebody drags the panel wider. */
+export const SMALL_TILES_MEDIA = '(max-width:1019.95px)';
+export const useSmallTiles = (): boolean => useMediaQuery(SMALL_TILES_MEDIA);
+
+/** Two or three folders next to each other are as narrow as they get. */
+export const useTightLayout = (): boolean => useMediaQuery('(max-width: 699.95px)');
 
 /** Below 900 px there is no room for the list of places at the side. */
 export function useNarrowLayout(): boolean {
