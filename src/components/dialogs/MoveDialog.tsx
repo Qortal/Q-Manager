@@ -22,8 +22,12 @@ function tree(folders: readonly Folder[]): { folder: Folder; depth: number }[] {
 
 export function MoveDialog({ files, folders, all }: { files: FileEntry[]; folders: Folder[]; all: readonly Folder[] }) {
   const place = view.use((v) => v.place);
-  const from = files[0]?.folder ?? folders[0]?.parent ?? null;
-  const [to, setTo] = useState<string | null>(from);
+  const [to, setTo] = useState<string | null>(() => {
+    // Out of a search they can come from several folders.
+    const from = new Set([...files.map((f) => f.folder), ...folders.map((f) => f.parent)]);
+    return from.size === 1 ? [...from][0] : null;
+  });
+  const there = files.every((f) => f.folder === to) && folders.every((f) => f.parent === to);
   const root = library.use((s) => (place.at === 'group' ? groupOf(s, place.id)?.name : undefined)) ?? t('myFiles');
   // A folder can't go into itself or anything below it.
   const own = new Set(folders.flatMap((f) => [...branchOf(all, f.id)]));
@@ -55,7 +59,7 @@ export function MoveDialog({ files, folders, all }: { files: FileEntry[]; folder
           <Button color="inherit" onClick={closeDialog}>
             {t('cancel')}
           </Button>
-          <Button variant="contained" disabled={to === from} onClick={move}>
+          <Button variant="contained" disabled={there} onClick={move}>
             {t('moveHere')}
           </Button>
         </>

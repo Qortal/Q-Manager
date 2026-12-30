@@ -1,5 +1,8 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { Listing } from './files/types';
+import { library } from './state/library';
+import { show } from './state/view';
 import { dialogGone, file, open } from './test/openApp';
 import { setWidth } from './test/setup';
 
@@ -72,6 +75,21 @@ describe('folders', () => {
     await dialogGone();
     await user.click(screen.getByRole('button', { name: 'Open the folder Papers' }));
     expect(screen.getByRole('button', { name: 'Open the folder Trips' })).toBeVisible();
+  });
+});
+
+describe('files out of several folders', () => {
+  it('come together in one of them', async () => {
+    const user = await open();
+    const list = () => library.get().mine.list as Listing;
+    const two = [...new Map(list().files.filter((f) => f.folder).map((f) => [f.folder, f])).values()].slice(0, 2);
+    act(() => show({ is: 'move', files: two, folders: [] }));
+    const dialog = await screen.findByRole('dialog', { name: 'Move 2 items' });
+    const [to] = list().folders.filter((f) => f.id === two[0].folder);
+    await user.click(within(dialog).getByRole('button', { name: to.name }));
+    await user.click(within(dialog).getByRole('button', { name: 'Move here' }));
+    await dialogGone();
+    expect(two.map((f) => list().files.find((x) => x.id === f.id)?.folder)).toEqual([to.id, to.id]);
   });
 });
 
