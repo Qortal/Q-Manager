@@ -1,13 +1,40 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      (function () {
+        // Hub's light or dark before anything is drawn. Same order as src/hub-theme/mode.ts.
+        var KEY = 'q-manager-2-hub-mode';
+        var fromUrl = new URLSearchParams(location.search).get('theme');
+        var kept = null;
+        try {
+          kept = localStorage.getItem(KEY);
+        } catch (e) {}
+        var mode = [fromUrl, kept, window._qdnTheme, 'dark'].filter(function (m) {
+          return m === 'light' || m === 'dark';
+        })[0];
+        var root = document.documentElement;
+        root.dataset.theme = mode;
+        root.style.colorScheme = mode;
+        root.style.background = mode === 'light' ? '#EEE7DC' : '#0E0F14';
+        // The size of Hub's or GO's frame before the app is there (src/hub/frame.ts keeps it).
+        var framed = true;
+        try {
+          framed = window.parent !== window;
+        } catch (e) {}
+        root.classList.toggle('qm-framed', framed);
+        root.style.setProperty('--qm-height', framed && window.innerHeight > 0 ? Math.round(window.innerHeight) + 'px' : '100dvh');
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/src/logo.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>Q-Manager</title>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <!-- Until the app is loaded. It takes this place itself. -->
+    <div id="root"><img src="/src/logo.svg" alt="" width="72" height="72" style="position: fixed; inset: 0; margin: auto" /></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
