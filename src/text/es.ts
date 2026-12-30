@@ -11,8 +11,8 @@ export const texts: Texts = {
   places: 'Lugares',
   yourGroups: 'Tus grupos',
   madeUp: 'Archivos inventados',
-  madeUpBody: 'Esto es un primer vistazo. Nada de lo que hay aquí viene de QDN, y nada se publica ni se paga.',
-  madeUpShort: 'Archivos inventados. No se publica nada.',
+  madeUpBody: 'Abre Q-Manager en Qortal Hub o GO para ver tus propios archivos. Nada de lo que hay aquí viene de QDN, y nada se publica ni se paga.',
+  madeUpShort: 'Archivos inventados. Abre Q-Manager en Qortal Hub o GO para ver los tuyos.',
 
   // general
   back: 'Volver',

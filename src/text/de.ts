@@ -11,8 +11,8 @@ export const texts: Texts = {
   places: 'Orte',
   yourGroups: 'Ihre Gruppen',
   madeUp: 'Erfundene Dateien',
-  madeUpBody: 'Das ist ein erster Blick. Nichts hier kommt aus dem QDN, und nichts wird veröffentlicht oder bezahlt.',
-  madeUpShort: 'Erfundene Dateien. Nichts wird veröffentlicht.',
+  madeUpBody: 'Öffnen Sie Q-Manager in Qortal Hub oder GO, um Ihre eigenen Dateien zu sehen. Nichts hier kommt aus dem QDN, und nichts wird veröffentlicht oder bezahlt.',
+  madeUpShort: 'Erfundene Dateien. Ihre eigenen sehen Sie, wenn Sie Q-Manager in Qortal Hub oder GO öffnen.',
 
   // general
   back: 'Zurück',

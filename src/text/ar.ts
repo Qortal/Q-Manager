@@ -11,8 +11,8 @@ export const texts: Texts = {
   places: 'الأماكن',
   yourGroups: 'مجموعاتك',
   madeUp: 'ملفات مُختلَقة',
-  madeUpBody: 'هذه نظرة أولى. لا شيء هنا يأتي من QDN، ولا يُنشر شيء ولا يُدفع مقابل شيء.',
-  madeUpShort: 'ملفات مُختلَقة. لا يُنشر شيء.',
+  madeUpBody: 'افتح Q-Manager في Qortal Hub أو GO لترى ملفاتك. لا شيء هنا يأتي من QDN، ولا يُنشر شيء ولا يُدفع مقابل شيء.',
+  madeUpShort: 'ملفات مُختلَقة. افتح Q-Manager في Qortal Hub أو GO لترى ملفاتك.',
 
   // general
   back: 'رجوع',

@@ -11,8 +11,8 @@ export const texts: Texts = {
   places: '場所',
   yourGroups: 'あなたのグループ',
   madeUp: '架空のファイル',
-  madeUpBody: 'これは最初のプレビューです。ここにあるものはどれも QDN のものではなく、公開も支払いも行われません。',
-  madeUpShort: '架空のファイルです。何も公開されません。',
+  madeUpBody: '自分のファイルを見るには、Q-Manager を Qortal Hub か GO で開いてください。ここにあるものはどれも QDN のものではなく、公開も支払いも行われません。',
+  madeUpShort: '架空のファイルです。自分のファイルを見るには、Q-Manager を Qortal Hub か GO で開いてください。',
 
   // general
   back: '戻る',

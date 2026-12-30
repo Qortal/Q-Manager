@@ -9,8 +9,8 @@ export const en = {
   places: 'Places',
   yourGroups: 'Your groups',
   madeUp: 'Made-up files',
-  madeUpBody: 'This is a first look. Nothing here comes from QDN, and nothing is published or paid.',
-  madeUpShort: 'Made-up files. Nothing is published.',
+  madeUpBody: 'Open Q-Manager in Qortal Hub or GO to see your own files. Nothing here comes from QDN, and nothing is published or paid.',
+  madeUpShort: 'Made-up files. Open Q-Manager in Qortal Hub or GO to see your own.',
 
   // general
   back: 'Back',

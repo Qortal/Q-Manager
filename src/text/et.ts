@@ -11,8 +11,8 @@ export const texts: Texts = {
   places: 'Kohad',
   yourGroups: 'Sinu rühmad',
   madeUp: 'Väljamõeldud failid',
-  madeUpBody: 'See on esimene pilk. Miski siin ei tule QDN-ist ning midagi ei avaldata ega maksta.',
-  madeUpShort: 'Väljamõeldud failid. Midagi ei avaldata.',
+  madeUpBody: 'Oma failide nägemiseks ava Q-Manager Qortal Hubis või GO-s. Miski siin ei tule QDN-ist ning midagi ei avaldata ega maksta.',
+  madeUpShort: 'Väljamõeldud failid. Oma failide nägemiseks ava Q-Manager Qortal Hubis või GO-s.',
 
   // general
   back: 'Tagasi',

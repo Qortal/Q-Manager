@@ -11,8 +11,8 @@ export const texts: Texts = {
   places: '位置',
   yourGroups: '你的群组',
   madeUp: '虚构的文件',
-  madeUpBody: '这只是初步展示。这里的内容都不来自 QDN，不会发布任何东西，也不会付费。',
-  madeUpShort: '虚构的文件。不会发布任何东西。',
+  madeUpBody: '请在 Qortal Hub 或 GO 中打开 Q-Manager，查看你自己的文件。这里的内容都不来自 QDN，不会发布任何东西，也不会付费。',
+  madeUpShort: '虚构的文件。请在 Qortal Hub 或 GO 中打开 Q-Manager，查看你自己的文件。',
 
   // general
   back: '返回',

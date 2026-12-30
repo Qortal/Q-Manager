@@ -11,8 +11,8 @@ export const texts: Texts = {
   places: 'Posizioni',
   yourGroups: 'I tuoi gruppi',
   madeUp: 'File inventati',
-  madeUpBody: 'Questo è un primo sguardo. Niente qui viene da QDN, e niente viene pubblicato o pagato.',
-  madeUpShort: 'File inventati. Niente viene pubblicato.',
+  madeUpBody: 'Apri Q-Manager in Qortal Hub o GO per vedere i tuoi file. Niente qui viene da QDN, e niente viene pubblicato o pagato.',
+  madeUpShort: 'File inventati. Apri Q-Manager in Qortal Hub o GO per vedere i tuoi.',
 
   // general
   back: 'Indietro',

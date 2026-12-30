@@ -11,8 +11,8 @@ export const texts: Texts = {
   places: 'Paikat',
   yourGroups: 'Omat ryhmät',
   madeUp: 'Keksittyjä tiedostoja',
-  madeUpBody: 'Tämä on ensisilmäys. Mikään täällä ei tule QDN:stä, eikä mitään julkaista tai makseta.',
-  madeUpShort: 'Keksittyjä tiedostoja. Mitään ei julkaista.',
+  madeUpBody: 'Avaa Q-Manager Qortal Hubissa tai GO:ssa, niin näet omat tiedostosi. Mikään täällä ei tule QDN:stä, eikä mitään julkaista tai makseta.',
+  madeUpShort: 'Keksittyjä tiedostoja. Omasi näet, kun avaat Q-Managerin Qortal Hubissa tai GO:ssa.',
 
   // general
   back: 'Takaisin',
